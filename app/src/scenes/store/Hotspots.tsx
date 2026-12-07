@@ -9,6 +9,7 @@ import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { useArcade, type CabinetId } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
 import { useDeckViewer } from "@/stores/deckViewer";
+import { useGarmentViewer } from "@/stores/garmentViewer";
 import { useListening } from "@/stores/listening";
 import { useScroll } from "@/stores/scroll";
 
@@ -47,6 +48,7 @@ const SPOTS: Spot[] = [
   { stop: "games", label: "Play at cabinet 02", action: "Play", cabinet: 1, at: [-5.84, 1.91, 1.7] },
   { stop: "skate", label: "Skate wall", at: [-5.75, 2.6, -2.0] },
   { stop: "music", label: "Play the shop playlist", action: "Click to play", at: [5.6, 1.0, -1.0] },
+  { stop: "apparel", label: "Apparel", at: [5.8, 2.95, 1.6] },
   { stop: "shop", label: "Open the store", at: [IMAC.position[0], IMAC.position[1] + SCREEN.offset[1] + 0.02, IMAC.position[2]] },
   { stop: "handoff", label: "Pick up your bag", at: [1.15, 1.32, -3.6] },
 ];
@@ -98,7 +100,8 @@ export function Hotspots() {
   const openPlaylist = useListening((s) => s.open);
   const playing = useArcade((s) => s.cabinet !== null);
   const openCabinet = useArcade((s) => s.open);
-  const viewingDeck = useDeckViewer((s) => s.art !== null);
+  const viewingGarment = useGarmentViewer((s) => s.item !== null);
+  const viewingDeck = useDeckViewer((s) => s.art !== null) || viewingGarment;
   const musicIndex = KEYFRAMES.findIndex((k) => k.id === "music");
 
   // A ring can vanish under the cursor (new stop, store opened) without a

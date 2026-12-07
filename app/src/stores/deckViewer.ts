@@ -38,13 +38,70 @@ export const DECK_SPECS: [label: string, value: string][] = [
   ["Hardware", "Complete set"],
 ];
 
+/**
+ * Custom setup: on display the visitor can take the complete apart
+ * (`exploded`) and change the deck's graphic and the colour of its trucks
+ * and wheels. The first entry of each list is what hangs on the wall.
+ */
+export type Finish = { id: string; label: string; color: string };
+export const TRUCK_FINISHES: Finish[] = [
+  { id: "raw-silver", label: "Raw silver", color: "#ffffff" },
+  { id: "red", label: "Red", color: "#e8201c" },
+  { id: "cobalt", label: "Cobalt", color: "#6c9bff" },
+  { id: "gold", label: "Gold", color: "#d9a944" },
+];
+export const WHEEL_COLORS: Finish[] = [
+  { id: "ivory", label: "Ivory", color: "#ffffff" },
+  { id: "neon-green", label: "Neon green", color: "#7dff2e" },
+  { id: "cobalt", label: "Cobalt", color: "#2f6cff" },
+  { id: "red", label: "Red", color: "#e0100e" },
+];
+/** Swatch shown for each finish (the stock ones multiply the model's own textures by white). */
+export const SWATCH: Record<string, string> = { "raw-silver": "#b9bcc0", ivory: "#ece8df" };
+
+/** The cart variant: the graphic, plus whatever differs from the stock setup. */
+export function setupVariant(graphic: DeckArtName, trucks: Finish, wheels: Finish, name = "") {
+  const parts = [name.trim() ? `"${name.trim()}" · ${DECK_INFO[graphic].title}` : DECK_INFO[graphic].title];
+  if (trucks !== TRUCK_FINISHES[0]) parts.push(`${trucks.label} trucks`);
+  if (wheels !== WHEEL_COLORS[0]) parts.push(`${wheels.label} wheels`);
+  return parts.join(" · ");
+}
+
+/** A setup the visitor saved for one of the wall's decks (kept in this browser). */
+export type SavedSetup = { name: string; graphic: DeckArtName; trucks: string; wheels: string };
+const STORAGE = "rectangles:setups";
+const finish = (list: Finish[], id: string) => list.find((f) => f.id === id) ?? list[0];
+export const truckFinish = (id?: string) => finish(TRUCK_FINISHES, id ?? "");
+export const wheelColor = (id?: string) => finish(WHEEL_COLORS, id ?? "");
+
 type DeckViewerState = {
-  /** Deck being looked at, or null while walking the shop. */
+  /** Wall deck being looked at, or null while walking the shop. */
   art: DeckArtName | null;
   /** Last deck opened — keeps the sheet's content while it fades out. */
   shown: DeckArtName;
+  /** Taken apart on display. */
+  exploded: boolean;
+  /** The setup chosen on display; back to stock each time a deck is opened. */
+  graphic: DeckArtName;
+  trucks: Finish;
+  wheels: Finish;
+  /** Name being typed for this setup. */
+  name: string;
+  /** Saved setups by the wall deck they replace: those decks hang on the wall as saved. */
+  saved: Partial<Record<DeckArtName, SavedSetup>>;
   open: (art: DeckArtName) => void;
   close: () => void;
+  setName: (name: string) => void;
+  /** Keep the current setup, under its name, on the deck being looked at. */
+  save: () => void;
+  /** Back to the stock complete, forgetting the saved setup. */
+  reset: () => void;
+  /** Read the saved setups back (after mount: the server knows none). True if the page came from a shared setup link. */
+  restore: () => boolean;
+  setExploded: (exploded: boolean) => void;
+  setGraphic: (graphic: DeckArtName) => void;
+  setTrucks: (trucks: Finish) => void;
+  setWheels: (wheels: Finish) => void;
 };
 
 /** Angle the deck turns to when it comes off the wall (a three-quarter view). */
@@ -60,16 +117,101 @@ const START_YAW = 0.5;
  */
 export const deckSpin = { yaw: START_YAW, pitch: 0, spin: 0, dragging: false, auto: true };
 
-export const useDeckViewer = create<DeckViewerState>((set) => ({
+/**
+ * A saved setup as a link: `?setup=` carries the wall deck it belongs to and
+ * the setup itself, so whoever opens the link sees that deck on the wall.
+ */
+export function shareUrl(art: DeckArtName, setup: SavedSetup) {
+  const data = JSON.stringify([art, setup.graphic, setup.trucks, setup.wheels, setup.name]);
+  const code = btoa(String.fromCharCode(...new TextEncoder().encode(data))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  return `${window.location.origin}${window.location.pathname}?setup=${code}`;
+}
+
+/** The setup in the page's `?setup=` link, if it is a valid one. */
+function sharedSetup(): [DeckArtName, SavedSetup] | null {
+  try {
+    const code = new URLSearchParams(window.location.search).get("setup");
+    if (!code) return null;
+    const bytes = Uint8Array.from(atob(code.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
+    const [art, graphic, trucks, wheels, name] = JSON.parse(new TextDecoder().decode(bytes)) as unknown[];
+    const arts = Object.keys(DECK_INFO);
+    if (typeof art !== "string" || typeof graphic !== "string" || !arts.includes(art) || !arts.includes(graphic)) return null;
+    return [
+      art as DeckArtName,
+      { name: String(name ?? "").slice(0, 24), graphic: graphic as DeckArtName, trucks: truckFinish(String(trucks)).id, wheels: wheelColor(String(wheels)).id },
+    ];
+  } catch {
+    return null;
+  }
+}
+
+function store(saved: DeckViewerState["saved"]) {
+  try {
+    localStorage.setItem(STORAGE, JSON.stringify(saved));
+  } catch {
+    // Private mode or a full disk: the setup still lasts for this visit.
+  }
+}
+
+export const useDeckViewer = create<DeckViewerState>((set, get) => ({
+  name: "",
+  saved: {},
+  setName: (name) => set({ name: name.slice(0, 24) }),
+  save: () => {
+    const { art, name, graphic, trucks, wheels, saved } = get();
+    if (!art) return;
+    const next = { ...saved, [art]: { name: name.trim(), graphic, trucks: trucks.id, wheels: wheels.id } };
+    store(next);
+    set({ saved: next, name: name.trim() });
+  },
+  reset: () => {
+    const { art, saved } = get();
+    if (!art) return;
+    const next = { ...saved };
+    delete next[art];
+    store(next);
+    set({ saved: next, name: "", graphic: art, trucks: TRUCK_FINISHES[0], wheels: WHEEL_COLORS[0] });
+  },
+  restore: () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE) ?? "{}") as DeckViewerState["saved"];
+      // A shared link shows its setup on the wall for this visit, without replacing the visitor's own.
+      const shared = sharedSetup();
+      if (saved && typeof saved === "object") set({ saved: shared ? { ...saved, [shared[0]]: shared[1] } : saved });
+      return shared !== null;
+    } catch {
+      // Unreadable: start from the stock wall.
+    }
+    return false;
+  },
   art: null,
   shown: "01-classic-ivory",
+  exploded: false,
+  graphic: "01-classic-ivory",
+  trucks: TRUCK_FINISHES[0],
+  wheels: WHEEL_COLORS[0],
+  setExploded: (exploded) => set({ exploded }),
+  setGraphic: (graphic) => set({ graphic }),
+  setTrucks: (trucks) => set({ trucks }),
+  setWheels: (wheels) => set({ wheels }),
   open: (art) => {
     deckSpin.yaw = START_YAW;
     deckSpin.pitch = 0;
     deckSpin.spin = 0;
     deckSpin.dragging = false;
     deckSpin.auto = true;
-    set({ art, shown: art });
+    // A deck saved earlier opens as saved.
+    const mine = get().saved[art];
+    set({
+      art,
+      shown: art,
+      exploded: false,
+      name: mine?.name ?? "",
+      graphic: mine?.graphic ?? art,
+      trucks: truckFinish(mine?.trucks),
+      wheels: wheelColor(mine?.wheels),
+    });
   },
-  close: () => set({ art: null }),
+  // The setup stays as chosen while the panel fades out; the deck hangs back as saved (or stock).
+  close: () => set({ art: null, exploded: false }),
 }));

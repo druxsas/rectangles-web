@@ -35,7 +35,7 @@ export function PostProcessing() {
     return (
       <EffectComposer multisampling={0} enableNormalPass={false}>
         <SMAA />
-        <Bloom intensity={0.9} luminanceThreshold={0.42} luminanceSmoothing={0.3} kernelSize={KernelSize.SMALL} mipmapBlur />
+        <Bloom intensity={0.7} luminanceThreshold={0.58} luminanceSmoothing={0.3} kernelSize={KernelSize.SMALL} mipmapBlur />
         <Vignette eskil={false} offset={0.22} darkness={0.7} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       </EffectComposer>
@@ -51,7 +51,7 @@ export function PostProcessing() {
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
       {on("fxaa") ? <FXAA /> : <></>}
-      {on("bloom") ? <Bloom intensity={0.62} luminanceThreshold={0.38} luminanceSmoothing={0.3} mipmapBlur levels={4} /> : <></>}
+      {on("bloom") ? <Bloom intensity={0.5} luminanceThreshold={0.55} luminanceSmoothing={0.3} mipmapBlur levels={4} /> : <></>}
       {on("ca") ? <ChromaticAberration offset={CA_OFFSET} radialModulation modulationOffset={0.4} /> : <></>}
       {on("noise") ? <Noise premultiply blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.18} /> : <></>}
       {on("bc") ? <BrightnessContrast brightness={0.02} contrast={0.08} /> : <></>}

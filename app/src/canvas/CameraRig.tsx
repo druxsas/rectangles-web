@@ -6,11 +6,12 @@ import { MathUtils, Vector3, type PerspectiveCamera } from "three";
 import { setScrollLocked } from "@/components/smooth-scroll";
 import { ARROW_DEG, MAX_DEG, isInside, mouseYawDeg, pointer, useLook } from "@/canvas/lookAround";
 import { SCREEN, ZOOM_SECONDS, screenFrame } from "@/scenes/store/imacPose";
-import { DECK_FOV, DECK_SECONDS, deckView } from "@/scenes/store/deckPose";
+import { DECK_FOV, DECK_SECONDS, stageView } from "@/scenes/store/deckPose";
 import { DOOR_CLEAR, DOOR_PASS, KEYFRAMES } from "@/scenes/store/keyframes";
 import { CABINETS, useArcade } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
 import { useDeckViewer } from "@/stores/deckViewer";
+import { useGarmentViewer } from "@/stores/garmentViewer";
 import { useListening } from "@/stores/listening";
 import { useScroll } from "@/stores/scroll";
 import { useQuality } from "@/canvas/quality";
@@ -137,8 +138,9 @@ type RigState = {
   /** 0 walking → 1 at a cabinet; `arcadeZ` glides between the two cabinets. */
   arcade: number;
   arcadeZ: number;
-  /** 0 walking → 1 looking at a deck taken off the skate wall. */
+  /** 0 walking → 1 looking at a piece on display (deck or garment, see deckPose.ts). */
   deck: number;
+  deckKind: "deck" | "garment";
 };
 
 /** Keyframe fovs are authored for a 16:10 desktop viewport. */
@@ -259,7 +261,10 @@ function step(
   const listening = useListening.getState().isOpen;
   const cabinet = useArcade.getState().cabinet;
   const playing = cabinet !== null;
-  const viewingDeck = useDeckViewer.getState().art !== null;
+  // A piece on display: a deck off the skate wall or a garment off the apparel wall.
+  const viewingGarment = useGarmentViewer.getState().item !== null;
+  const viewingDeck = useDeckViewer.getState().art !== null || viewingGarment;
+  if (viewingDeck) rig.deckKind = viewingGarment ? "garment" : "deck";
   const open0 = useCheckout.getState().isOpen || listening || playing || viewingDeck;
   const yawTarget =
     pointer.active && isInside(stop) && !open0
@@ -338,7 +343,7 @@ function step(
     : MathUtils.clamp(rig.deck + Math.sign(Number(viewingDeck) - rig.deck) * (dt / DECK_SECONDS), 0, 1);
   const wd = ease(rig.deck);
   if (wd > 0) {
-    const pose = deckView(aspect);
+    const pose = stageView(rig.deckKind, aspect);
     outPos.lerp(pose.cam, wd);
     outLook.lerp(pose.look, wd);
   }
@@ -379,6 +384,7 @@ export function CameraRig() {
     arcade: 0,
     arcadeZ: 0,
     deck: 0,
+    deckKind: "deck",
     locked: false,
     yaw: 0,
     traveling: false,

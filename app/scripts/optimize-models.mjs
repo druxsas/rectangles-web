@@ -56,6 +56,11 @@ const MODELS = {
   tv: { ratio: 1 },
   paper_bag: { ratio: 1 },
   turntable: { ratio: 1 },
+  // Apparel wall: eight garments, seen whole in the garment viewer.
+  // Purchased models, decimated and re-mapped by scripts/blender/garment_obj.py;
+  // the scene supplies the fabric and wood textures.
+  tee: { ratio: 1 },
+  hoodie: { ratio: 1 },
 };
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({

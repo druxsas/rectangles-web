@@ -7,6 +7,7 @@ import { useListening } from "@/stores/listening";
 import { useScroll } from "@/stores/scroll";
 import { useArcade } from "@/stores/arcade";
 import { useDeckViewer } from "@/stores/deckViewer";
+import { useGarmentViewer } from "@/stores/garmentViewer";
 
 /**
  * Desktop-only edge arrows that turn the view left/right inside the store,
@@ -22,7 +23,8 @@ export function LookArrows() {
   const right = useLook((s) => s.right);
   const listening = useListening((s) => s.isOpen);
   const playing = useArcade((s) => s.cabinet !== null);
-  const viewingDeck = useDeckViewer((s) => s.art !== null);
+  const viewingGarment = useGarmentViewer((s) => s.item !== null);
+  const viewingDeck = useDeckViewer((s) => s.art !== null) || viewingGarment;
   const visible = desktop && inside && !shopping && !listening && !playing && !viewingDeck;
 
   useEffect(() => {

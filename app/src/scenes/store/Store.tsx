@@ -11,14 +11,17 @@ import { Exterior } from "@/scenes/store/Exterior";
 import { ArcadeArt, type ArcadeArtSet } from "@/scenes/store/ArcadeArt";
 import { DeskMat } from "@/scenes/store/DeskMat";
 import { LogoPlane } from "@/scenes/store/LogoPlane";
+import { BackHalo } from "@/scenes/store/BackHalo";
+import { RaisedSign } from "@/scenes/store/RaisedSign";
 import { perforatedTexture } from "@/scenes/store/perforated";
 import { Stickers } from "@/scenes/store/Stickers";
 import { RecordCrate } from "@/scenes/store/RecordCrate";
 import { useListening } from "@/stores/listening";
 import { Deck, type DeckArtName } from "@/scenes/store/DeckArt";
+import { ApparelZone } from "@/scenes/store/Apparel";
 import { DeckStage, WallDeck } from "@/scenes/store/WallDeck";
 import { WallPosters } from "@/scenes/store/Posters";
-import { TrackLighting } from "@/scenes/store/Lighting";
+import { LedStrips, TrackLighting } from "@/scenes/store/Lighting";
 import { CounterLights, FacadeLights } from "@/scenes/store/LightFixtures";
 import { Hotspots } from "@/scenes/store/Hotspots";
 import {
@@ -261,12 +264,12 @@ function BackWallHero() {
 
   return (
     <group>
-      {/* Illuminated sign — framed lock-up inside the store (facade uses horizontal) */}
-      <group position={[0, 3.5, -HALF_D + 0.04]}>
-        <LogoPlane variant="framed" tone="white" width={2.6} glow={1.8} />
+      {/* Sign — framed lock-up inside the store (facade uses horizontal):
+          solid matt black letters held 40 cm off the wall on posts. Not lit from
+          within: LED strip on the back of its frame lights the wall behind it. */}
+      <group position={[0, 3.5, -HALF_D + 0.002]}>
+        <RaisedSign width={2.6} standoff={0.4} backlit />
       </group>
-      {/* Wall-wash behind the sign */}
-      <pointLight position={[0, 3.5, -HALF_D + 0.6]} color={COL.warm} intensity={3} distance={4.5} decay={1.6} />
 
       {/* Counter — dark steel carcass, perforated front, brushed-steel top */}
       <mesh position={[0, counterH / 2 - 0.02, counterZ]} castShadow receiveShadow>
@@ -324,6 +327,10 @@ function BackWallHero() {
 
       {/* Wall-hung TV, centred under the sign — looping skate clip */}
       <group position={[0, 1.9, -HALF_D + 0.02]} scale={TV_SCALE}>
+        {/* LED strip behind the set, washing the wall around it */}
+        <group position={[0, 0.3406, -0.008]}>
+          <BackHalo width={1.36} height={0.7} spread={0.6} />
+        </group>
         <TvHQ />
         {/* Picture plane over the panel's screen area (normalized model coords) */}
         <mesh position={[0, 0.3406, 0.027]}>
@@ -385,6 +392,10 @@ function SkateZone() {
 
   return (
     <group>
+      {/* LED strip behind the lightbox, washing the wall around it */}
+      <group position={[wallX + 0.006, boxY, cz]} rotation={[0, Math.PI / 2, 0]}>
+        <BackHalo width={2.9} height={boxH + 0.14} spread={0.8} />
+      </group>
       {/* Lightbox: black frame + backlit editorial print */}
       <mesh position={[wallX + 0.04, boxY, cz]} rotation={[0, Math.PI / 2, 0]}>
         <boxGeometry args={[2.9, boxH + 0.14, 0.06]} />
@@ -538,10 +549,12 @@ export function Store() {
       <Exterior />
       <WallPosters />
       <TrackLighting />
+      <LedStrips />
       <Hotspots />
       <BackWallHero />
       <SkateZone />
       <MusicZone />
+      <ApparelZone />
       <GamesZone />
       <Furnishings />
       <Stickers />
