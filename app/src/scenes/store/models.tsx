@@ -443,7 +443,8 @@ export const RugHQ = model("/models/opt/rug.glb", {
 // ----------------------------------------------------------------
 /**
  * William — the Rectangle's vendor. User-supplied rigged FBX, converted with
- * `scripts/blender/fbx_character_to_glb.py --arms-down 28` (pose baked into
+ * `scripts/blender/fbx_character_to_glb.py --pose relaxed
+ * --drop Box001,"IK Chain006"` (arms hanging at ease; pose baked into
  * the mesh, textures downscaled). The white tee is tinted to the storyboard's
  * black tee; eyelash/brow cards use alpha-tested PNG.
  */

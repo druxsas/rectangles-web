@@ -6,7 +6,7 @@ downscaled to JPEG/PNG, Draco-compressed.
 Usage:
   /Applications/Blender.app/Contents/MacOS/Blender --background \
     --python app/scripts/blender/fbx_character_to_glb.py -- \
-    --in <source.fbx> --out <target.glb> [--clavicle 12] [--arms-down 45] [--elbow 0] [--drop Box001,"IK Chain006"]
+    --in <source.fbx> --out <target.glb> [--pose relaxed] [--clavicle 12] [--arms-down 45] [--elbow 0] [--drop Box001,"IK Chain006"]
 """
 
 import argparse
@@ -27,6 +27,7 @@ def cli_args():
     p.add_argument("--clavicle", type=float, default=0.0, help="degrees to drop both clavicles")
     p.add_argument("--arms-forward", type=float, default=0.0, help="degrees to swing upper arms forward")
     p.add_argument("--elbow", type=float, default=0.0, help="degrees to bend forearms forward")
+    p.add_argument("--pose", choices=["relaxed"], help="a whole pose instead of the angles above (see POSES)")
     p.add_argument("--drop", default="", help="comma-separated object names to delete")
     p.add_argument("--max-tex", type=int, default=1024)
     p.add_argument("--skin-tex", type=int, default=2048)
@@ -45,6 +46,94 @@ def rotate_bone_world(arm, name, axis, degrees):
     r = Matrix.Translation(pivot) @ Matrix.Rotation(math.radians(degrees), 4, axis) @ Matrix.Translation(-pivot)
     pb.matrix = arm.matrix_world.inverted() @ (r @ m)
     bpy.context.view_layer.update()
+
+
+LIMBS = [("upperarm", "lowerarm"), ("lowerarm", "hand"), ("thigh", "calf"), ("calf", "foot")]
+
+
+def joint_map(arm):
+    """
+    Where the joints really are. Some rigs (this one, out of 3ds Max) import
+    with the skeleton at another scale than the meshes it deforms: at rest
+    nothing shows, but a bone turned about its own head then swings the limb
+    about a point that is nowhere near the joint. The fit below finds the
+    scale and offset that put each limb's bone in the middle of the vertices
+    it carries; it returns a function from a skeleton point to the joint's
+    place among the meshes (both in world space).
+    """
+    from mathutils import Vector
+
+    pairs = []
+    for limb, child in LIMBS:
+        for side in ("l", "r"):
+            bone, end = arm.pose.bones.get(f"{limb}_{side}"), arm.pose.bones.get(f"{child}_{side}")
+            if not (bone and end):
+                continue
+            total, weight = Vector(), 0.0
+            for o in bpy.context.scene.objects:
+                if o.type != "MESH" or bone.name not in o.vertex_groups:
+                    continue
+                index = o.vertex_groups[bone.name].index
+                for v in o.data.vertices:
+                    w = next((g.weight for g in v.groups if g.group == index), 0.0)
+                    if w > 0.9:
+                        total += (o.matrix_world @ v.co) * w
+                        weight += w
+            if weight:
+                pairs.append((arm.matrix_world @ (bone.head + end.head) / 2, total / weight))
+    if len(pairs) < 2:
+        return lambda p: p
+    b0 = sum((b for b, _ in pairs), Vector()) / len(pairs)
+    m0 = sum((m for _, m in pairs), Vector()) / len(pairs)
+    k = sum((b - b0).dot(m - m0) for b, m in pairs) / sum((b - b0).length_squared for b, _ in pairs)
+    print(f"  joints: meshes are {k:.2f} x the skeleton")
+    return lambda p: m0 + k * (p - b0)
+
+
+def aim_bone(arm, joint, name, toward, direction, roll=0.0):
+    """
+    Turn a limb, about the head of its bone, to point along `direction`
+    (world), then twist it `roll` degrees about itself. The limb runs from
+    the bone's head to the head of the bone `toward`: an imported FBX bone's
+    own tail points wherever its axes happen to, not down the limb.
+    """
+    import math
+
+    from mathutils import Vector
+
+    pb = arm.pose.bones.get(name)
+    if pb is None:
+        print(f"! missing bone {name}")
+        return
+    m = arm.matrix_world @ pb.matrix
+    head = arm.matrix_world @ pb.head
+    # The joint at rest, carried along by whatever has already moved this bone.
+    rest = arm.matrix_world @ pb.bone.matrix_local
+    pivot = (m @ rest.inverted()) @ joint(arm.matrix_world @ pb.bone.head_local)
+    now = (arm.matrix_world @ arm.pose.bones[toward].head - head).normalized()
+    want = Vector(direction).normalized()
+    turn = now.rotation_difference(want).to_matrix().to_4x4()
+    twist = Matrix.Rotation(math.radians(roll), 4, want)
+    r = Matrix.Translation(pivot) @ twist @ turn @ Matrix.Translation(-pivot)
+    pb.matrix = arm.matrix_world.inverted() @ (r @ m)
+    bpy.context.view_layer.update()
+    got = (arm.matrix_world @ arm.pose.bones[toward].head - arm.matrix_world @ pb.head).normalized()
+    print(f"  aim {name}: {tuple(round(v, 2) for v in now)} -> {tuple(round(v, 2) for v in got)}")
+
+
+# Whole poses: per bone, the bone its limb runs to and the world direction
+# it takes (the character faces -Y, its left arm is on +X, up is +Z), parents
+# before children, with an optional twist.
+POSES = {
+    # Standing at ease: arms hanging by the sides, elbows a little bent so
+    # the hands rest in front of the thighs; not quite the same on both sides.
+    "relaxed": [
+        ("upperarm_l", "lowerarm_l", (0.1, 0.03, -1), 0),
+        ("upperarm_r", "lowerarm_r", (-0.08, 0.02, -1), 0),
+        ("lowerarm_l", "hand_l", (0.04, -0.24, -1), 0),
+        ("lowerarm_r", "hand_r", (-0.05, -0.18, -1), 0),
+    ],
+}
 
 
 def main():
@@ -68,6 +157,11 @@ def main():
         rotate_bone_world(arm, "upperarm_r", "X", a.arms_forward)
         rotate_bone_world(arm, "lowerarm_l", "X", a.elbow)
         rotate_bone_world(arm, "lowerarm_r", "X", a.elbow)
+
+    joint = joint_map(arm) if arm and a.pose else None
+    if arm and a.pose:
+        for name, toward, direction, roll in POSES[a.pose]:
+            aim_bone(arm, joint, name, toward, direction, roll)
 
     # Bake the pose into the meshes, then drop the rig.
     for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
