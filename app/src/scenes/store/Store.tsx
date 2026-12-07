@@ -393,7 +393,7 @@ function SkateZone() {
       <mesh position={[wallX + 0.075, boxY, cz]} rotation={[0, Math.PI / 2, 0]}>
         <planeGeometry args={[2.76, boxH]} />
         {/* Slightly tinted down so the track spot above does not blow the paper out to white. */}
-        <meshStandardMaterial map={wallArt} color="#dadada" emissiveMap={wallArt} emissive="#ffffff" emissiveIntensity={0.1} roughness={0.85} />
+        <meshStandardMaterial map={wallArt} color="#f4f4f4" emissiveMap={wallArt} emissive="#ffffff" emissiveIntensity={0.1} roughness={0.85} />
       </mesh>
       {/* Cobalt glow on the wall; becomes the key light of a deck being looked at. */}
       <DeckStage glowAt={glowAt} />
