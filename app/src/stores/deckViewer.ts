@@ -25,6 +25,7 @@ export const DECK_INFO: Record<DeckArtName, { title: string; blurb: string }> = 
   "10-archive-stripes": { title: "Archive Stripes", blurb: "The wordmark between two rules, tagged R / 10 from the archive." },
   "11-sticker-composition": { title: "Sticker Composition", blurb: "Collect. Ride. Repeat. A deck dressed in the shop's stickers." },
   "12-halftone-concrete": { title: "Halftone Concrete", blurb: "The ivory label over a halftone print of the shop's concrete." },
+  "13-natural-maple": { title: "Natural Maple", blurb: "No paint, no print. Seven plies of maple and the grain they came with." },
 };
 
 /** What every complete on the wall is built from. */
@@ -40,12 +41,17 @@ export const DECK_SPECS: [label: string, value: string][] = [
 
 /**
  * Custom setup: on display the visitor can take the complete apart
- * (`exploded`) and change the deck's graphic and the colour of its trucks
- * and wheels. The first entry of each list is what hangs on the wall.
+ * (`exploded`) and change the deck's graphic, the colour of its truck
+ * baseplates, of its wheels and of its top (the face under the grip tape),
+ * and have the grip tape marked at the nose or the tail. The first entry
+ * of each list is what hangs on the wall.
  */
 export type Finish = { id: string; label: string; color: string };
+// The three lists share an order: the stock finish, then green, red and
+// cobalt, then whatever only that part comes in.
 export const TRUCK_FINISHES: Finish[] = [
   { id: "raw-silver", label: "Raw silver", color: "#ffffff" },
+  { id: "green", label: "Green", color: "#2fbf4a" },
   { id: "red", label: "Red", color: "#e8201c" },
   { id: "cobalt", label: "Cobalt", color: "#6c9bff" },
   { id: "gold", label: "Gold", color: "#d9a944" },
@@ -53,26 +59,68 @@ export const TRUCK_FINISHES: Finish[] = [
 export const WHEEL_COLORS: Finish[] = [
   { id: "ivory", label: "Ivory", color: "#ffffff" },
   { id: "neon-green", label: "Neon green", color: "#7dff2e" },
-  { id: "cobalt", label: "Cobalt", color: "#2f6cff" },
   { id: "red", label: "Red", color: "#e0100e" },
+  { id: "cobalt", label: "Cobalt", color: "#2f6cff" },
 ];
+/** The top of the deck, under the grip tape: bare wood, or stained a colour. */
+export const DECK_TOPS: Finish[] = [
+  { id: "natural", label: "Natural", color: "#ffffff" },
+  { id: "green", label: "Green", color: "#2fbf4a" },
+  { id: "red", label: "Red", color: "#d8221c" },
+  { id: "cobalt", label: "Cobalt", color: "#2f6cff" },
+  { id: "black", label: "Black", color: "#1f2023" },
+  { id: "ivory", label: "Ivory", color: "#e6e0d2" },
+];
+/** Bare maple, as a flat colour (what a mark cut in the grip shows of a natural top). */
+export const MAPLE = "#c9a26f";
+/**
+ * A mark on the grip tape: a strip cut out across it, behind the bolts of
+ * the nose or of the tail, showing the top of the deck. Skaters use it to
+ * tell the two ends apart at a glance.
+ */
+export const GRIP_MARKS = ["none", "nose", "tail"] as const;
+export type GripMark = (typeof GRIP_MARKS)[number];
+export const MARK_LABEL: Record<GripMark, string> = { none: "None", nose: "Nose", tail: "Tail" };
 /** Swatch shown for each finish (the stock ones multiply the model's own textures by white). */
-export const SWATCH: Record<string, string> = { "raw-silver": "#b9bcc0", ivory: "#ece8df" };
+export const SWATCH: Record<string, string> = { "raw-silver": "#b9bcc0", ivory: "#ece8df", natural: MAPLE };
+
+/** Everything the visitor can choose on a complete. */
+export type Setup = { graphic: DeckArtName; trucks: Finish; wheels: Finish; top: Finish; mark: GripMark };
 
 /** The cart variant: the graphic, plus whatever differs from the stock setup. */
-export function setupVariant(graphic: DeckArtName, trucks: Finish, wheels: Finish, name = "") {
+export function setupVariant({ graphic, trucks, wheels, top, mark }: Setup, name = "") {
   const parts = [name.trim() ? `"${name.trim()}" · ${DECK_INFO[graphic].title}` : DECK_INFO[graphic].title];
   if (trucks !== TRUCK_FINISHES[0]) parts.push(`${trucks.label} trucks`);
   if (wheels !== WHEEL_COLORS[0]) parts.push(`${wheels.label} wheels`);
+  if (top !== DECK_TOPS[0]) parts.push(`${top.label} top`);
+  if (mark !== "none") parts.push(`${MARK_LABEL[mark]} mark`);
   return parts.join(" · ");
 }
 
 /** A setup the visitor saved for one of the wall's decks (kept in this browser). */
-export type SavedSetup = { name: string; graphic: DeckArtName; trucks: string; wheels: string };
+export type SavedSetup = { name: string; graphic: DeckArtName; trucks: string; wheels: string; top?: string; mark?: string };
 const STORAGE = "rectangles:setups";
 const finish = (list: Finish[], id: string) => list.find((f) => f.id === id) ?? list[0];
 export const truckFinish = (id?: string) => finish(TRUCK_FINISHES, id ?? "");
 export const wheelColor = (id?: string) => finish(WHEEL_COLORS, id ?? "");
+export const deckTop = (id?: string) => finish(DECK_TOPS, id ?? "");
+export const gripMark = (id?: string): GripMark => GRIP_MARKS.find((m) => m === id) ?? "none";
+/** A saved setup, or the stock one for `art`, with its finishes looked up. */
+export const setupOf = (art: DeckArtName, saved?: SavedSetup): Setup => ({
+  graphic: saved?.graphic ?? art,
+  trucks: truckFinish(saved?.trucks),
+  wheels: wheelColor(saved?.wheels),
+  top: deckTop(saved?.top),
+  mark: gripMark(saved?.mark),
+});
+/** Whether `saved` is exactly `setup` under `name`. */
+export const sameSetup = (saved: SavedSetup, setup: Setup, name: string) =>
+  saved.name === name.trim() &&
+  saved.graphic === setup.graphic &&
+  saved.trucks === setup.trucks.id &&
+  saved.wheels === setup.wheels.id &&
+  deckTop(saved.top) === setup.top &&
+  gripMark(saved.mark) === setup.mark;
 
 type DeckViewerState = {
   /** Wall deck being looked at, or null while walking the shop. */
@@ -85,6 +133,8 @@ type DeckViewerState = {
   graphic: DeckArtName;
   trucks: Finish;
   wheels: Finish;
+  top: Finish;
+  mark: GripMark;
   /** Name being typed for this setup. */
   name: string;
   /** Saved setups by the wall deck they replace: those decks hang on the wall as saved. */
@@ -102,6 +152,8 @@ type DeckViewerState = {
   setGraphic: (graphic: DeckArtName) => void;
   setTrucks: (trucks: Finish) => void;
   setWheels: (wheels: Finish) => void;
+  setTop: (top: Finish) => void;
+  setMark: (mark: GripMark) => void;
 };
 
 /** Angle the deck turns to when it comes off the wall (a three-quarter view). */
@@ -122,7 +174,7 @@ export const deckSpin = { yaw: START_YAW, pitch: 0, spin: 0, dragging: false, au
  * the setup itself, so whoever opens the link sees that deck on the wall.
  */
 export function shareUrl(art: DeckArtName, setup: SavedSetup) {
-  const data = JSON.stringify([art, setup.graphic, setup.trucks, setup.wheels, setup.name]);
+  const data = JSON.stringify([art, setup.graphic, setup.trucks, setup.wheels, setup.name, setup.top ?? "", setup.mark ?? ""]);
   const code = btoa(String.fromCharCode(...new TextEncoder().encode(data))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   return `${window.location.origin}${window.location.pathname}?setup=${code}`;
 }
@@ -133,12 +185,19 @@ function sharedSetup(): [DeckArtName, SavedSetup] | null {
     const code = new URLSearchParams(window.location.search).get("setup");
     if (!code) return null;
     const bytes = Uint8Array.from(atob(code.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
-    const [art, graphic, trucks, wheels, name] = JSON.parse(new TextDecoder().decode(bytes)) as unknown[];
+    const [art, graphic, trucks, wheels, name, top, mark] = JSON.parse(new TextDecoder().decode(bytes)) as unknown[];
     const arts = Object.keys(DECK_INFO);
     if (typeof art !== "string" || typeof graphic !== "string" || !arts.includes(art) || !arts.includes(graphic)) return null;
     return [
       art as DeckArtName,
-      { name: String(name ?? "").slice(0, 24), graphic: graphic as DeckArtName, trucks: truckFinish(String(trucks)).id, wheels: wheelColor(String(wheels)).id },
+      {
+        name: String(name ?? "").slice(0, 24),
+        graphic: graphic as DeckArtName,
+        trucks: truckFinish(String(trucks)).id,
+        wheels: wheelColor(String(wheels)).id,
+        top: deckTop(String(top)).id,
+        mark: gripMark(String(mark)),
+      },
     ];
   } catch {
     return null;
@@ -158,9 +217,9 @@ export const useDeckViewer = create<DeckViewerState>((set, get) => ({
   saved: {},
   setName: (name) => set({ name: name.slice(0, 24) }),
   save: () => {
-    const { art, name, graphic, trucks, wheels, saved } = get();
+    const { art, name, graphic, trucks, wheels, top, mark, saved } = get();
     if (!art) return;
-    const next = { ...saved, [art]: { name: name.trim(), graphic, trucks: trucks.id, wheels: wheels.id } };
+    const next = { ...saved, [art]: { name: name.trim(), graphic, trucks: trucks.id, wheels: wheels.id, top: top.id, mark } };
     store(next);
     set({ saved: next, name: name.trim() });
   },
@@ -170,7 +229,7 @@ export const useDeckViewer = create<DeckViewerState>((set, get) => ({
     const next = { ...saved };
     delete next[art];
     store(next);
-    set({ saved: next, name: "", graphic: art, trucks: TRUCK_FINISHES[0], wheels: WHEEL_COLORS[0] });
+    set({ saved: next, name: "", ...setupOf(art) });
   },
   restore: () => {
     try {
@@ -190,6 +249,10 @@ export const useDeckViewer = create<DeckViewerState>((set, get) => ({
   graphic: "01-classic-ivory",
   trucks: TRUCK_FINISHES[0],
   wheels: WHEEL_COLORS[0],
+  top: DECK_TOPS[0],
+  mark: "none",
+  setTop: (top) => set({ top }),
+  setMark: (mark) => set({ mark }),
   setExploded: (exploded) => set({ exploded }),
   setGraphic: (graphic) => set({ graphic }),
   setTrucks: (trucks) => set({ trucks }),
@@ -207,9 +270,7 @@ export const useDeckViewer = create<DeckViewerState>((set, get) => ({
       shown: art,
       exploded: false,
       name: mine?.name ?? "",
-      graphic: mine?.graphic ?? art,
-      trucks: truckFinish(mine?.trucks),
-      wheels: wheelColor(mine?.wheels),
+      ...setupOf(art, mine),
     });
   },
   // The setup stays as chosen while the panel fades out; the deck hangs back as saved (or stock).

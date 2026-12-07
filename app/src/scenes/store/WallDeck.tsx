@@ -6,11 +6,11 @@ import { Color, MathUtils, Vector3, type Group, type Mesh, type PointLight, type
 import { isInside } from "@/canvas/lookAround";
 import { Deck, type DeckArtName } from "@/scenes/store/DeckArt";
 import { DeckBackdrop, scrimMaterial } from "@/scenes/store/deckBackdrop";
-import { deckParts, tintPart, type DeckPart } from "@/scenes/store/deckParts";
+import { deckParts, markGrip, tintPart, type DeckPart } from "@/scenes/store/deckParts";
 import { DECK_FOV, DECK_SECONDS, stageView, type StageKind } from "@/scenes/store/deckPose";
 import { useArcade } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
-import { deckSpin, truckFinish, useDeckViewer, wheelColor } from "@/stores/deckViewer";
+import { deckSpin, deckTop, gripMark, MAPLE, truckFinish, useDeckViewer, wheelColor } from "@/stores/deckViewer";
 import { rackGarments, useGarmentViewer } from "@/stores/garmentViewer";
 import { useListening } from "@/stores/listening";
 import { useScroll } from "@/stores/scroll";
@@ -32,6 +32,8 @@ const HOVER_LIFT = 0.06;
 const AUTO_SPIN = 0.5;
 /** How far a piece on display bobs up and down, m. */
 const FLOAT = 0.012;
+/** The end of the model that hangs uppermost on the wall, along its own y: the nose. */
+const NOSE = 1 as 1 | -1;
 /** Time the complete takes to come apart, s. */
 const APART_SECONDS = 0.7;
 
@@ -141,14 +143,19 @@ export function WallDeck({ art, home }: { art: DeckArtName; home: [number, numbe
   const graphic = useDeckViewer((s) => (s.art === art ? s.graphic : (s.saved[art]?.graphic ?? art)));
   const trucks = useDeckViewer((s) => (s.art === art ? s.trucks : truckFinish(s.saved[art]?.trucks)).color);
   const wheels = useDeckViewer((s) => (s.art === art ? s.wheels : wheelColor(s.saved[art]?.wheels)).color);
+  const top = useDeckViewer((s) => (s.art === art ? s.top : deckTop(s.saved[art]?.top)).color);
+  const mark = useDeckViewer((s) => (s.art === art ? s.mark : gripMark(s.saved[art]?.mark)));
   useLayoutEffect(() => {
     if (!model.current) return;
     // A new graphic rebuilds the model, so its parts are looked up again.
     parts.current = deckParts(model.current);
     tintPart(parts.current, "TruckBase", trucks);
     tintPart(parts.current, "Wheels", wheels);
+    tintPart(parts.current, "Deck_Top", top, true);
+    // The mark is a cut in the grip: it shows the top of the deck.
+    markGrip(parts.current, mark === "none" ? 0 : mark === "nose" ? NOSE : (-NOSE as 1 | -1), top === "#ffffff" ? MAPLE : top);
     for (const p of parts.current) p.mesh.position.copy(p.offset).multiplyScalar(ease(apart.current));
-  }, [graphic, trucks, wheels]);
+  }, [graphic, trucks, wheels, top, mark]);
   useFrame((state, dt) => {
     const viewer = useDeckViewer.getState();
     const target = viewer.art === art && viewer.exploded ? 1 : 0;

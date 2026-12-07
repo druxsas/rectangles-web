@@ -5,10 +5,12 @@ import { deckSpin } from "@/stores/deckViewer";
 /**
  * The apparel wall and "looking at a garment".
  *
- * The rack shows the shop's two Desktop Culture pieces (stores/checkout.ts
- * `desktop-tee` and `desktop-hoodie`), repeated in both colours and across
- * the size run. Clicking one takes it off its peg to float in front of the
- * camera and turn — the same display as the decks on the skate wall
+ * The rack shows the shop's four collections, one per column: a tee on the
+ * top row and its hoodie below, each with the collection's print (front:
+ * block logo; back: the collection's exploded drawing). They are products
+ * of the store (stores/checkout.ts); only the Desktop Culture pair is also
+ * listed on the iMac. Clicking one takes it off its peg to float in front
+ * of the camera and turn — the same display as the decks on the skate wall
  * (stores/deckViewer.ts, whose `deckSpin` it shares) — with its fabric, fit
  * and price laid over the scene (components/apparel/GarmentPanel). There
  * the visitor can still change size and colour before adding it to the
@@ -18,53 +20,57 @@ import { deckSpin } from "@/stores/deckViewer";
 export type GarmentKind = "tee" | "hoodie";
 export type GarmentColor = "off-white" | "black";
 export type GarmentSize = "S" | "M" | "L" | "XL";
+/** The collections, as the print textures are named (scripts/build-apparel-textures.mjs). */
+export type GarmentCollection = "desktop" | "arcade" | "vinyl" | "street";
 
-export const GARMENT_PRODUCT: Record<GarmentKind, string> = { tee: "desktop-tee", hoodie: "desktop-hoodie" };
-
-export const GARMENT_INFO: Record<GarmentKind, { title: string; blurb: string; specs: [label: string, value: string][] }> = {
-  tee: {
-    title: "Desktop Culture Tee",
-    blurb: "Old hardware. New connections. A soft cotton tee for people who grew up clicking.",
-    specs: [
-      ["Fabric", "100% ring-spun cotton"],
-      ["Weight", "220 gsm"],
-      ["Fit", "Relaxed · true to size"],
-      ["Front", "Block logo"],
-      ["Back", "Technical drawing"],
-      ["Care", "Wash cold, inside out"],
-    ],
-  },
-  hoodie: {
-    title: "Desktop Culture Hoodie",
-    blurb: "Heavyweight fleece with the technical drawing across the back.",
-    specs: [
-      ["Fabric", "Brushed cotton fleece"],
-      ["Weight", "400 gsm"],
-      ["Fit", "Relaxed · true to size"],
-      ["Front", "Chest block logo"],
-      ["Back", "Technical drawing"],
-      ["Details", "Lined hood · kangaroo pocket"],
-    ],
-  },
+const PRINT: Record<GarmentCollection, { front: string; back: string }> = {
+  desktop: { front: "Block logo · pixel desktop", back: "Exploded desktop computer" },
+  arcade: { front: "Block logo · arcade stick", back: "Exploded arcade stick" },
+  vinyl: { front: "Block logo · turntable", back: "Exploded turntable" },
+  street: { front: "Block logo · skateboard", back: "Exploded skateboard" },
 };
+
+/** The store product a garment on the wall is. */
+export const garmentProduct = (collection: GarmentCollection, kind: GarmentKind) => `${collection}-${kind}`;
+
+/** What the display says a garment is made of. */
+export function garmentSpecs(collection: GarmentCollection, kind: GarmentKind): [label: string, value: string][] {
+  return kind === "tee"
+    ? [
+        ["Fabric", "100% ring-spun cotton"],
+        ["Weight", "220 gsm"],
+        ["Fit", "Relaxed · true to size"],
+        ["Front", PRINT[collection].front],
+        ["Back", PRINT[collection].back],
+        ["Care", "Wash cold, inside out"],
+      ]
+    : [
+        ["Fabric", "Brushed cotton fleece"],
+        ["Weight", "400 gsm"],
+        ["Fit", "Relaxed · true to size"],
+        ["Front", "Chest block logo"],
+        ["Back", PRINT[collection].back],
+        ["Details", "Lined hood · kangaroo pocket"],
+      ];
+}
 
 export const COLOR_LABEL: Record<GarmentColor, string> = { "off-white": "Off-white", black: "Black" };
 
-export type RackItem = { id: string; kind: GarmentKind; color: GarmentColor; size: GarmentSize };
+export type RackItem = { id: string; kind: GarmentKind; collection: GarmentCollection; color: GarmentColor; size: GarmentSize };
 
 /** What hangs on the wall, left to right: tees on the top row, hoodies below. */
 export const RACK: RackItem[][] = [
   [
-    { id: "tee-1", kind: "tee", color: "off-white", size: "S" },
-    { id: "tee-2", kind: "tee", color: "black", size: "M" },
-    { id: "tee-3", kind: "tee", color: "off-white", size: "L" },
-    { id: "tee-4", kind: "tee", color: "black", size: "XL" },
+    { id: "tee-1", kind: "tee", collection: "desktop", color: "off-white", size: "S" },
+    { id: "tee-2", kind: "tee", collection: "arcade", color: "black", size: "M" },
+    { id: "tee-3", kind: "tee", collection: "vinyl", color: "off-white", size: "L" },
+    { id: "tee-4", kind: "tee", collection: "street", color: "black", size: "XL" },
   ],
   [
-    { id: "hoodie-1", kind: "hoodie", color: "black", size: "S" },
-    { id: "hoodie-2", kind: "hoodie", color: "off-white", size: "M" },
-    { id: "hoodie-3", kind: "hoodie", color: "black", size: "L" },
-    { id: "hoodie-4", kind: "hoodie", color: "off-white", size: "XL" },
+    { id: "hoodie-1", kind: "hoodie", collection: "desktop", color: "black", size: "S" },
+    { id: "hoodie-2", kind: "hoodie", collection: "arcade", color: "off-white", size: "M" },
+    { id: "hoodie-3", kind: "hoodie", collection: "vinyl", color: "black", size: "L" },
+    { id: "hoodie-4", kind: "hoodie", collection: "street", color: "off-white", size: "XL" },
   ],
 ];
 

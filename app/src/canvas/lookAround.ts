@@ -45,8 +45,15 @@ export const useLook = create<LookState>((set) => ({
  * Normalized pointer x in [-1, 1] (0 = centre), updated by CameraRig.
  * `hold` is set while the mouse rests on a hotspot: the view stops turning
  * so the target doesn't slide out from under the cursor.
+ *
+ * `rest` is where the mouse counts as "straight ahead". It is 0 (the middle
+ * of the window) except after a close-up ends (playlist, store, a piece on
+ * display): the mouse is then wherever its close button was, and the view
+ * must come back to the stop as it was, not swing toward that side. So the
+ * mouse's position at that moment becomes `rest`, and it goes back to the
+ * middle as the mouse does.
  */
-export const pointer = { x: 0, active: false, hold: false };
+export const pointer = { x: 0, rest: 0, active: false, hold: false };
 
 /** Mouse contribution in degrees: dead zone, then eased toward the edge. */
 export function mouseYawDeg(x: number) {

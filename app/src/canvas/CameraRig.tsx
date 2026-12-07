@@ -71,14 +71,17 @@ function ease(t: number): number {
 }
 
 /**
- * Listening pose: close on the turntable. On landscape screens the playlist
- * window covers the right side, so the view is aimed to the player's right
- * and it lands left of centre; on portrait the window is a bottom sheet, so
+ * Listening pose: in front of the turntable and its speakers. On landscape
+ * screens the playlist window covers the right side, so the camera stands to
+ * the set's right and it lands left of centre; on portrait the window is a bottom sheet, so
  * the view is aimed below it and it lands in the upper part.
  */
 const LISTEN_SECONDS = 1.2;
 const LISTEN_FOV = 40;
-const LISTEN_WIDE = { pos: new Vector3(4.55, 1.28, -0.8), look: new Vector3(5.63, 0.78, -0.62) };
+// Square to the wall, far enough back for the towers on either side; moved
+// along the wall (not turned) so the set lands in the middle of what the
+// playlist window leaves free.
+const LISTEN_WIDE = { pos: new Vector3(3.5, 1.0, -0.6), look: new Vector3(5.63, 0.62, -0.6) };
 const LISTEN_TALL = { pos: new Vector3(4.2, 1.15, -1.0), look: new Vector3(5.63, 0.3, -1.0) };
 
 /**
@@ -268,7 +271,7 @@ function step(
   const open0 = useCheckout.getState().isOpen || listening || playing || viewingDeck;
   const yawTarget =
     pointer.active && isInside(stop) && !open0
-      ? MathUtils.clamp(useLook.getState().step * ARROW_DEG + mouseYawDeg(pointer.x), -MAX_DEG, MAX_DEG)
+      ? MathUtils.clamp(useLook.getState().step * ARROW_DEG + mouseYawDeg(pointer.x - pointer.rest), -MAX_DEG, MAX_DEG)
       : 0;
   // Freeze the turn while a hotspot is under the mouse.
   if (!pointer.hold) rig.yaw = MathUtils.damp(rig.yaw, MathUtils.degToRad(yawTarget), 3.2, dt);
@@ -282,6 +285,8 @@ function step(
   if ((open || listening || playing || viewingDeck) !== rig.locked) {
     rig.locked = open || listening || playing || viewingDeck;
     setScrollLocked(rig.locked);
+    // Back to the stop as it was: the mouse, left where the close button was, is "straight ahead" for now.
+    if (!rig.locked) pointer.rest = pointer.x;
   }
   const target = open ? 1 : 0;
   rig.blend = reducedMotion
@@ -402,9 +407,12 @@ export function CameraRig() {
     if (window.matchMedia("(pointer: coarse)").matches) return;
     pointer.active = true;
     const move = (e: PointerEvent) => {
-      if (e.pointerType === "mouse") pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      if (e.pointerType !== "mouse") return;
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      // `rest` follows the mouse back toward the middle and stays there.
+      if (pointer.rest !== 0) pointer.rest = pointer.x * pointer.rest <= 0 ? 0 : Math.sign(pointer.rest) * Math.min(Math.abs(pointer.rest), Math.abs(pointer.x));
     };
-    const leave = () => (pointer.x = 0);
+    const leave = () => (pointer.x = pointer.rest = 0);
     window.addEventListener("pointermove", move, { passive: true });
     document.documentElement.addEventListener("mouseleave", leave);
     return () => {

@@ -313,7 +313,7 @@ function HomeScreen() {
   const filter = useStoreFilter((s) => s.value);
   const setFilter = useStoreFilter((s) => s.set);
   const select = useCheckout((s) => s.select);
-  const items = PRODUCTS.filter((p) => filter === "all" || p.collection === filter);
+  const items = PRODUCTS.filter((p) => !p.floorOnly && (filter === "all" || p.collection === filter));
   const tabs: (Collection | "all")[] = ["all", "skate", "music", "games", "retro"];
   return (
     <>

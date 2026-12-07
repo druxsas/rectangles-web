@@ -46,7 +46,8 @@ const SPOTS: Spot[] = [
   // screen and the artwork) — pick one to play.
   { stop: "games", label: "Play at cabinet 01", action: "Play", cabinet: 0, at: [-5.84, 1.91, 2.55] },
   { stop: "games", label: "Play at cabinet 02", action: "Play", cabinet: 1, at: [-5.84, 1.91, 1.7] },
-  { stop: "skate", label: "Skate wall", at: [-5.75, 2.6, -2.0] },
+  // Above the lightbox's frame (its top edge is at 2.87 m), not over a deck.
+  { stop: "skate", label: "Skate wall", at: [-5.75, 3.0, -2.0] },
   { stop: "music", label: "Play the shop playlist", action: "Click to play", at: [5.6, 1.0, -1.0] },
   { stop: "apparel", label: "Apparel", at: [5.8, 2.95, 1.6] },
   { stop: "shop", label: "Open the store", at: [IMAC.position[0], IMAC.position[1] + SCREEN.offset[1] + 0.02, IMAC.position[2]] },
@@ -98,6 +99,8 @@ export function Hotspots() {
   const purchased = useCheckout((s) => s.purchased);
   const listening = useListening((s) => s.isOpen);
   const openPlaylist = useListening((s) => s.open);
+  // While the playlist is playing, the turntable's ring (and chip) says it opens the player (where the pause is) instead of "play".
+  const musicOn = useListening((s) => s.playing);
   const playing = useArcade((s) => s.cabinet !== null);
   const openCabinet = useArcade((s) => s.open);
   const viewingGarment = useGarmentViewer((s) => s.item !== null);
@@ -118,11 +121,16 @@ export function Hotspots() {
     if (section !== musicIndex) return null;
     return (
       <Html position={[5.6, 1.12, -1.0]} center zIndexRange={[15, 0]}>
-        <button type="button" className="play-chip" onClick={openPlaylist} aria-label="Play the shop playlist">
+        <button
+          type="button"
+          className="play-chip"
+          onClick={openPlaylist}
+          aria-label={musicOn ? "Open the player" : "Play the shop playlist"}
+        >
           <svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor" aria-hidden>
             <path d="M3 1l8 5-8 5z" />
           </svg>
-          Tap to play
+          {musicOn ? "Tap to open player" : "Tap to play"}
         </button>
         <style>{HOVER_CSS}</style>
       </Html>
@@ -143,6 +151,7 @@ export function Hotspots() {
         // The cabinet rings only exist at the Games stop.
         if (spot.cabinet !== undefined && !here) return null;
         const acting = here && !!spot.action;
+        const pausing = acting && spot.stop === "music" && musicOn;
         // The bag handoff only exists after the demo checkout.
         if (spot.stop === "handoff" && !purchased) return null;
         return (
@@ -167,8 +176,8 @@ export function Hotspots() {
             <button
               type="button"
               data-cursor="hover"
-              aria-label={here || spot.title ? spot.label : `Go to ${KEYFRAMES[index].title}`}
-              title={here ? spot.label : KEYFRAMES[index].title}
+              aria-label={pausing ? "Open the player" : here || spot.title ? spot.label : `Go to ${KEYFRAMES[index].title}`}
+              title={pausing ? "Open the player" : here ? spot.label : KEYFRAMES[index].title}
               onClick={() => {
                 pointer.hold = false;
                 if (acting && spot.cabinet !== undefined) openCabinet(spot.cabinet);
@@ -184,7 +193,7 @@ export function Hotspots() {
             </button>
             {/* Section name as a title on hover (brandbook display type) */}
             <span className="hotspot-label" aria-hidden>
-              {acting ? spot.action : (spot.title ?? KEYFRAMES[index].title)}
+              {pausing ? "Click to open player" : acting ? spot.action : (spot.title ?? KEYFRAMES[index].title)}
             </span>
             </div>
             <style>{HOVER_CSS}</style>

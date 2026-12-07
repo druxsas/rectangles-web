@@ -5,8 +5,8 @@ import { useTurnDrag, viewCartOnImac } from "@/components/skate/displayControls"
 import { keyOf, productById, useCheckout } from "@/stores/checkout";
 import {
   COLOR_LABEL,
-  GARMENT_INFO,
-  GARMENT_PRODUCT,
+  garmentProduct,
+  garmentSpecs,
   garmentVariant,
   useGarmentViewer,
   type GarmentColor,
@@ -37,8 +37,8 @@ export function GarmentPanel() {
   const setColor = useGarmentViewer((s) => s.setColor);
   const setSize = useGarmentViewer((s) => s.setSize);
   const isOpen = item !== null;
-  const info = GARMENT_INFO[shown.kind];
-  const product = productById(GARMENT_PRODUCT[shown.kind])!;
+  const product = productById(garmentProduct(shown.collection, shown.kind))!;
+  const info = { title: product.title, blurb: product.tagline, specs: garmentSpecs(shown.collection, shown.kind) };
   const variant = garmentVariant(color, size);
   const inCart = useCheckout((s) => s.cart.find((c) => c.key === keyOf(product.id, variant))?.qty ?? 0);
   const cartItems = useCheckout((s) => s.cart.reduce((n, c) => n + c.qty, 0));

@@ -41,6 +41,8 @@ export type Product = {
   configurable?: boolean;
   /** Kept for the 3D iMac screen art. */
   accent: string;
+  /** Sold from the shop floor only (the apparel wall): not listed on the iMac store, but it can be in the cart. */
+  floorOnly?: boolean;
 };
 
 export const PRODUCTS: Product[] = [
@@ -317,6 +319,51 @@ export const PRODUCTS: Product[] = [
 
 /** The four hero products (first row of the home; drawn on the idle iMac screen). */
 export const FEATURED = PRODUCTS.slice(0, 4);
+
+/** The apparel wall's other collections: the Desktop Culture tee and hoodie with another print. */
+const FLOOR_GARMENTS: [slug: string, collection: Collection, name: string, front: string, back: string][] = [
+  ["arcade", "games", "Arcade Culture", "arcade stick", "exploded arcade stick"],
+  ["vinyl", "music", "Vinyl Culture", "turntable", "exploded turntable"],
+  ["street", "skate", "Street Culture", "skateboard", "exploded skateboard"],
+];
+for (const [slug, collection, name, front, back] of FLOOR_GARMENTS) {
+  const sizes = ["S", "M", "L", "XL"];
+  const colors = [
+    { id: "off-white", label: "Off-white", swatch: "#ece8df" },
+    { id: "black", label: "Black", swatch: "#111214" },
+  ];
+  PRODUCTS.push(
+    {
+      id: `${slug}-tee`,
+      collection,
+      index: "",
+      title: `${name} Tee`,
+      shortTitle: `${name} Tee`,
+      price: 35,
+      tagline: `The block logo over the ${front}, on soft cotton.`,
+      details: ["100% ring-spun cotton, 220 gsm", "Relaxed fit, true to size", `Front block logo and ${front}, back ${back}`],
+      colors,
+      sizes,
+      accent: "#2a4fa0",
+      floorOnly: true,
+    },
+    {
+      id: `${slug}-hoodie`,
+      collection,
+      index: "",
+      title: `${name} Hoodie`,
+      shortTitle: `${name} Hoodie`,
+      price: 70,
+      tagline: `Heavyweight fleece with the ${back} across the back.`,
+      details: ["400 gsm brushed cotton fleece", "Relaxed fit, true to size", `Chest block logo, back ${back}`],
+      colors,
+      sizes,
+      accent: "#1c2740",
+      floorOnly: true,
+    },
+  );
+}
+
 
 // ---- Build your setup (mockup 03) ------------------------------------------
 
