@@ -6,9 +6,11 @@ import { MathUtils, Vector3, type PerspectiveCamera } from "three";
 import { setScrollLocked } from "@/components/smooth-scroll";
 import { ARROW_DEG, MAX_DEG, isInside, mouseYawDeg, pointer, useLook } from "@/canvas/lookAround";
 import { SCREEN, ZOOM_SECONDS, screenFrame } from "@/scenes/store/imacPose";
+import { DECK_FOV, DECK_SECONDS, deckView } from "@/scenes/store/deckPose";
 import { DOOR_CLEAR, DOOR_PASS, KEYFRAMES } from "@/scenes/store/keyframes";
 import { CABINETS, useArcade } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
+import { useDeckViewer } from "@/stores/deckViewer";
 import { useListening } from "@/stores/listening";
 import { useScroll } from "@/stores/scroll";
 import { useQuality } from "@/canvas/quality";
@@ -135,6 +137,8 @@ type RigState = {
   /** 0 walking → 1 at a cabinet; `arcadeZ` glides between the two cabinets. */
   arcade: number;
   arcadeZ: number;
+  /** 0 walking → 1 looking at a deck taken off the skate wall. */
+  deck: number;
 };
 
 /** Keyframe fovs are authored for a 16:10 desktop viewport. */
@@ -255,7 +259,8 @@ function step(
   const listening = useListening.getState().isOpen;
   const cabinet = useArcade.getState().cabinet;
   const playing = cabinet !== null;
-  const open0 = useCheckout.getState().isOpen || listening || playing;
+  const viewingDeck = useDeckViewer.getState().art !== null;
+  const open0 = useCheckout.getState().isOpen || listening || playing || viewingDeck;
   const yawTarget =
     pointer.active && isInside(stop) && !open0
       ? MathUtils.clamp(useLook.getState().step * ARROW_DEG + mouseYawDeg(pointer.x), -MAX_DEG, MAX_DEG)
@@ -269,8 +274,8 @@ function step(
 
   // --- Shopping blend
   const open = useCheckout.getState().isOpen;
-  if ((open || listening || playing) !== rig.locked) {
-    rig.locked = open || listening || playing;
+  if ((open || listening || playing || viewingDeck) !== rig.locked) {
+    rig.locked = open || listening || playing || viewingDeck;
     setScrollLocked(rig.locked);
   }
   const target = open ? 1 : 0;
@@ -327,11 +332,26 @@ function step(
     outLook.lerp(arcadeLook.set(ARCADE.lookX, ARCADE.lookY, rig.arcadeZ), wa);
   }
 
+  // --- Deck blend (a complete taken off the skate wall, see deckPose.ts)
+  rig.deck = reducedMotion
+    ? Number(viewingDeck)
+    : MathUtils.clamp(rig.deck + Math.sign(Number(viewingDeck) - rig.deck) * (dt / DECK_SECONDS), 0, 1);
+  const wd = ease(rig.deck);
+  if (wd > 0) {
+    const pose = deckView(aspect);
+    outPos.lerp(pose.cam, wd);
+    outLook.lerp(pose.look, wd);
+  }
+
   camera.position.copy(outPos);
   camera.up.copy(outUp);
   camera.lookAt(outLook);
 
-  const fov = MathUtils.lerp(MathUtils.lerp(MathUtils.lerp(pathFov, SCREEN_FOV, w), LISTEN_FOV, wl), ARCADE_FOV, wa);
+  const fov = MathUtils.lerp(
+    MathUtils.lerp(MathUtils.lerp(MathUtils.lerp(pathFov, SCREEN_FOV, w), LISTEN_FOV, wl), ARCADE_FOV, wa),
+    DECK_FOV,
+    wd,
+  );
   if (Math.abs(camera.fov - fov) > 0.01) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
@@ -358,6 +378,7 @@ export function CameraRig() {
     listen: 0,
     arcade: 0,
     arcadeZ: 0,
+    deck: 0,
     locked: false,
     yaw: 0,
     traveling: false,

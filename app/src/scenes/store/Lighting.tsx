@@ -19,19 +19,21 @@ const CEILING = 4.2;
 const MODULE_H = 0.31; // normalized height of the module (rail top → head)
 const MOUNT_Y = CEILING - MODULE_H;
 
-type ModuleSpec = { x: number; z: number; side: -1 | 1; target: [number, number, number] };
+type ModuleSpec = { x: number; z: number; side: -1 | 1; target: [number, number, number]; intensity?: number };
 
 const MODULES: ModuleSpec[] = [
-  { x: -3.4, z: -1.6, side: -1, target: [-6, 1.6, -1.8] }, // skate lightbox
+  // Skate wall: a pale print with white decks on it, right under the head —
+  // at full power the whites clip and bloom into a haze.
+  { x: -3.4, z: -1.6, side: -1, target: [-6, 1.6, -1.8], intensity: 10 },
   { x: -3.4, z: 1.9, side: -1, target: [-6, 1.8, 2.1] }, // arcades + games poster
   { x: 3.4, z: -1.6, side: 1, target: [6, 1.5, -1.0] }, // speakers + music poster
   { x: 3.4, z: 1.9, side: 1, target: [6, 1.4, 2.4] }, // right wall, plants by the window
 ];
 
-function TrackSpot({ from, to }: { from: [number, number, number]; to: [number, number, number] }) {
+function TrackSpot({ from, to, intensity = 20 }: { from: [number, number, number]; to: [number, number, number]; intensity?: number }) {
   return (
     <>
-      <AimedSpot from={from} to={to} intensity={20} distance={10} angle={0.6} penumbra={0.7} />
+      <AimedSpot from={from} to={to} intensity={intensity} distance={10} angle={0.6} penumbra={0.7} />
       {/* Visible beam so the spot reads as light in the air */}
       <LightBeam from={from} to={to} spread={1.15} opacity={0.08} />
     </>
@@ -45,7 +47,7 @@ export function TrackLighting() {
       {MODULES.map((m, i) => (
         <group key={i}>
           <HokasuTrack position={[m.x, MOUNT_Y, m.z]} rotation={[0, m.side === -1 ? 0 : Math.PI, 0]} />
-          <TrackSpot from={[m.x + m.side * 0.9, MOUNT_Y, m.z]} to={m.target} />
+          <TrackSpot from={[m.x + m.side * 0.9, MOUNT_Y, m.z]} to={m.target} intensity={m.intensity} />
         </group>
       ))}
       {/* Warm fill for the centre aisle (no visible fixture) — high tier only */}
