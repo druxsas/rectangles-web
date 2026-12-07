@@ -8,6 +8,7 @@ import { IMAC, SCREEN } from "@/scenes/store/imacPose";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { useArcade, type CabinetId } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
+import { useDeckViewer } from "@/stores/deckViewer";
 import { useListening } from "@/stores/listening";
 import { useScroll } from "@/stores/scroll";
 
@@ -97,15 +98,16 @@ export function Hotspots() {
   const openPlaylist = useListening((s) => s.open);
   const playing = useArcade((s) => s.cabinet !== null);
   const openCabinet = useArcade((s) => s.open);
+  const viewingDeck = useDeckViewer((s) => s.art !== null);
   const musicIndex = KEYFRAMES.findIndex((k) => k.id === "music");
 
   // A ring can vanish under the cursor (new stop, store opened) without a
   // pointerleave — release the frozen view whenever that can happen.
   useEffect(() => {
     pointer.hold = false;
-  }, [section, shopping, inside, listening, playing]);
+  }, [section, shopping, inside, listening, playing, viewingDeck]);
 
-  if (shopping || listening || playing) return null;
+  if (shopping || listening || playing || viewingDeck) return null;
 
   // Touch devices keep the scroll-only walkthrough, with one exception: at
   // the music stop a chip on the turntable says it can be tapped.

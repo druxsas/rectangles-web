@@ -16,6 +16,7 @@ import { Stickers } from "@/scenes/store/Stickers";
 import { RecordCrate } from "@/scenes/store/RecordCrate";
 import { useListening } from "@/stores/listening";
 import { Deck, type DeckArtName } from "@/scenes/store/DeckArt";
+import { DeckStage, WallDeck } from "@/scenes/store/WallDeck";
 import { WallPosters } from "@/scenes/store/Posters";
 import { TrackLighting } from "@/scenes/store/Lighting";
 import { CounterLights, FacadeLights } from "@/scenes/store/LightFixtures";
@@ -380,6 +381,7 @@ function SkateZone() {
   const boxH = 1.96;
   // Backdrop print (Images/Skate_Arts/rectangles-skate-wall-*.png → optimize-skate-arts.mjs).
   const wallArt = useTexture("/textures/skate-wall.webp", configureWallArt);
+  const glowAt = useMemo<[number, number, number]>(() => [wallX + 1.1, boxY, cz], [wallX, boxY, cz]);
 
   return (
     <group>
@@ -390,18 +392,15 @@ function SkateZone() {
       </mesh>
       <mesh position={[wallX + 0.075, boxY, cz]} rotation={[0, Math.PI / 2, 0]}>
         <planeGeometry args={[2.76, boxH]} />
-        {/* Tinted down so the track spot above does not blow the paper out to white. */}
-        <meshStandardMaterial map={wallArt} color="#b9b9b9" emissiveMap={wallArt} emissive="#ffffff" emissiveIntensity={0.1} roughness={0.85} />
+        {/* Slightly tinted down so the track spot above does not blow the paper out to white. */}
+        <meshStandardMaterial map={wallArt} color="#dadada" emissiveMap={wallArt} emissive="#ffffff" emissiveIntensity={0.1} roughness={0.85} />
       </mesh>
-      <pointLight position={[wallX + 1.1, boxY, cz]} color={COL.cobalt} intensity={0.7} distance={4} decay={1.6} />
+      {/* Cobalt glow on the wall; becomes the key light of a deck being looked at. */}
+      <DeckStage glowAt={glowAt} />
 
-      {/* Wall-mounted decks: bottom graphic toward the room (Images/Skate_Arts) */}
+      {/* Wall-mounted decks: bottom graphic toward the room (Images/Skate_Arts). Click one to look at it up close. */}
       {decks.map(([dy, dz, art]) => (
-        <group key={`${dy}:${dz}`} position={[wallX + 0.24, cy + dy, cz + dz]} rotation={[0, Math.PI / 2, 0]}>
-          <group rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.4, 0]}>
-            <Deck art={art} />
-          </group>
-        </group>
+        <WallDeck key={art} art={art} home={[wallX + 0.17, cy + dy - 0.4, cz + dz]} />
       ))}
 
       {/* Low plinth with a hero deck in front of the wall */}

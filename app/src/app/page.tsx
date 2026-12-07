@@ -8,6 +8,7 @@ import { HideWhenShopping } from "@/components/store/HideWhenShopping";
 import { ShoppingMode } from "@/components/store/ShoppingMode";
 import { ListeningPanel } from "@/components/music/ListeningPanel";
 import { ArcadePanel } from "@/components/games/ArcadePanel";
+import { DeckPanel } from "@/components/skate/DeckPanel";
 
 /**
  * Home — immersive 3D walkthrough of the Rectangle's store.
@@ -26,6 +27,7 @@ export default function Home() {
       <ShoppingMode />
       <ListeningPanel />
       <ArcadePanel />
+      <DeckPanel />
       <LookArrows />
       <HideWhenShopping>
         <ScrollProgress />

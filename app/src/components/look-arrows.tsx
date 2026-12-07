@@ -6,6 +6,7 @@ import { useCheckout } from "@/stores/checkout";
 import { useListening } from "@/stores/listening";
 import { useScroll } from "@/stores/scroll";
 import { useArcade } from "@/stores/arcade";
+import { useDeckViewer } from "@/stores/deckViewer";
 
 /**
  * Desktop-only edge arrows that turn the view left/right inside the store,
@@ -21,7 +22,8 @@ export function LookArrows() {
   const right = useLook((s) => s.right);
   const listening = useListening((s) => s.isOpen);
   const playing = useArcade((s) => s.cabinet !== null);
-  const visible = desktop && inside && !shopping && !listening && !playing;
+  const viewingDeck = useDeckViewer((s) => s.art !== null);
+  const visible = desktop && inside && !shopping && !listening && !playing && !viewingDeck;
 
   useEffect(() => {
     const mq = window.matchMedia("(pointer: coarse)");

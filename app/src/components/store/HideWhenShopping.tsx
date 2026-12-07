@@ -3,14 +3,16 @@
 import type { ReactNode } from "react";
 import { useCheckout } from "@/stores/checkout";
 import { useArcade } from "@/stores/arcade";
+import { useDeckViewer } from "@/stores/deckViewer";
 import { useListening } from "@/stores/listening";
 
-/** Fades walkthrough chrome out while the visitor is shopping on the iMac, listening at the turntable or playing at a cabinet. */
+/** Fades walkthrough chrome out while the visitor is shopping on the iMac, listening at the turntable, playing at a cabinet or looking at a deck. */
 export function HideWhenShopping({ children, className }: { children: ReactNode; className?: string }) {
   const shopping = useCheckout((s) => s.isOpen);
   const listening = useListening((s) => s.isOpen);
   const playing = useArcade((s) => s.cabinet !== null);
-  const isOpen = shopping || listening || playing;
+  const viewingDeck = useDeckViewer((s) => s.art !== null);
+  const isOpen = shopping || listening || playing || viewingDeck;
   return (
     <div
       className={className}
