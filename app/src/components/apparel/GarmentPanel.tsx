@@ -1,0 +1,172 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useTurnDrag, viewCartOnImac } from "@/components/skate/displayControls";
+import { keyOf, productById, useCheckout } from "@/stores/checkout";
+import {
+  COLOR_LABEL,
+  GARMENT_INFO,
+  GARMENT_PRODUCT,
+  garmentVariant,
+  useGarmentViewer,
+  type GarmentColor,
+  type GarmentSize,
+} from "@/stores/garmentViewer";
+
+/**
+ * What is laid over the scene while a garment from the apparel wall is on
+ * display (scenes/store/Apparel): the same layout as the deck display
+ * (components/skate/DeckPanel, whose `.deck-*` styles it uses) — name
+ * above, fabric and fit on either side, price / "Add to cart" below — plus
+ * the two choices a garment needs: colour (shown on the garment itself)
+ * and size.
+ *
+ * The whole screen is a drag surface that turns the garment. Esc or the
+ * close button hangs it back on its peg.
+ */
+
+const SWATCH: Record<GarmentColor, string> = { "off-white": "#ece8df", black: "#111214" };
+const SPLIT = 3;
+
+export function GarmentPanel() {
+  const item = useGarmentViewer((s) => s.item);
+  const shown = useGarmentViewer((s) => s.shown);
+  const color = useGarmentViewer((s) => s.color);
+  const size = useGarmentViewer((s) => s.size);
+  const close = useGarmentViewer((s) => s.close);
+  const setColor = useGarmentViewer((s) => s.setColor);
+  const setSize = useGarmentViewer((s) => s.setSize);
+  const isOpen = item !== null;
+  const info = GARMENT_INFO[shown.kind];
+  const product = productById(GARMENT_PRODUCT[shown.kind])!;
+  const variant = garmentVariant(color, size);
+  const inCart = useCheckout((s) => s.cart.find((c) => c.key === keyOf(product.id, variant))?.qty ?? 0);
+  const cartItems = useCheckout((s) => s.cart.reduce((n, c) => n + c.qty, 0));
+  const addToCart = useCheckout((s) => s.addToCart);
+  /** Small screens: the specs open on request instead of flanking the garment. */
+  const [specsOpen, setSpecsOpen] = useState(false);
+  const turnDrag = useTurnDrag();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, close]);
+
+  const specs = (items: typeof info.specs) =>
+    items.map(([label, value]) => (
+      <div key={label} className="deck-spec">
+        <dt>{label}</dt>
+        <dd>{value}</dd>
+      </div>
+    ));
+  const tab = isOpen ? 0 : -1;
+  const sizes = (product.sizes ?? []) as GarmentSize[];
+  const colors = (product.colors ?? []).map((c) => c.id as GarmentColor);
+
+  return (
+    <div
+      role="dialog"
+      aria-label={product.title}
+      aria-hidden={!isOpen}
+      className="deck-view garment-view fixed inset-0 z-50"
+      style={{
+        opacity: isOpen ? 1 : 0,
+        visibility: isOpen ? "visible" : "hidden",
+        pointerEvents: isOpen ? "auto" : "none",
+        transition: isOpen ? "opacity 420ms ease 480ms, visibility 0s" : "opacity 200ms ease, visibility 0s 200ms",
+      }}
+      // Drag surface: turn the garment from anywhere that is not a control.
+      {...turnDrag}
+    >
+      <button type="button" onClick={close} tabIndex={tab} aria-label="Hang the garment back on the wall" className="deck-close" data-cursor="hover">
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
+          <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      </button>
+
+      <header className="deck-head">
+        <h2 className="deck-title">{info.title}</h2>
+        <p className="deck-sub">
+          {COLOR_LABEL[color]} · Size {size}
+        </p>
+        <p className="deck-blurb">{info.blurb}</p>
+      </header>
+
+      <div className="deck-specs-wrap" data-open={specsOpen || undefined}>
+        <dl className="deck-specs deck-specs-left">{specs(info.specs.slice(0, SPLIT))}</dl>
+        <dl className="deck-specs deck-specs-right">{specs(info.specs.slice(SPLIT))}</dl>
+      </div>
+
+      <footer className="deck-foot">
+        {/* Colour and size: the variant that goes into the cart. */}
+        <div className="garment-options">
+          <div className="garment-option" role="radiogroup" aria-label="Colour">
+            {colors.map((c) => (
+              <button
+                key={c}
+                type="button"
+                role="radio"
+                aria-checked={c === color}
+                aria-label={COLOR_LABEL[c]}
+                title={COLOR_LABEL[c]}
+                className="garment-swatch"
+                data-cursor="hover"
+                tabIndex={tab}
+                style={{ background: SWATCH[c] }}
+                onClick={() => setColor(c)}
+              />
+            ))}
+          </div>
+          <span className="garment-rule" aria-hidden />
+          <div className="garment-option" role="radiogroup" aria-label="Size">
+            {sizes.map((s) => (
+              <button key={s} type="button" role="radio" aria-checked={s === size} className="garment-size" data-cursor="hover" tabIndex={tab} onClick={() => setSize(s)}>
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+        <button type="button" className="deck-pill" data-added={inCart > 0 || undefined} data-cursor="hover" tabIndex={tab} onClick={() => addToCart(product.id, variant)}>
+          <span className="deck-price">${product.price}</span>
+          <span className="deck-add">{inCart > 0 ? `Add another · ${inCart} in cart` : "Add to cart"}</span>
+        </button>
+        <p className="deck-status" role="status">
+          {inCart > 0 ? `${inCart} × ${product.shortTitle}, ${variant}, in your cart.` : `${COLOR_LABEL[color]}, size ${size}.`}
+        </p>
+        <div className="deck-links">
+          <button type="button" className="deck-link deck-specs-toggle" data-cursor="hover" tabIndex={tab} aria-expanded={specsOpen} onClick={() => setSpecsOpen((o) => !o)}>
+            {specsOpen ? "Hide details" : "Details"}
+          </button>
+          {cartItems > 0 && (
+            <button type="button" className="deck-link" data-cursor="hover" tabIndex={tab} onClick={() => viewCartOnImac(close)}>
+              View cart ({cartItems}) →
+            </button>
+          )}
+          <span className="deck-hint">
+            Drag to turn it<span className="deck-esc"> · Esc to hang it back</span>
+          </span>
+        </div>
+      </footer>
+
+      <style>{`
+.garment-view .deck-specs-left{right:calc(50% + min(31vh,26vw))}
+.garment-view .deck-specs-right{left:calc(50% + min(31vh,26vw))}
+.garment-options{display:flex;align-items:center;gap:14px;height:44px;padding:0 14px;border-radius:22px;
+  border:1px solid rgba(247,247,243,.28);background:rgba(12,13,15,.55);backdrop-filter:blur(6px)}
+.garment-option{display:flex;align-items:center;gap:8px}
+.garment-rule{width:1px;height:20px;background:rgba(247,247,243,.28)}
+.garment-swatch{width:24px;height:24px;border-radius:12px;border:1.5px solid rgba(247,247,243,.55);outline:2px solid transparent;outline-offset:2px;transition:outline-color 160ms ease}
+.garment-swatch[aria-checked="true"]{outline-color:#165dfa}
+.garment-size{min-width:32px;height:28px;padding:0 6px;border-radius:14px;font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;letter-spacing:.06em;
+  color:#c9ccd0;transition:background 160ms ease,color 160ms ease}
+.garment-size:hover{color:#f7f7f3}
+.garment-size[aria-checked="true"]{background:#f7f7f3;color:#101113}
+@media (max-width: 899px), (max-aspect-ratio: 1/1){
+  .garment-view .deck-specs-wrap{bottom:232px}
+}
+`}</style>
+    </div>
+  );
+}

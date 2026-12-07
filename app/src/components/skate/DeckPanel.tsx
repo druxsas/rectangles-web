@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { useTurnDrag, viewCartOnImac } from "@/components/skate/displayControls";
 import { scrollToSection } from "@/components/smooth-scroll";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { keyOf, productById, useCheckout } from "@/stores/checkout";
-import { COMPLETE_ID, DECK_INFO, DECK_SPECS, deckSpin, useDeckViewer } from "@/stores/deckViewer";
-import { useScroll } from "@/stores/scroll";
+import { DECK_ARTS } from "@/scenes/store/DeckArt";
+import { COMPLETE_ID, DECK_INFO, DECK_SPECS, setupVariant, shareUrl, SWATCH, TRUCK_FINISHES, useDeckViewer, WHEEL_COLORS, type Finish } from "@/stores/deckViewer";
 
 /**
  * What is laid over the scene while a complete from the skate wall is on
@@ -17,56 +18,97 @@ import { useScroll } from "@/stores/scroll";
  * The whole screen is a drag surface: dragging turns the deck
  * (stores/deckViewer.ts `deckSpin`). Esc or the close button hangs it back
  * on the wall.
+ *
+ * The `.deck-*` styles below also dress the garment display
+ * (components/apparel/GarmentPanel), which is why this panel stays mounted.
  */
 
 const display = "var(--font-display), Anton, Impact, sans-serif";
 const COBALT = "#165dfa";
-/** Radians per pixel dragged. */
-const TURN = 0.011;
-const MAX_PITCH = 1.1;
-const SHOP = KEYFRAMES.findIndex((k) => k.id === "shop");
 /** Specs to the left of the deck (the board itself) and to its right (what is bolted on). */
 const SPLIT = 3;
+const SKATE = KEYFRAMES.findIndex((k) => k.id === "skate");
 
 export function DeckPanel() {
   const art = useDeckViewer((s) => s.art);
-  const shown = useDeckViewer((s) => s.shown);
   const close = useDeckViewer((s) => s.close);
+  // The setup chosen on display: graphic, trucks, wheels, and whether it is taken apart.
+  const graphic = useDeckViewer((s) => s.graphic);
+  const trucks = useDeckViewer((s) => s.trucks);
+  const wheels = useDeckViewer((s) => s.wheels);
+  const exploded = useDeckViewer((s) => s.exploded);
   const isOpen = art !== null;
-  const info = DECK_INFO[shown];
+  const name = useDeckViewer((s) => s.name);
+  const mine = useDeckViewer((s) => (s.art ? s.saved[s.art] : undefined));
+  const { setGraphic, setTrucks, setWheels, setExploded, setName, save, reset } = useDeckViewer.getState();
+  // Saved setups live in this browser; read them once the page is up.
+  useEffect(() => {
+    // Opened from a shared setup link: walk to the skate wall, where it hangs.
+    if (!useDeckViewer.getState().restore()) return;
+    const timer = window.setTimeout(() => scrollToSection(SKATE), 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  /** The setup on screen is exactly what is saved for this deck. */
+  const isSaved = !!mine && mine.name === name.trim() && mine.graphic === graphic && mine.trucks === trucks.id && mine.wheels === wheels.id;
+  /** Changed since it was opened (from the saved setup, or from the stock complete) and not saved. */
+  const dirty =
+    isOpen && !isSaved && (!!mine || name.trim() !== "" || graphic !== art || trucks !== TRUCK_FINISHES[0] || wheels !== WHEEL_COLORS[0]);
+  /** What the visitor was leaving to do when asked about unsaved changes. */
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const leave = (then: () => void) => (dirty ? setLeaving(() => then) : then());
+  const requestClose = () => leave(close);
+  const link = isSaved && art ? shareUrl(art, mine) : "";
+  const shareText = `${mine?.name ? `"${mine.name}" — ` : ""}my Rectangle's complete: ${setupVariant(graphic, trucks, wheels)}`;
+  const share = async () => {
+    // Phones and tablets have their own share sheet.
+    if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+      try {
+        await navigator.share({ title: "Rectangle's", text: shareText, url: link });
+      } catch {
+        // Dismissed.
+      }
+      return;
+    }
+    setShareOpen((o) => !o);
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard blocked: the links above still work.
+    }
+  };
+  const info = DECK_INFO[graphic];
   const product = productById(COMPLETE_ID)!;
-  const inCart = useCheckout((s) => s.cart.find((c) => c.key === keyOf(COMPLETE_ID, info.title))?.qty ?? 0);
+  const variant = setupVariant(graphic, trucks, wheels, name);
+  const inCart = useCheckout((s) => s.cart.find((c) => c.key === keyOf(COMPLETE_ID, variant))?.qty ?? 0);
   const cartItems = useCheckout((s) => s.cart.reduce((n, c) => n + c.qty, 0));
   const addToCart = useCheckout((s) => s.addToCart);
   /** Small screens: the specs open on request instead of flanking the deck. */
   const [specsOpen, setSpecsOpen] = useState(false);
-  const drag = useRef({ id: -1, x: 0, y: 0, t: 0 });
+  const turnDrag = useTurnDrag();
 
   useEffect(() => {
     const root = document.documentElement;
     if (isOpen) root.dataset.deck = "";
     else delete root.dataset.deck;
     if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    // Esc: out of the question if it is up, otherwise out of the viewer (asking first if there are changes).
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (leaving) setLeaving(null);
+      else if (dirty) setLeaving(() => close);
+      else close();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, close]);
+  }, [isOpen, close, dirty, leaving]);
 
-  // The cart lives on the counter iMac: walk there and open it on the cart.
-  const viewCart = () => {
-    close();
-    useCheckout.getState().goTo("cart");
-    // The walkthrough scroll is released a frame after the viewer closes.
-    window.setTimeout(() => {
-      scrollToSection(SHOP);
-      const unsubscribe = useScroll.subscribe((s) => {
-        if (Math.abs(s.stop - SHOP) > 0.01) return;
-        unsubscribe();
-        useCheckout.getState().open();
-      });
-      window.setTimeout(unsubscribe, 7000);
-    }, 120);
-  };
+  const viewCart = () => leave(() => viewCartOnImac(close));
 
   const specs = (items: typeof DECK_SPECS) =>
     items.map(([label, value]) => (
@@ -76,6 +118,31 @@ export function DeckPanel() {
       </div>
     ));
   const tab = isOpen ? 0 : -1;
+  // The spec sheet follows the chosen trucks and wheels.
+  const sheet = DECK_SPECS.map<[string, string]>(([label, value]) =>
+    label === "Trucks" ? [label, `${trucks.label} · pair`] : label === "Wheels" ? [label, `${wheels.label} 53 mm · set of 4`] : [label, value],
+  );
+  const step = (by: number) => setGraphic(DECK_ARTS[(DECK_ARTS.indexOf(graphic) + by + DECK_ARTS.length) % DECK_ARTS.length]);
+  const swatches = (label: string, list: Finish[], chosen: Finish, pick: (f: Finish) => void) => (
+    <div className="deck-option" role="radiogroup" aria-label={label}>
+      <span className="deck-option-label">{label}</span>
+      {list.map((f) => (
+        <button
+          key={f.id}
+          type="button"
+          role="radio"
+          aria-checked={f === chosen}
+          aria-label={f.label}
+          title={f.label}
+          className="deck-swatch"
+          data-cursor="hover"
+          tabIndex={tab}
+          style={{ background: SWATCH[f.id] ?? f.color }}
+          onClick={() => pick(f)}
+        />
+      ))}
+    </div>
+  );
 
   return (
     <div
@@ -90,40 +157,9 @@ export function DeckPanel() {
         transition: isOpen ? "opacity 420ms ease 480ms, visibility 0s" : "opacity 200ms ease, visibility 0s 200ms",
       }}
       // Drag surface: turn the deck from anywhere that is not a control.
-      onPointerDown={(e) => {
-        if ((e.target as HTMLElement).closest("button")) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
-        deckSpin.dragging = true;
-        deckSpin.auto = false;
-        deckSpin.spin = 0;
-      }}
-      onPointerMove={(e) => {
-        const d = drag.current;
-        if (d.id !== e.pointerId) return;
-        const dx = e.clientX - d.x;
-        const dy = e.clientY - d.y;
-        const dt = Math.max(e.timeStamp - d.t, 1) / 1000;
-        deckSpin.yaw += dx * TURN;
-        deckSpin.pitch = Math.min(MAX_PITCH, Math.max(-MAX_PITCH, deckSpin.pitch + dy * TURN));
-        // Speed of the last move: what the deck keeps when released.
-        deckSpin.spin = Math.min(9, Math.max(-9, (dx * TURN) / dt));
-        drag.current = { id: d.id, x: e.clientX, y: e.clientY, t: e.timeStamp };
-      }}
-      onPointerUp={(e) => {
-        if (drag.current.id !== e.pointerId) return;
-        // A pause before letting go means "leave it there".
-        if (e.timeStamp - drag.current.t > 90) deckSpin.spin = 0;
-        drag.current.id = -1;
-        deckSpin.dragging = false;
-      }}
-      onPointerCancel={() => {
-        drag.current.id = -1;
-        deckSpin.dragging = false;
-        deckSpin.spin = 0;
-      }}
+      {...turnDrag}
     >
-      <button type="button" onClick={close} tabIndex={tab} aria-label="Hang the deck back on the wall" className="deck-close" data-cursor="hover">
+      <button type="button" onClick={requestClose} tabIndex={tab} aria-label="Hang the deck back on the wall" className="deck-close" data-cursor="hover">
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
           <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
         </svg>
@@ -131,25 +167,99 @@ export function DeckPanel() {
 
       {/* Name above the deck: heavy title, light subtitle. */}
       <header className="deck-head">
-        <h2 className="deck-title">{info.title}</h2>
-        <p className="deck-sub">{product.title}</p>
+        <h2 className="deck-title">{name.trim() || info.title}</h2>
+        <p className="deck-sub">{name.trim() ? `${info.title} · ${product.title}` : product.title}</p>
         <p className="deck-blurb">{info.blurb}</p>
       </header>
 
       {/* What it is made of, either side of the deck. */}
       <div className="deck-specs-wrap" data-open={specsOpen || undefined}>
-        <dl className="deck-specs deck-specs-left">{specs(DECK_SPECS.slice(0, SPLIT))}</dl>
-        <dl className="deck-specs deck-specs-right">{specs(DECK_SPECS.slice(SPLIT))}</dl>
+        <dl className="deck-specs deck-specs-left">{specs(sheet.slice(0, SPLIT))}</dl>
+        <dl className="deck-specs deck-specs-right">{specs(sheet.slice(SPLIT))}</dl>
       </div>
 
       {/* Price and cart below it. */}
       <footer className="deck-foot">
-        <button type="button" className="deck-pill" data-added={inCart > 0 || undefined} data-cursor="hover" tabIndex={tab} onClick={() => addToCart(COMPLETE_ID, info.title)}>
+        {/* Make it yours: take it apart, change the graphic, the trucks and the wheels. */}
+        <div className="deck-options">
+          <button type="button" className="deck-apart" aria-pressed={exploded} data-cursor="hover" tabIndex={tab} onClick={() => setExploded(!exploded)}>
+            {exploded ? "Assemble" : "Exploded view"}
+          </button>
+          <span className="deck-rule" aria-hidden />
+          <div className="deck-option">
+            <span className="deck-option-label">Graphic</span>
+            <button type="button" className="deck-step" aria-label="Previous graphic" data-cursor="hover" tabIndex={tab} onClick={() => step(-1)}>
+              ‹
+            </button>
+            <span className="deck-count">
+              {DECK_ARTS.indexOf(graphic) + 1}/{DECK_ARTS.length}
+            </span>
+            <button type="button" className="deck-step" aria-label="Next graphic" data-cursor="hover" tabIndex={tab} onClick={() => step(1)}>
+              ›
+            </button>
+          </div>
+          <span className="deck-rule" aria-hidden />
+          {swatches("Trucks", TRUCK_FINISHES, trucks, setTrucks)}
+          <span className="deck-rule" aria-hidden />
+          {swatches("Wheels", WHEEL_COLORS, wheels, setWheels)}
+        </div>
+        {/* Name the setup and keep it: it stays on the wall and goes into the cart under that name. */}
+        <form
+          className="deck-save"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <input
+            className="deck-name"
+            type="text"
+            value={name}
+            maxLength={24}
+            placeholder="Name your setup"
+            aria-label="Name your setup"
+            tabIndex={tab}
+            onChange={(e) => setName(e.target.value)}
+            // Typing must not walk the shop or close the viewer.
+            onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()}
+          />
+          <button type="submit" className="deck-apart" data-cursor="hover" tabIndex={tab} disabled={isSaved} aria-pressed={isSaved}>
+            {isSaved ? "Saved" : "Save setup"}
+          </button>
+          {isSaved && (
+            <button type="button" className="deck-link" data-cursor="hover" tabIndex={tab} aria-expanded={shareOpen} onClick={share}>
+              Share
+            </button>
+          )}
+          {mine && (
+            <button type="button" className="deck-link" data-cursor="hover" tabIndex={tab} onClick={reset}>
+              Reset
+            </button>
+          )}
+        </form>
+        {/* Share a saved setup: a link that shows it on the wall, with the usual places to post it. */}
+        {isSaved && shareOpen && (
+          <div className="deck-share">
+            <a href={`https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(link)}`} target="_blank" rel="noopener noreferrer" data-cursor="hover">
+              X
+            </a>
+            <a href={`https://wa.me/?text=${encodeURIComponent(`${shareText} ${link}`)}`} target="_blank" rel="noopener noreferrer" data-cursor="hover">
+              WhatsApp
+            </a>
+            <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`} target="_blank" rel="noopener noreferrer" data-cursor="hover">
+              Facebook
+            </a>
+            <button type="button" className="deck-link" data-cursor="hover" onClick={copy}>
+              {copied ? "Link copied" : "Copy link"}
+            </button>
+          </div>
+        )}
+        <button type="button" className="deck-pill" data-added={inCart > 0 || undefined} data-cursor="hover" tabIndex={tab} onClick={() => addToCart(COMPLETE_ID, variant)}>
           <span className="deck-price">${product.price}</span>
           <span className="deck-add">{inCart > 0 ? `Add another · ${inCart} in cart` : "Add to cart"}</span>
         </button>
         <p className="deck-status" role="status">
-          {inCart > 0 ? `${inCart} × ${info.title} in your cart.` : "Complete — deck, trucks, wheels and bearings."}
+          {inCart > 0 ? `${inCart} × ${variant} in your cart.` : "Complete — deck, trucks, wheels and bearings."}
         </p>
         <div className="deck-links">
           <button type="button" className="deck-link deck-specs-toggle" data-cursor="hover" tabIndex={tab} aria-expanded={specsOpen} onClick={() => setSpecsOpen((o) => !o)}>
@@ -165,6 +275,45 @@ export function DeckPanel() {
           </span>
         </div>
       </footer>
+
+      {/* Leaving with changes: ask before they are lost. */}
+      {leaving && (
+        <div className="deck-ask" role="alertdialog" aria-label="Save your changes?">
+          <div className="deck-ask-box">
+            <p className="deck-ask-title">Save your changes?</p>
+            <p className="deck-ask-text">This setup is not saved. Saved, it stays on the wall{name.trim() ? ` as “${name.trim()}”` : ""}.</p>
+            <div className="deck-ask-actions">
+              <button
+                type="button"
+                className="deck-apart"
+                aria-pressed="true"
+                data-cursor="hover"
+                onClick={() => {
+                  save();
+                  setLeaving(null);
+                  leaving();
+                }}
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                className="deck-apart"
+                data-cursor="hover"
+                onClick={() => {
+                  setLeaving(null);
+                  leaving();
+                }}
+              >
+                Discard
+              </button>
+              <button type="button" className="deck-link" data-cursor="hover" onClick={() => setLeaving(null)}>
+                Keep editing
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <style>{`
 .deck-view{cursor:grab;touch-action:none;color:#f7f7f3;user-select:none;-webkit-user-select:none;
@@ -194,6 +343,32 @@ export function DeckPanel() {
   font-family:${display};font-size:17px;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;transition:background 180ms ease,color 180ms ease}
 .deck-pill:hover .deck-add,.deck-pill:focus-visible .deck-add,.deck-pill[data-added] .deck-add{background:${COBALT};color:#f7f7f3}
 .deck-pill[data-added]{border-color:${COBALT}}
+.deck-options{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 14px;min-height:44px;padding:6px 14px;border-radius:22px;
+  border:1px solid rgba(247,247,243,.28);background:rgba(12,13,15,.55);backdrop-filter:blur(6px);pointer-events:auto}
+.deck-option{display:flex;align-items:center;gap:8px}
+.deck-option-label,.deck-count{font-family:var(--font-mono),ui-monospace,monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#a9adb2}
+.deck-count{min-width:38px;text-align:center;color:#f7f7f3}
+.deck-rule{width:1px;height:20px;background:rgba(247,247,243,.28)}
+.deck-swatch{width:22px;height:22px;border-radius:11px;border:1.5px solid rgba(247,247,243,.55);outline:2px solid transparent;outline-offset:2px;transition:outline-color 160ms ease}
+.deck-swatch[aria-checked="true"]{outline-color:${COBALT}}
+.deck-step{width:26px;height:26px;border-radius:13px;border:1px solid rgba(247,247,243,.4);font-size:16px;line-height:1;color:#f7f7f3}
+.deck-step:hover{background:rgba(247,247,243,.14)}
+.deck-apart{height:30px;padding:0 14px;border-radius:15px;border:1px solid rgba(247,247,243,.55);font-family:var(--font-mono),ui-monospace,monospace;font-size:11px;
+  letter-spacing:.08em;text-transform:uppercase;color:#f7f7f3;transition:background 160ms ease,color 160ms ease}
+.deck-apart:hover{background:rgba(247,247,243,.14)}
+.deck-apart[aria-pressed="true"]{background:#f7f7f3;color:#101113}
+.deck-save{display:flex;align-items:center;gap:10px;pointer-events:auto;font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;letter-spacing:.06em}
+.deck-name{width:200px;height:30px;padding:0 12px;border-radius:15px;border:1px solid rgba(247,247,243,.4);background:rgba(12,13,15,.55);color:#f7f7f3;
+  font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;letter-spacing:.04em;cursor:text;user-select:text;-webkit-user-select:text;outline:none}
+.deck-name::placeholder{color:#8d9196}
+.deck-name:focus{border-color:${COBALT}}
+.deck-share{display:flex;align-items:center;gap:16px;pointer-events:auto;font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.deck-share a{color:#f7f7f3;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.deck-ask{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(6,7,8,.6);cursor:default}
+.deck-ask-box{max-width:380px;padding:24px;text-align:center;background:rgba(12,13,15,.94);border:1px solid rgba(247,247,243,.2);backdrop-filter:blur(8px)}
+.deck-ask-title{margin:0;font-family:${display};font-size:26px;letter-spacing:.02em;text-transform:uppercase}
+.deck-ask-text{margin:10px 0 18px;font-size:14px;line-height:1.45;color:#c9ccd0}
+.deck-ask-actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;font-family:var(--font-mono),ui-monospace,monospace;font-size:12px}
 .deck-status{margin:0;font-family:${display};font-size:15px;letter-spacing:.04em;text-transform:uppercase;text-shadow:0 1px 10px rgba(0,0,0,.8)}
 .deck-links{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 18px;font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#a9adb2}
 .deck-link{color:#f7f7f3;text-decoration:underline;text-underline-offset:3px;text-transform:uppercase;letter-spacing:.06em}
@@ -205,7 +380,9 @@ export function DeckPanel() {
   .deck-sub{font-size:12px;letter-spacing:.16em}
   .deck-blurb{display:none}
   .deck-specs-toggle{display:inline}
-  .deck-specs-wrap{display:none;position:absolute;left:12px;right:12px;bottom:176px;gap:16px;padding:14px;pointer-events:none;
+  .deck-rule{display:none}
+  .deck-options{border-radius:16px;max-width:340px}
+  .deck-specs-wrap{display:none;position:absolute;left:12px;right:12px;bottom:340px;gap:16px;padding:14px;pointer-events:none;
     background:rgba(12,13,15,.9);border:1px solid rgba(247,247,243,.16);backdrop-filter:blur(8px)}
   .deck-specs-wrap[data-open]{display:flex}
   .deck-specs{position:static;transform:none;flex:1;width:auto;gap:10px;text-align:left}

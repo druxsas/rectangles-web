@@ -101,8 +101,9 @@ export function SceneCanvas() {
             {/* Soft ceiling panel on the visitor side: gives the steel counter its sheen */}
             <Lightformer form="rect" intensity={1.4} color="#fff3e2" position={[0, 3.8, -1.2]} rotation-x={Math.PI / 2} scale={[5, 2.2, 1]} />
           </Environment>
-          <ambientLight intensity={high ? 0.3 : 0.42} color="#5a3f2a" />
-          <hemisphereLight args={["#2a3b5a", "#1d1710", high ? 0.5 : 0.65]} />
+          {/* General light: the indirect glow of the LED strips (Lighting.tsx) */}
+          <ambientLight intensity={high ? 2.6 : 2.7} color="#a88868" />
+          <hemisphereLight args={["#8a7f72", "#3a2e22", high ? 2.2 : 2.3]} />
           <directionalLight
             position={[4, 9, 7]}
             intensity={0.55}

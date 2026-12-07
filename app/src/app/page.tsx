@@ -8,6 +8,7 @@ import { HideWhenShopping } from "@/components/store/HideWhenShopping";
 import { ShoppingMode } from "@/components/store/ShoppingMode";
 import { ListeningPanel } from "@/components/music/ListeningPanel";
 import { ArcadePanel } from "@/components/games/ArcadePanel";
+import { GarmentPanel } from "@/components/apparel/GarmentPanel";
 import { DeckPanel } from "@/components/skate/DeckPanel";
 
 /**
@@ -28,6 +29,7 @@ export default function Home() {
       <ListeningPanel />
       <ArcadePanel />
       <DeckPanel />
+      <GarmentPanel />
       <LookArrows />
       <HideWhenShopping>
         <ScrollProgress />

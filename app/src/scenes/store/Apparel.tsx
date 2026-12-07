@@ -1,0 +1,234 @@
+"use client";
+
+import { useGLTF, useTexture } from "@react-three/drei";
+import { useEffect, useMemo, useRef } from "react";
+import {
+  Color,
+  DoubleSide,
+  MeshStandardMaterial,
+  SRGBColorSpace,
+  type Group,
+  type Material,
+  type Mesh,
+  type Texture,
+} from "three";
+import { isInside } from "@/canvas/lookAround";
+import { BackHalo } from "@/scenes/store/BackHalo";
+import { PERF_PER_METRE, perforatedTexture } from "@/scenes/store/perforated";
+import { busy, useDisplayMotion } from "@/scenes/store/WallDeck";
+import { rackGarments, RACK, useGarmentViewer, type GarmentColor, type GarmentKind, type GarmentSize, type RackItem } from "@/stores/garmentViewer";
+import { useScroll } from "@/stores/scroll";
+
+/**
+ * The apparel wall: a perforated steel panel on the right-hand wall, between the
+ * turntable and the plants by the window, with the shop's tees and hoodies
+ * hanging face-out from iron pegs. Clicking a garment opens the garment
+ * viewer (stores/garmentViewer.ts): it comes off its peg to float in front
+ * of the camera and follows the visitor's drag, like the decks on the
+ * skate wall (WallDeck.tsx, whose motion and stage it shares).
+ *
+ * The garments are purchased models prepared by
+ * scripts/blender/garment_obj.py (origin where the hanger's hook rests on
+ * the peg, front toward +z) and take their fabric and prints from
+ * scripts/build-apparel-textures.mjs.
+ */
+
+/** Inner face of the right wall, and the middle of the apparel wall along it. */
+const WALL_X = 6;
+export const APPAREL_Z = 1.6;
+const BOARDS = { width: 3.56, bottom: 0.32, top: 2.72, thick: 0.035 };
+/** The panel stands off the wall on spacers, with LED strip behind its edges. */
+const STANDOFF = 0.07;
+/** How far the backlight spills onto the wall around the panel, m. */
+const HALO = 0.9;
+/** Height of each row's pegs, and the gap between garments along the wall. */
+const ROWS = [2.6, 1.52];
+const GAP = 0.84;
+/** How far the pegs stand out of the panel; the hangers sit near their end. */
+const PEG = 0.19;
+const HANG = 0.14;
+
+/** Garments are cut a little bigger with each size. */
+const SCALE: Record<GarmentSize, number> = { S: 0.9, M: 0.935, L: 0.97, XL: 1 };
+/** From the hook down to the middle of the hanging garment, m (it turns about that point on display). */
+const MIDDLE = 0.5;
+/** Width of each garment on its hanger, m (its click target). */
+const WIDTH: Record<GarmentKind, number> = { tee: 0.62, hoodie: 0.75 };
+
+/** Plain cloth away from the prints (the same colours the textures are made with) and the hoodie's drawstrings. */
+/**
+ * `dim` scales the whole garment's albedo: under the track spot the
+ * off-white cloth burns out (and blooms) at full strength.
+ */
+const FABRIC: Record<GarmentColor, { body: string; cord: string; dim: number }> = {
+  "off-white": { body: "#e4dfd4", cord: "#cfc9bd", dim: 0.78 },
+  black: { body: "#2a2b2f", cord: "#e4dfd4", dim: 1 },
+};
+
+function configureFabric(t: Texture | Texture[]) {
+  for (const tex of Array.isArray(t) ? t : [t]) {
+    tex.colorSpace = SRGBColorSpace;
+    tex.flipY = false; // glTF UV convention
+    tex.anisotropy = 8;
+  }
+}
+
+const slug = (color: GarmentColor) => color.replace("-", "");
+
+/** Materials of one garment in one colour, by the model's material names. */
+function useFabric(kind: GarmentKind, color: GarmentColor) {
+  const [front, back, wood] = useTexture(
+    [
+      `/textures/apparel/${kind}-${slug(color)}-front.webp`,
+      `/textures/apparel/${kind}-${slug(color)}-back.webp`,
+      `/textures/apparel/${kind}-hanger.webp`,
+    ],
+    configureFabric,
+  );
+  return useMemo<Record<string, Material>>(() => {
+    const tone = FABRIC[color];
+    const dim = new Color().setScalar(tone.dim);
+    // Double-sided: the inside of the back shows through the neck.
+    const cloth = { roughness: 0.94, metalness: 0, side: DoubleSide };
+    return {
+      Front: new MeshStandardMaterial({ map: front, color: dim, ...cloth }),
+      Back: new MeshStandardMaterial({ map: back, color: dim, ...cloth }),
+      Body: new MeshStandardMaterial({ color: new Color(tone.body).multiply(dim), ...cloth }),
+      Cord: new MeshStandardMaterial({ color: new Color(tone.cord).multiplyScalar(tone.dim), ...cloth }),
+      HangerWood: new MeshStandardMaterial({ map: wood, color: "#c9a27a", roughness: 0.5 }),
+      HangerMetal: new MeshStandardMaterial({ color: "#9a9da1", roughness: 0.35, metalness: 0.9 }),
+    };
+  }, [front, back, wood, color]);
+}
+
+function Garment({ item, home }: { item: RackItem; home: [number, number, number] }) {
+  const outer = useRef<Group>(null);
+  const turn = useRef<Group>(null);
+  const selected = useGarmentViewer((s) => s.item === item.id);
+  // On display the visitor can try the other colour.
+  const chosen = useGarmentViewer((s) => (s.item === item.id ? s.color : item.color));
+  const scale = SCALE[item.size];
+  // The piece turns about its middle, so that is what flies to the display.
+  const centre = useMemo<[number, number, number]>(() => [home[0], home[1] - MIDDLE * scale, home[2]], [home, scale]);
+  const setHovered = useDisplayMotion(outer, turn, centre, "garment", () => useGarmentViewer.getState().item === item.id);
+
+  const { scene } = useGLTF(`/models/opt/${item.kind}.glb`);
+  const fabric = useFabric(item.kind, chosen);
+  const model = useMemo(() => {
+    const copy = scene.clone(true);
+    copy.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      mesh.material = fabric[(mesh.material as Material).name] ?? mesh.material;
+      mesh.castShadow = true;
+    });
+    return copy;
+  }, [scene, fabric]);
+
+  useEffect(() => {
+    if (outer.current) rackGarments.set(item.id, outer.current);
+    return () => void rackGarments.delete(item.id);
+  }, [item.id]);
+
+
+  return (
+    <group ref={outer} position={centre} rotation={[0, -Math.PI / 2, 0]}>
+      <group ref={turn}>
+        <primitive object={model} position={[0, MIDDLE * scale, 0]} scale={scale} />
+        {/* Click target: a plain box instead of ray-testing the cloth. */}
+        <mesh
+          visible={false}
+          onClick={(e) => {
+            if (selected || busy() || !isInside(useScroll.getState().stop)) return;
+            e.stopPropagation();
+            setHovered(false);
+            useGarmentViewer.getState().open(item.id);
+          }}
+          onPointerOver={(e) => {
+            if (busy() || !isInside(useScroll.getState().stop)) return;
+            e.stopPropagation();
+            setHovered(true);
+          }}
+          onPointerOut={() => {
+            setHovered(false);
+          }}
+        >
+          <boxGeometry args={[WIDTH[item.kind] * scale, 0.76 * scale, 0.14]} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/**
+ * The backing panel: the counter's perforated steel (Store.tsx), a dark
+ * steel carcass with the dot-grid sheet on its face. It stands off the
+ * wall, lit from behind by LED strip that washes the wall around it
+ * (BackHalo).
+ */
+function Panel() {
+  const height = BOARDS.top - BOARDS.bottom;
+  const perforated = useMemo(
+    () => perforatedTexture([Math.round(BOARDS.width * PERF_PER_METRE), Math.round(height * PERF_PER_METRE)]),
+    [height],
+  );
+  useEffect(() => () => perforated.dispose(), [perforated]);
+  return (
+    <group position={[WALL_X, BOARDS.bottom + height / 2, APPAREL_Z]}>
+      <group position={[-0.006, 0, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <BackHalo width={BOARDS.width} height={height} spread={HALO} />
+      </group>
+      <mesh position={[-STANDOFF - BOARDS.thick / 2, 0, 0]} castShadow receiveShadow>
+        <boxGeometry args={[BOARDS.thick, height, BOARDS.width]} />
+        <meshStandardMaterial color="#25282c" roughness={0.42} metalness={0.8} envMapIntensity={1.6} />
+      </mesh>
+      <mesh position={[-STANDOFF - BOARDS.thick - 0.001, 0, 0]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
+        <planeGeometry args={[BOARDS.width - 0.04, height - 0.04]} />
+        <meshStandardMaterial map={perforated} color="#c9ccd1" roughness={0.42} metalness={0.55} envMapIntensity={1.6} />
+      </mesh>
+    </group>
+  );
+}
+
+/** A forged peg with a wall plate: the hanger's hook rests on it. */
+function Peg({ at }: { at: [number, number, number] }) {
+  return (
+    <group position={at}>
+      <mesh rotation={[0, 0, Math.PI / 2]} position={[-PEG / 2, -0.008, 0]} castShadow>
+        <cylinderGeometry args={[0.008, 0.008, PEG, 12]} />
+        <meshStandardMaterial color="#141516" roughness={0.5} metalness={0.85} />
+      </mesh>
+      <mesh rotation={[0, 0, Math.PI / 2]} position={[-PEG, -0.008, 0]}>
+        <cylinderGeometry args={[0.014, 0.014, 0.012, 14]} />
+        <meshStandardMaterial color="#141516" roughness={0.5} metalness={0.85} />
+      </mesh>
+      <mesh rotation={[0, 0, Math.PI / 2]} position={[-0.004, -0.008, 0]}>
+        <cylinderGeometry args={[0.03, 0.03, 0.008, 20]} />
+        <meshStandardMaterial color="#141516" roughness={0.5} metalness={0.85} />
+      </mesh>
+    </group>
+  );
+}
+
+export function ApparelZone() {
+  const face = WALL_X - STANDOFF - BOARDS.thick - 0.002;
+  return (
+    <group>
+      <Panel />
+      {RACK.map((row, r) =>
+        row.map((item, i) => {
+          const z = APPAREL_Z + (i - (row.length - 1) / 2) * GAP;
+          return (
+            <group key={item.id}>
+              <Peg at={[face, ROWS[r], z]} />
+              <Garment item={item} home={[face - HANG, ROWS[r], z]} />
+            </group>
+          );
+        }),
+      )}
+    </group>
+  );
+}
+
+useGLTF.preload("/models/opt/tee.glb");
+useGLTF.preload("/models/opt/hoodie.glb");

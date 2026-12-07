@@ -21,3 +21,23 @@ export const DECK_VIEW = {
 };
 
 export const deckView = (aspect: number) => (aspect < 1 ? DECK_VIEW.tall : DECK_VIEW.wide);
+
+/**
+ * The same display on the other side of the shop, for a garment taken off
+ * the apparel wall (scenes/store/Apparel.tsx). A garment is as wide as it
+ * is tall, so the camera stands further back — a good deal further on
+ * portrait screens, where the width is what has to fit.
+ */
+const GARMENT = new Vector3(4.45, 1.56, 1.6);
+
+export const GARMENT_VIEW = {
+  wide: { deck: GARMENT, cam: new Vector3(2.05, 1.56, 1.6), look: new Vector3(4.45, 1.56, 1.6) },
+  tall: { deck: GARMENT, cam: new Vector3(0.7, 1.5, 1.6), look: new Vector3(4.45, 1.5, 1.6) },
+};
+
+export const garmentView = (aspect: number) => (aspect < 1 ? GARMENT_VIEW.tall : GARMENT_VIEW.wide);
+
+export type StageKind = "deck" | "garment";
+
+/** Pose of whichever display is up: `deck` is where the piece floats. */
+export const stageView = (kind: StageKind, aspect: number) => (kind === "garment" ? garmentView(aspect) : deckView(aspect));
