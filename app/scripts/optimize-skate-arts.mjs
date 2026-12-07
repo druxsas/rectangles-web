@@ -6,6 +6,10 @@
  * to the deck width without cropping, and the ends are extended with each
  * art's own edge colour, giving a 512×2048 texture.
  *
+ * Also converts the lightbox backdrop behind the wall decks
+ * (rectangles-skate-wall-*[-vN].png, highest version wins; 4140×2940 = 2.76 × 1.96 m) into
+ * public/textures/skate-wall.webp at 2048 px wide.
+ *
  * Usage: node scripts/optimize-skate-arts.mjs
  */
 import { mkdirSync, readdirSync, statSync } from "node:fs";
@@ -40,4 +44,17 @@ for (const file of readdirSync(SRC).filter((f) => /^\d\d-.*\.png$/.test(f))) {
     .webp({ quality: 84, effort: 6 })
     .toFile(out);
   console.log(`${file}  ${Math.round(statSync(src).size / 1024)}K → ${Math.round(statSync(out).size / 1024)}K`);
+}
+
+// Lightbox backdrop behind the wall decks.
+// Several versions may sit side by side (…-v2.png, …-v3.png); the highest wins.
+const version = (f) => Number(f.match(/-v(\d+)\.png$/)?.[1] ?? 1);
+const wall = readdirSync(SRC)
+  .filter((f) => /^rectangles-skate-wall-.*\.png$/.test(f))
+  .sort((x, y) => version(y) - version(x))[0];
+if (wall) {
+  const src = join(SRC, wall);
+  const out = join(APP, "public", "textures", "skate-wall.webp");
+  await sharp(src).resize({ width: 2048 }).removeAlpha().webp({ quality: 88, effort: 6, smartSubsample: true }).toFile(out);
+  console.log(`${wall}  ${Math.round(statSync(src).size / 1024)}K → ${Math.round(statSync(out).size / 1024)}K`);
 }

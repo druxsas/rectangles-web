@@ -1,6 +1,8 @@
 "use client";
 
+import { useTexture } from "@react-three/drei";
 import { useMemo } from "react";
+import { SRGBColorSpace, type Texture } from "three";
 import { useGameScreen } from "@/games/useGameScreen";
 import { ImacScreen } from "@/scenes/store/ImacStore";
 import { IMAC } from "@/scenes/store/imacPose";
@@ -346,8 +348,15 @@ function BackWallHero() {
 }
 
 // ================================================================
-// Skate — backlit cobalt lightbox with a wall of decks (left wall)
+// Skate — framed editorial backdrop with a wall of decks (left wall)
 // ================================================================
+function configureWallArt(t: Texture | Texture[]) {
+  for (const tex of Array.isArray(t) ? t : [t]) {
+    tex.colorSpace = SRGBColorSpace;
+    tex.anisotropy = 8;
+  }
+}
+
 function SkateZone() {
   const wallX = -HALF_W;
   const cz = -2.0;
@@ -369,19 +378,22 @@ function SkateZone() {
   // Lightbox grown to hold both rows.
   const boxY = 1.82;
   const boxH = 1.96;
+  // Backdrop print (Images/Skate_Arts/rectangles-skate-wall-*.png → optimize-skate-arts.mjs).
+  const wallArt = useTexture("/textures/skate-wall.webp", configureWallArt);
 
   return (
     <group>
-      {/* Lightbox: black frame + glowing cobalt face */}
+      {/* Lightbox: black frame + backlit editorial print */}
       <mesh position={[wallX + 0.04, boxY, cz]} rotation={[0, Math.PI / 2, 0]}>
         <boxGeometry args={[2.9, boxH + 0.14, 0.06]} />
         <meshStandardMaterial color={COL.frame} roughness={0.5} />
       </mesh>
       <mesh position={[wallX + 0.075, boxY, cz]} rotation={[0, Math.PI / 2, 0]}>
         <planeGeometry args={[2.76, boxH]} />
-        <meshStandardMaterial color="#000" emissive={COL.cobalt} emissiveIntensity={0.55} toneMapped={false} />
+        {/* Tinted down so the track spot above does not blow the paper out to white. */}
+        <meshStandardMaterial map={wallArt} color="#b9b9b9" emissiveMap={wallArt} emissive="#ffffff" emissiveIntensity={0.1} roughness={0.85} />
       </mesh>
-      <pointLight position={[wallX + 1.1, boxY, cz]} color={COL.cobalt} intensity={2.2} distance={4} decay={1.6} />
+      <pointLight position={[wallX + 1.1, boxY, cz]} color={COL.cobalt} intensity={0.7} distance={4} decay={1.6} />
 
       {/* Wall-mounted decks: bottom graphic toward the room (Images/Skate_Arts) */}
       {decks.map(([dy, dz, art]) => (
