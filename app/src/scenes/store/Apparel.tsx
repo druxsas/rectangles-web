@@ -1,7 +1,7 @@
 "use client";
 
 import { useGLTF, useTexture } from "@react-three/drei";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Color,
   DoubleSide,
@@ -11,12 +11,13 @@ import {
   type Material,
   type Mesh,
   type Texture,
+  TextureLoader,
 } from "three";
 import { isInside } from "@/canvas/lookAround";
 import { BackHalo } from "@/scenes/store/BackHalo";
 import { PERF_PER_METRE, perforatedTexture } from "@/scenes/store/perforated";
 import { busy, useDisplayMotion } from "@/scenes/store/WallDeck";
-import { rackGarments, RACK, useGarmentViewer, type GarmentColor, type GarmentKind, type GarmentSize, type RackItem } from "@/stores/garmentViewer";
+import { rackGarments, RACK, useGarmentViewer, type GarmentCollection, type GarmentColor, type GarmentKind, type GarmentSize, type RackItem } from "@/stores/garmentViewer";
 import { useScroll } from "@/stores/scroll";
 
 /**
@@ -76,15 +77,42 @@ function configureFabric(t: Texture | Texture[]) {
 const slug = (color: GarmentColor) => color.replace("-", "");
 
 /** Materials of one garment in one colour, by the model's material names. */
-function useFabric(kind: GarmentKind, color: GarmentColor) {
-  const [front, back, wood] = useTexture(
-    [
-      `/textures/apparel/${kind}-${slug(color)}-front.webp`,
-      `/textures/apparel/${kind}-${slug(color)}-back.webp`,
-      `/textures/apparel/${kind}-hanger.webp`,
-    ],
+/**
+ * The back print is only fetched once `withBack` is set (the garment is
+ * under the pointer or on display): against the wall nobody sees it, and
+ * eight more 2048 px textures are a lot of memory for a phone. Until it
+ * arrives the back is plain cloth.
+ */
+const backs = new Map<string, Texture>();
+function useFabric(collection: GarmentCollection, kind: GarmentKind, color: GarmentColor, withBack: boolean) {
+  const [front, wood] = useTexture(
+    [`/textures/apparel/${collection}-${kind}-${slug(color)}-front.webp`, `/textures/apparel/${kind}-hanger.webp`],
     configureFabric,
   );
+  const backUrl = `/textures/apparel/${collection}-${kind}-${slug(color)}-back.webp`;
+  // The back print that has arrived, with the address it came from: a
+  // colour change asks for another, and the old one must not stay on.
+  const [back, setBack] = useState<{ url: string; texture: Texture } | null>(null);
+  useEffect(() => {
+    if (!withBack) return;
+    let live = true;
+    const show = (texture: Texture) => live && setBack({ url: backUrl, texture });
+    const cached = backs.get(backUrl);
+    if (cached) {
+      // After paint, like a fresh load: never inside the effect itself.
+      queueMicrotask(() => show(cached));
+    } else {
+      new TextureLoader().load(backUrl, (texture) => {
+        configureFabric(texture);
+        backs.set(backUrl, texture);
+        show(texture);
+      });
+    }
+    return () => {
+      live = false;
+    };
+  }, [withBack, backUrl]);
+  const backOf = back?.url === backUrl ? back.texture : null;
   return useMemo<Record<string, Material>>(() => {
     const tone = FABRIC[color];
     const dim = new Color().setScalar(tone.dim);
@@ -92,13 +120,15 @@ function useFabric(kind: GarmentKind, color: GarmentColor) {
     const cloth = { roughness: 0.94, metalness: 0, side: DoubleSide };
     return {
       Front: new MeshStandardMaterial({ map: front, color: dim, ...cloth }),
-      Back: new MeshStandardMaterial({ map: back, color: dim, ...cloth }),
+      Back: backOf
+        ? new MeshStandardMaterial({ map: backOf, color: dim, ...cloth })
+        : new MeshStandardMaterial({ color: new Color(tone.body).multiply(dim), ...cloth }),
       Body: new MeshStandardMaterial({ color: new Color(tone.body).multiply(dim), ...cloth }),
       Cord: new MeshStandardMaterial({ color: new Color(tone.cord).multiplyScalar(tone.dim), ...cloth }),
       HangerWood: new MeshStandardMaterial({ map: wood, color: "#c9a27a", roughness: 0.5 }),
       HangerMetal: new MeshStandardMaterial({ color: "#9a9da1", roughness: 0.35, metalness: 0.9 }),
     };
-  }, [front, back, wood, color]);
+  }, [front, backOf, wood, color]);
 }
 
 function Garment({ item, home }: { item: RackItem; home: [number, number, number] }) {
@@ -113,7 +143,9 @@ function Garment({ item, home }: { item: RackItem; home: [number, number, number
   const setHovered = useDisplayMotion(outer, turn, centre, "garment", () => useGarmentViewer.getState().item === item.id);
 
   const { scene } = useGLTF(`/models/opt/${item.kind}.glb`);
-  const fabric = useFabric(item.kind, chosen);
+  // Under the pointer once, or opened: from then on it has its back print.
+  const [wanted, setWanted] = useState(false);
+  const fabric = useFabric(item.collection, item.kind, chosen, wanted || selected);
   const model = useMemo(() => {
     const copy = scene.clone(true);
     copy.traverse((o) => {
@@ -148,6 +180,7 @@ function Garment({ item, home }: { item: RackItem; home: [number, number, number
             if (busy() || !isInside(useScroll.getState().stop)) return;
             e.stopPropagation();
             setHovered(true);
+            setWanted(true);
           }}
           onPointerOut={() => {
             setHovered(false);

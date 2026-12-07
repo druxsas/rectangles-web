@@ -26,6 +26,8 @@ export const DECK_ARTS = [
   "10-archive-stripes",
   "11-sticker-composition",
   "12-halftone-concrete",
+  // No paint: bare wood (scripts/build-deck-wood.mjs).
+  "13-natural-maple",
 ] as const;
 
 export type DeckArtName = (typeof DECK_ARTS)[number];

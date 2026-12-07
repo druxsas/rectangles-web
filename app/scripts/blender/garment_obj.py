@@ -15,6 +15,12 @@ This script:
   * squares the garment to the wall (the sources hang turned on their rod),
     scales it so every hanger is the same size, and puts the origin where
     the hook rests on the peg (front toward +Z in glTF);
+  * decimates the cloth;
+  * presses the cloth flat where the prints go (PRESS below): the sources
+    hang with deep folds, and a print laid over them looks warped from
+    every angle but one. Only the depth of the folds is taken out, under
+    the print and fading out around it; the rest of the garment keeps its
+    drape;
   * replaces the cloth's atlas UVs (its maps are plain fabric and a knit
     grain) with a planar set on the front and back for the prints: u across
     the garment, v up to the top of the panel, the back mirrored so it
@@ -22,7 +28,6 @@ This script:
     scripts/build-apparel-textures.mjs;
   * stretches the hanger's UVs over the part of the atlas the wood uses, so
     the wood can take a small crop of the diffuse map (printed as WOOD);
-  * decimates the cloth.
 """
 import argparse
 import math
@@ -30,7 +35,9 @@ import sys
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.kdtree import KDTree
 
 p = argparse.ArgumentParser()
 p.add_argument("--kind", choices=["hoodie", "tee"], required=True)
@@ -54,6 +61,20 @@ KINDS = {
     },
 }
 K = KINDS[args.kind]
+
+# Where the cloth is pressed flat, per side: half the width (about the hook)
+# and how far down from the top of the panel it starts and ends, m. A little
+# larger than the largest print (scripts/build-apparel-textures.mjs PRINTS).
+PRESS = {
+    "tee": {"Front": (0.16, 0.13, 0.50), "Back": (0.17, 0.08, 0.46)},
+    "hoodie": {"Front": (0.11, 0.21, 0.32), "Back": (0.14, 0.16, 0.47)},
+}[args.kind]
+# The pressing fades out over this distance around the area, m.
+PRESS_FADE = 0.07
+PRESS_ROUNDS = 2500
+# The cloth within this distance of the hanger is left as it hangs, m.
+HANGER_CLEAR = 0.012
+HANGER_FADE = 0.03
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.wm.obj_import(filepath=args.src, use_split_groups=True)
@@ -139,16 +160,123 @@ bm.from_mesh(cloth.data)
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
 bm.normal_update()
 if panel is None:
-    # One piece: faces looking out of the front take "Front", out of the
-    # back "Back"; the sides stay plain.
+    # One piece, and a double one (an outer and an inner shell): the faces
+    # that look along the depth axis are dealt out by which layer of cloth
+    # they are in, the one hanging in front of the hanger or the one behind;
+    # the sides stay plain.
     for name in ("Front", "Back"):
         mats.setdefault(name, bpy.data.materials.new(name))
         cloth.data.materials.append(mats[name])
     fi, bi = cloth.data.materials.find("Front"), cloth.data.materials.find("Back")
-    for f in bm.faces:
-        if abs(f.normal.y) > 0.3:
-            f.material_index = fi if f.normal.y < 0 else bi
+    # In the print areas every face counts, however steep the fold it is on:
+    # one left out would be a plain streak across the print.
+    half = max(a[0] for a in PRESS.values()) + PRESS_FADE
+    high = box["top"] - min(a[1] for a in PRESS.values()) + PRESS_FADE
+    low = box["top"] - max(a[2] for a in PRESS.values()) - PRESS_FADE
+
+    def in_print(f):
+        c = f.calc_center_median()
+        return abs(c.x) < half and low < c.z < high
+
+    flat = [f for f in bm.faces if abs(f.normal.y) > 0.3 or in_print(f)]
+    depth = np.array([f.calc_center_median().y for f in flat])
+    between = (np.percentile(depth, 10) + np.percentile(depth, 90)) / 2
+    for f, d in zip(flat, depth):
+        f.material_index = fi if d < between else bi
+bm.to_mesh(cloth.data)
+bm.free()
+
+# Thinned out before the print is laid out: decimating afterwards would drag
+# the print's UVs about with every collapsed edge.
+if args.ratio < 1:
+    mod = cloth.modifiers.new("Decimate", "DECIMATE")
+    mod.ratio = args.ratio
+    bpy.context.view_layer.objects.active = cloth
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+bm = bmesh.new()
+bm.from_mesh(cloth.data)
+bm.normal_update()
 fi, bi = cloth.data.materials.find("Front"), cloth.data.materials.find("Back")
+
+# Press the print areas flat: relax the depth (y) of each vertex toward the
+# average of its neighbours, by how far inside the area it is, until the
+# folds are gone.
+bm.verts.ensure_lookup_table()
+n = len(bm.verts)
+co = np.array([v.co[:] for v in bm.verts])
+weight = np.zeros(n)
+side = np.zeros(n, dtype=int)
+for f in bm.faces:
+    area = PRESS.get("Front" if f.material_index == fi else "Back" if f.material_index == bi else "")
+    if not area:
+        continue
+    for v in f.verts:
+        side[v.index] = 1 if f.material_index == fi else 2
+    half, z0, z1 = area
+    for v in f.verts:
+        dx = max(abs(v.co.x) - half, 0)
+        dz = max(v.co.z - (box["top"] - z0), (box["top"] - z1) - v.co.z, 0)
+        t = min(math.hypot(dx, dz) / PRESS_FADE, 1)
+        weight[v.index] = max(weight[v.index], 1 - t * t * (3 - 2 * t))
+inside = weight > 0
+# Not where the cloth lies on the hanger: flattened there, the wood would
+# come through the shoulders.
+wood_tree = KDTree(len(hanger.data.vertices))
+for i, v in enumerate(hanger.data.vertices):
+    wood_tree.insert(v.co, i)
+wood_tree.balance()
+for v in bm.verts:
+    if weight[v.index] > 0:
+        t = min(max((wood_tree.find(v.co)[2] - HANGER_CLEAR) / HANGER_FADE, 0), 1)
+        weight[v.index] *= t * t * (3 - 2 * t)
+ei = np.array([e.verts[0].index for e in bm.edges])
+ej = np.array([e.verts[1].index for e in bm.edges])
+count = np.maximum(np.bincount(ei, minlength=n) + np.bincount(ej, minlength=n), 1)
+y = co[:, 1].copy()
+for _ in range(PRESS_ROUNDS):
+    mean = (np.bincount(ei, weights=y[ej], minlength=n) + np.bincount(ej, weights=y[ei], minlength=n)) / count
+    y += weight * 0.6 * (mean - y)
+# Relaxed all the way, front and back would meet in the middle. Each side is
+# set back as a flat plateau, fading out with the weight, at the depth its
+# outermost folds hung at: nothing from the other side can poke through it.
+for which, outer in ((1, 10), (2, 90)):
+    w = weight * (side == which)
+    if w.sum() > 0:
+        hung = np.percentile(co[w > 0.5, 1], outer)
+        print(f"SIDE {which}: plateau at {hung:.4f} (relaxed to {np.average(y, weights=w):.4f}), {int((w > 0).sum())} verts")
+        y += w * (hung - np.average(y, weights=w))
+moved = y - co[:, 1]
+print(f"PRESS {int((weight > 0).sum())} verts, up to {abs(moved).max() * 100:.1f} cm")
+# Loose pieces lying on the cloth (the hoodie's drawstrings) go with it.
+cloth_tree = KDTree(n)
+for v in bm.verts:
+    if weight[v.index] > 0:
+        cloth_tree.insert(v.co, v.index)
+cloth_tree.balance()
+ci = cloth.data.materials.find("Cord")
+riders = {v for f in bm.faces if f.material_index == ci for v in f.verts} if ci >= 0 else set()
+ride = {}
+for v in riders:
+    _, index, dist = cloth_tree.find(v.co)
+    ride[v] = moved[index] if dist < 0.04 else 0.0
+for v in bm.verts:
+    v.co.y += ride[v] if v in ride else moved[v.index]
+bm.normal_update()
+
+# Only the cloth of the print areas, seen from outside, takes the print:
+# laid straight through the garment it would also land on whatever else
+# hangs in line with it (a sleeve, the inner shell).
+BLANK = (0.5, 0.004)
+bm.faces.ensure_lookup_table()
+printed = {
+    f.index
+    for f in bm.faces
+    if f.material_index in (fi, bi)
+    # (the hoodie's panels are a single shell: both of its faces are the print's)
+    and (panel is not None or (f.normal.y < 0) == (f.material_index == fi))
+    and all(inside[v.index] for v in f.verts)
+}
 prints = bm.loops.layers.uv.new("Print")
 for f in bm.faces:
     for loop in f.loops:
@@ -157,17 +285,11 @@ for f in bm.faces:
         v = (c.z - box["bottom"]) / (box["top"] - box["bottom"])
         if f.material_index == bi:
             u = 1 - u  # read from behind
-        loop[prints].uv = (u, v) if f.material_index in (fi, bi) else (0.5, 0.004)
+        loop[prints].uv = (u, v) if f.index in printed else BLANK
 for layer in [l for l in bm.loops.layers.uv.values() if l != prints]:
     bm.loops.layers.uv.remove(layer)
 bm.to_mesh(cloth.data)
 bm.free()
-
-if args.ratio < 1:
-    mod = cloth.modifiers.new("Decimate", "DECIMATE")
-    mod.ratio = args.ratio
-    bpy.context.view_layer.objects.active = cloth
-    bpy.ops.object.modifier_apply(modifier=mod.name)
 
 for o in (cloth, hanger):
     for poly in o.data.polygons:

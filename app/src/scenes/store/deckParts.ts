@@ -1,4 +1,4 @@
-import { BackSide, BufferGeometry, Color, FrontSide, MeshStandardMaterial, Vector3, type Mesh, type Object3D } from "three";
+import { BackSide, BufferGeometry, Color, FrontSide, MeshStandardMaterial, SRGBColorSpace, TextureLoader, Vector3, type Mesh, type Object3D } from "three";
 
 /**
  * The complete's parts, for the deck viewer's exploded view and custom
@@ -31,8 +31,25 @@ const SPREAD: Record<string, { z: number; x?: number }> = {
   Wheels: { z: 0.15, x: 0.11 },
 };
 
-/** Bare maple: the top of the deck, under the grip tape, carries no graphic. */
-const maple = new MeshStandardMaterial({ color: "#b48a5a", roughness: 0.7, name: "Deck_Top", side: BackSide });
+/**
+ * Bare maple: the top of the deck, under the grip tape, carries no graphic.
+ * It shows the wood of the "Natural Maple" deck, laid out like the graphics
+ * (DeckArt.tsx). Made on first use: there is no loader on the server.
+ */
+let maple: MeshStandardMaterial | undefined;
+function mapleTop() {
+  if (maple) return maple;
+  const wood = new TextureLoader().load("/textures/decks/13-natural-maple.webp");
+  wood.colorSpace = SRGBColorSpace;
+  wood.flipY = false;
+  wood.repeat.set(1 / 0.254, 1);
+  maple = new MeshStandardMaterial({ map: wood, roughness: 0.7, name: "Deck_Top", side: BackSide });
+  return maple;
+}
+
+/** Where a mark is cut in the grip tape, metres along the deck from its middle (just past the outer bolts, at 0.25), and half its width. */
+const MARK_AT = 0.268;
+const MARK_HALF = 0.005;
 
 export type DeckPart = { mesh: Mesh; name: string; offset: Vector3 };
 
@@ -128,7 +145,7 @@ export function deckParts(root: Object3D): DeckPart[] {
         // One sheet for the whole deck: the graphic keeps its outer side,
         // and a twin shows bare maple from the other.
         const top = mesh.clone();
-        top.material = maple;
+        top.material = mapleTop();
         top.userData = { ...mesh.userData, part: "Deck_Top" };
         const art = mesh.material as MeshStandardMaterial;
         if (art.side !== FrontSide) {
@@ -162,7 +179,7 @@ export function deckParts(root: Object3D): DeckPart[] {
  * copy (the stock one is shared by every deck on the wall) and put back
  * when the tint is white.
  */
-export function tintPart(parts: DeckPart[], name: string, color: string) {
+export function tintPart(parts: DeckPart[], name: string, color: string, flat = false) {
   for (const { mesh, name: part } of parts) {
     if (part !== name) continue;
     const stock = (mesh.userData.stock as MeshStandardMaterial | undefined) ?? (mesh.material as MeshStandardMaterial);
@@ -175,6 +192,57 @@ export function tintPart(parts: DeckPart[], name: string, color: string) {
     }
     const tinted = current === stock ? stock.clone() : current;
     tinted.color = new Color(color);
+    // A flat colour covers the part's own picture instead of tinting it.
+    if (flat && tinted.map) {
+      tinted.map = null;
+      tinted.needsUpdate = true;
+    }
     mesh.material = tinted;
+  }
+}
+
+type MarkUniforms = { uMarkAt: { value: number }; uMarkColor: { value: Color } };
+
+/**
+ * Marks the grip tape of one instance: a strip across it, toward the nose
+ * (`end` 1) or the tail (−1), drawn in `color` — the top of the deck showing
+ * through the cut. `end` 0 puts the stock grip back.
+ *
+ * The strip is drawn by the grip's shader from the position along the
+ * deck, so it follows the kick of the nose and tail.
+ */
+export function markGrip(parts: DeckPart[], end: -1 | 0 | 1, color: string) {
+  for (const { mesh, name } of parts) {
+    if (name !== "Grip") continue;
+    const stock = (mesh.userData.stock as MeshStandardMaterial | undefined) ?? (mesh.material as MeshStandardMaterial);
+    mesh.userData.stock = stock;
+    if (end === 0) {
+      mesh.material = stock;
+      continue;
+    }
+    let marked = mesh.userData.marked as MeshStandardMaterial | undefined;
+    if (!marked) {
+      marked = stock.clone();
+      const uniforms: MarkUniforms = { uMarkAt: { value: 0 }, uMarkColor: { value: new Color() } };
+      marked.userData.mark = uniforms;
+      marked.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, uniforms);
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", "#include <common>\nvarying float vAlong;")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAlong = position.y;");
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", "#include <common>\nvarying float vAlong;\nuniform float uMarkAt;\nuniform vec3 uMarkColor;")
+          .replace(
+            "#include <map_fragment>",
+            `#include <map_fragment>\nif (abs(vAlong - uMarkAt) < ${MARK_HALF.toFixed(4)}) diffuseColor.rgb = uMarkColor;`,
+          );
+      };
+      marked.customProgramCacheKey = () => "grip-mark";
+      mesh.userData.marked = marked;
+    }
+    const uniforms = marked.userData.mark as MarkUniforms;
+    uniforms.uMarkAt.value = end * MARK_AT;
+    uniforms.uMarkColor.value.set(color);
+    mesh.material = marked;
   }
 }
