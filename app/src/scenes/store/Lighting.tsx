@@ -24,7 +24,7 @@ type ModuleSpec = { x: number; z: number; side: -1 | 1; target: [number, number,
 const MODULES: ModuleSpec[] = [
   // Skate wall: a pale print with white decks on it, right under the head —
   // at full power the whites clip and bloom into a haze.
-  { x: -3.4, z: -1.6, side: -1, target: [-6, 1.6, -1.8], intensity: 10 },
+  { x: -3.4, z: -1.6, side: -1, target: [-6, 1.6, -1.8], intensity: 7 },
   { x: -3.4, z: 1.9, side: -1, target: [-6, 1.8, 2.1] }, // arcades + games poster
   { x: 3.4, z: -1.6, side: 1, target: [6, 1.5, -1.0] }, // speakers + music poster
   { x: 3.4, z: 1.9, side: 1, target: [6, 1.4, 2.4] }, // right wall, plants by the window
