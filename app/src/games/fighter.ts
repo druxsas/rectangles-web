@@ -1,4 +1,5 @@
 import { H, PAL, W, hash, rect, shadowText, text, type Ctx, type Game, type Pad } from "@/games/engine";
+import { reportResult } from "@/games/results";
 
 /**
  * ROOFTOP RUMBLE — a one-on-one fighter in the 16-bit console mould: two
@@ -388,6 +389,8 @@ function step(pads: [Pad, Pad], players: 1 | 2) {
     return;
   }
   if (phase === "match") {
+    // The verdict is in: a fight against the CPU counts for the player's record.
+    if (phaseT === 1 && cpu) reportResult({ game: "rumble", won: bodies[0].wins > bodies[1].wins });
     if (phaseT > 60 && (pads[0].startPressed || pads[1].startPressed || phaseT > 480)) phase = "title";
     return;
   }

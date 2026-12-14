@@ -1,0 +1,404 @@
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { neon } from "@neondatabase/serverless";
+
+/**
+ * Server side of the visitor profile: an account tied to a confirmed email,
+ * created after a purchase. It holds a public handle, the arcade records and
+ * (through the email) the visitor's orders.
+ *
+ * Signing in has no password: a six-digit code (and a one-click link) is
+ * emailed, valid for ten minutes. A code is only ever sent to an address
+ * that has placed an order here or already owns a profile, so the form
+ * cannot be used to mail strangers. Sessions are random tokens in an
+ * httpOnly cookie; only their hashes are stored.
+ *
+ * The only thing other visitors ever see is the handle and its scores.
+ * Configuration: DATABASE_URL, RESEND_API_KEY, ORDER_NOTIFY_FROM (sender)
+ * and optionally ORDERS_HASH_SECRET — see server/orders.ts.
+ */
+
+export const SESSION_COOKIE = "rect_session";
+export const SESSION_DAYS = 30;
+const CODE_MINUTES = 10;
+const MAX_ATTEMPTS = 5;
+/** Codes per address per 15 min, per visitor per hour, and for the whole site per day. */
+const PER_EMAIL = 3;
+const PER_VISITOR = 8;
+const SITE_DAY = 300;
+/** Seconds between two game results from one profile (a match takes longer than this). */
+const RESULT_GAP_S = 15;
+/** Results played before signing in that a profile may bring along, in total. */
+const IMPORT_CAP = 50;
+/** No one laps Night Drive three times faster than this (steps of 1/60 s). */
+const DRIVE_MIN_STEPS = 20 * 60;
+const DRIVE_MAX_STEPS = 30 * 60 * 60;
+
+const EMAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/;
+const HANDLE = /^[A-Za-z0-9_]{3,14}$/;
+const RESERVED = new Set(["admin", "staff", "rectangles", "rectangle", "william", "player", "player1", "player2", "cpu", "anonymous", "null", "undefined"]);
+
+export type Stats = {
+  rumble: { wins: number; losses: number; streak: number; bestStreak: number };
+  drive: { races: number; wins: number; best: number | null };
+};
+export type PublicProfile = { handle: string | null; email: string; since: string; stats: Stats };
+export type ProfileOrder = { number: string; placedAt: string; items: number; total: number; lines: { title: string; variant: string | null; qty: number; price: number }[] };
+export type Boards = { rumble: { handle: string; wins: number; losses: number }[]; drive: { handle: string; best: number }[] };
+export type GameResult = { game: "rumble"; won: boolean } | { game: "drive"; place: number; steps: number | null };
+export type ImportTotals = { rumble: { wins: number; losses: number; bestStreak: number }; drive: { races: number; wins: number; best: number | null } };
+
+export function profilesConfigured() {
+  return Boolean(process.env.DATABASE_URL && process.env.RESEND_API_KEY);
+}
+
+export function cleanEmail(value: unknown) {
+  const email = typeof value === "string" ? value.trim().toLowerCase().slice(0, 254) : "";
+  return EMAIL.test(email) ? email : null;
+}
+
+/** A handle as typed, or the reason it cannot be used. */
+export function cleanHandle(value: unknown): { handle: string } | { error: "handle_invalid" | "handle_reserved" } {
+  const handle = typeof value === "string" ? value.trim() : "";
+  if (!HANDLE.test(handle)) return { error: "handle_invalid" };
+  if (RESERVED.has(handle.toLowerCase())) return { error: "handle_reserved" };
+  return { handle };
+}
+
+const secret = () => process.env.ORDERS_HASH_SECRET || process.env.DATABASE_URL || "rectangles";
+const sha = (value: string) => createHash("sha256").update(value).digest("hex");
+const codeHash = (email: string, code: string) => createHmac("sha256", secret()).update(`${email}:${code}`).digest("hex");
+const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+let schemaReady: Promise<unknown> | null = null;
+
+function db() {
+  const sql = neon(process.env.DATABASE_URL!);
+  schemaReady ??= (async () => {
+    await sql`
+      CREATE TABLE IF NOT EXISTS profiles (
+        id                 bigserial PRIMARY KEY,
+        email              text NOT NULL UNIQUE,
+        handle             text,
+        handle_key         text UNIQUE,
+        rumble_wins        integer NOT NULL DEFAULT 0,
+        rumble_losses      integer NOT NULL DEFAULT 0,
+        rumble_streak      integer NOT NULL DEFAULT 0,
+        rumble_best_streak integer NOT NULL DEFAULT 0,
+        drive_races        integer NOT NULL DEFAULT 0,
+        drive_wins         integer NOT NULL DEFAULT 0,
+        drive_best         integer,
+        imported           integer NOT NULL DEFAULT 0,
+        last_result_at     timestamptz,
+        created_at         timestamptz NOT NULL DEFAULT now()
+      )`;
+    await sql`
+      CREATE TABLE IF NOT EXISTS login_codes (
+        id          bigserial PRIMARY KEY,
+        email       text NOT NULL,
+        code_hash   text NOT NULL,
+        token_hash  text NOT NULL UNIQUE,
+        attempts    integer NOT NULL DEFAULT 0,
+        used        boolean NOT NULL DEFAULT false,
+        visitor     text NOT NULL,
+        created_at  timestamptz NOT NULL DEFAULT now(),
+        expires_at  timestamptz NOT NULL
+      )`;
+    await sql`CREATE INDEX IF NOT EXISTS login_codes_email_created ON login_codes (email, created_at)`;
+    await sql`
+      CREATE TABLE IF NOT EXISTS profile_sessions (
+        token_hash  text PRIMARY KEY,
+        profile_id  bigint NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
+        created_at  timestamptz NOT NULL DEFAULT now(),
+        expires_at  timestamptz NOT NULL
+      )`;
+  })().catch((error) => {
+    schemaReady = null;
+    throw error;
+  });
+  return { sql, ready: schemaReady };
+}
+
+type Row = Record<string, unknown>;
+
+function toProfile(r: Row): PublicProfile {
+  return {
+    handle: (r.handle as string | null) ?? null,
+    email: r.email as string,
+    since: new Date(r.created_at as string).toISOString(),
+    stats: {
+      rumble: { wins: r.rumble_wins as number, losses: r.rumble_losses as number, streak: r.rumble_streak as number, bestStreak: r.rumble_best_streak as number },
+      drive: { races: r.drive_races as number, wins: r.drive_wins as number, best: (r.drive_best as number | null) ?? null },
+    },
+  };
+}
+
+// ---- Sign-in codes -------------------------------------------------------------
+
+/**
+ * Issues a sign-in code for the address, if it may have one. Returns
+ * "limited" when too many were asked for, null when the address has neither
+ * an order nor a profile (the caller answers as if a code had been sent).
+ */
+export async function issueCode(email: string, visitor: string): Promise<{ code: string; token: string } | "limited" | null> {
+  const { sql, ready } = db();
+  await ready;
+  const [counts] = await sql`
+    SELECT
+      count(*) FILTER (WHERE email = ${email} AND created_at > now() - interval '15 minutes')::int AS mine,
+      count(*) FILTER (WHERE visitor = ${visitor} AND created_at > now() - interval '1 hour')::int AS visitor,
+      count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS everyone
+    FROM login_codes`;
+  if (counts.mine >= PER_EMAIL || counts.visitor >= PER_VISITOR || counts.everyone >= SITE_DAY) return "limited";
+
+  // orders is created by server/orders.ts; a database with no orders yet has no eligible address.
+  const [known] = await sql`SELECT (to_regclass('public.orders') IS NOT NULL) AS has_orders, EXISTS (SELECT 1 FROM profiles WHERE email = ${email}) AS member`;
+  let eligible = known.member as boolean;
+  if (!eligible && known.has_orders) eligible = (await sql`SELECT 1 FROM orders WHERE email = ${email} LIMIT 1`).length > 0;
+
+  const code = String(randomInt(0, 1000000)).padStart(6, "0");
+  const token = randomBytes(32).toString("base64url");
+  // Stored either way, so the limits above also count attempts on unknown addresses.
+  await sql`
+    INSERT INTO login_codes (email, code_hash, token_hash, visitor, expires_at, used)
+    VALUES (${email}, ${codeHash(email, code)}, ${sha(token)}, ${visitor}, now() + make_interval(mins => ${CODE_MINUTES}), ${!eligible})`;
+  await sql`DELETE FROM login_codes WHERE created_at < now() - interval '2 days'`;
+  return eligible ? { code, token } : null;
+}
+
+/** Checks a typed code or a link token; on success signs the visitor in and returns the session token. */
+export async function redeem(proof: { email: string; code: string } | { token: string }): Promise<{ session: string; profile: PublicProfile } | null> {
+  const { sql, ready } = db();
+  await ready;
+  let email: string;
+  if ("token" in proof) {
+    const rows = await sql`
+      UPDATE login_codes SET used = true
+      WHERE token_hash = ${sha(proof.token)} AND NOT used AND expires_at > now() AND attempts < ${MAX_ATTEMPTS}
+      RETURNING email`;
+    if (rows.length === 0) return null;
+    email = rows[0].email as string;
+  } else {
+    // The newest live code for the address; every try counts against it.
+    const rows = await sql`
+      UPDATE login_codes SET attempts = attempts + 1
+      WHERE id = (SELECT id FROM login_codes WHERE email = ${proof.email} AND NOT used AND expires_at > now() ORDER BY created_at DESC LIMIT 1)
+      RETURNING id, code_hash, attempts`;
+    if (rows.length === 0 || (rows[0].attempts as number) > MAX_ATTEMPTS) return null;
+    if (!sameHash(rows[0].code_hash as string, codeHash(proof.email, proof.code))) return null;
+    const claimed = await sql`UPDATE login_codes SET used = true WHERE id = ${rows[0].id} AND NOT used RETURNING id`;
+    if (claimed.length === 0) return null;
+    email = proof.email;
+  }
+
+  const [row] = await sql`
+    INSERT INTO profiles (email) VALUES (${email})
+    ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
+    RETURNING *`;
+  const session = randomBytes(32).toString("base64url");
+  await sql`INSERT INTO profile_sessions (token_hash, profile_id, expires_at) VALUES (${sha(session)}, ${row.id}, now() + make_interval(days => ${SESSION_DAYS}))`;
+  await sql`DELETE FROM profile_sessions WHERE expires_at < now()`;
+  return { session, profile: toProfile(row) };
+}
+
+// ---- Sessions ------------------------------------------------------------------
+
+export function sessionFrom(request: Request) {
+  const cookie = request.headers.get("cookie") ?? "";
+  const match = cookie.split(/;\s*/).find((c) => c.startsWith(`${SESSION_COOKIE}=`));
+  const token = match?.slice(SESSION_COOKIE.length + 1) ?? "";
+  return /^[A-Za-z0-9_-]{20,}$/.test(token) ? token : null;
+}
+
+export function sessionCookie(token: string | null) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return token
+    ? `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure}`
+    : `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+}
+
+async function memberRow(token: string | null) {
+  if (!token) return null;
+  const { sql, ready } = db();
+  await ready;
+  const rows = await sql`
+    SELECT p.* FROM profile_sessions s JOIN profiles p ON p.id = s.profile_id
+    WHERE s.token_hash = ${sha(token)} AND s.expires_at > now()`;
+  return rows[0] ?? null;
+}
+
+export async function profileFor(token: string | null) {
+  const row = await memberRow(token);
+  return row ? toProfile(row) : null;
+}
+
+export async function signOut(token: string | null) {
+  if (!token) return;
+  const { sql, ready } = db();
+  await ready;
+  await sql`DELETE FROM profile_sessions WHERE token_hash = ${sha(token)}`;
+}
+
+/** Deletes the profile, its records, its sessions and its pending codes. Orders already sent to the studio are not touched. */
+export async function deleteProfile(token: string | null) {
+  const row = await memberRow(token);
+  if (!row) return false;
+  const { sql } = db();
+  await sql`DELETE FROM login_codes WHERE email = ${row.email}`;
+  await sql`DELETE FROM profiles WHERE id = ${row.id}`;
+  return true;
+}
+
+export async function setHandle(token: string | null, handle: string): Promise<PublicProfile | "taken" | null> {
+  const row = await memberRow(token);
+  if (!row) return null;
+  const { sql } = db();
+  try {
+    const [updated] = await sql`UPDATE profiles SET handle = ${handle}, handle_key = ${handle.toLowerCase()} WHERE id = ${row.id} RETURNING *`;
+    return toProfile(updated);
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") return "taken";
+    throw error;
+  }
+}
+
+// ---- Orders, records, ranking --------------------------------------------------
+
+export async function ordersFor(email: string): Promise<ProfileOrder[]> {
+  const { sql, ready } = db();
+  await ready;
+  const [{ has_orders }] = await sql`SELECT (to_regclass('public.orders') IS NOT NULL) AS has_orders`;
+  if (!has_orders) return [];
+  const rows = await sql`SELECT number, lines, items, total, created_at FROM orders WHERE email = ${email} ORDER BY created_at DESC LIMIT 50`;
+  return rows.map((r) => ({
+    number: r.number as string,
+    placedAt: new Date(r.created_at as string).toISOString(),
+    items: r.items as number,
+    total: r.total as number,
+    lines: r.lines as ProfileOrder["lines"],
+  }));
+}
+
+export function parseResult(body: unknown): GameResult | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  if (b.game === "rumble" && typeof b.won === "boolean") return { game: "rumble", won: b.won };
+  if (b.game === "drive" && typeof b.place === "number" && Number.isInteger(b.place) && b.place >= 1 && b.place <= 4) {
+    if (b.steps === null) return { game: "drive", place: b.place, steps: null };
+    if (typeof b.steps === "number" && Number.isInteger(b.steps) && b.steps >= DRIVE_MIN_STEPS && b.steps <= DRIVE_MAX_STEPS) return { game: "drive", place: b.place, steps: b.steps };
+  }
+  return null;
+}
+
+/** Records one finished single-player game. Returns "too_soon" when results arrive faster than games can be played. */
+export async function recordResult(token: string | null, result: GameResult): Promise<PublicProfile | "too_soon" | null> {
+  const row = await memberRow(token);
+  if (!row) return null;
+  const { sql } = db();
+  const fresh = sql`(last_result_at IS NULL OR last_result_at < now() - make_interval(secs => ${RESULT_GAP_S}))`;
+  const rows =
+    result.game === "rumble"
+      ? result.won
+        ? await sql`
+            UPDATE profiles SET rumble_wins = rumble_wins + 1, rumble_streak = rumble_streak + 1,
+              rumble_best_streak = GREATEST(rumble_best_streak, rumble_streak + 1), last_result_at = now()
+            WHERE id = ${row.id} AND ${fresh} RETURNING *`
+        : await sql`UPDATE profiles SET rumble_losses = rumble_losses + 1, rumble_streak = 0, last_result_at = now() WHERE id = ${row.id} AND ${fresh} RETURNING *`
+      : await sql`
+          UPDATE profiles SET drive_races = drive_races + 1, drive_wins = drive_wins + ${result.place === 1 ? 1 : 0},
+            drive_best = LEAST(drive_best, ${result.steps}::integer), last_result_at = now()
+          WHERE id = ${row.id} AND ${fresh} RETURNING *`;
+  return rows[0] ? toProfile(rows[0]) : "too_soon";
+}
+
+const count = (v: unknown, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? Math.min(v, max) : 0);
+
+export function parseImport(body: unknown): ImportTotals | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as { rumble?: Record<string, unknown>; drive?: Record<string, unknown> };
+  if (!b.rumble || !b.drive) return null;
+  const best = b.drive.best;
+  return {
+    rumble: { wins: count(b.rumble.wins, IMPORT_CAP), losses: count(b.rumble.losses, IMPORT_CAP), bestStreak: count(b.rumble.bestStreak, IMPORT_CAP) },
+    drive: {
+      races: count(b.drive.races, IMPORT_CAP),
+      wins: count(b.drive.wins, IMPORT_CAP),
+      best: typeof best === "number" && Number.isInteger(best) && best >= DRIVE_MIN_STEPS && best <= DRIVE_MAX_STEPS ? best : null,
+    },
+  };
+}
+
+/** Adds the games played before signing in. Capped per profile, so it cannot be used to fill the ranking. */
+export async function importResults(token: string | null, t: ImportTotals): Promise<PublicProfile | null> {
+  const row = await memberRow(token);
+  if (!row) return null;
+  const room = Math.max(0, IMPORT_CAP - (row.imported as number));
+  const wins = Math.min(t.rumble.wins, room);
+  const losses = Math.min(t.rumble.losses, room - wins);
+  const races = Math.min(t.drive.races, room - wins - losses);
+  const driveWins = Math.min(t.drive.wins, races);
+  const streak = Math.min(t.rumble.bestStreak, wins);
+  const best = races > 0 ? t.drive.best : null;
+  const { sql } = db();
+  const [updated] = await sql`
+    UPDATE profiles SET
+      rumble_wins = rumble_wins + ${wins}, rumble_losses = rumble_losses + ${losses},
+      rumble_best_streak = GREATEST(rumble_best_streak, ${streak}),
+      drive_races = drive_races + ${races}, drive_wins = drive_wins + ${driveWins},
+      drive_best = LEAST(drive_best, ${best}::integer),
+      imported = imported + ${wins + losses + races}
+    WHERE id = ${row.id} RETURNING *`;
+  return toProfile(updated);
+}
+
+/** The public ranking: handles and scores only. */
+export async function boards(): Promise<Boards> {
+  const { sql, ready } = db();
+  await ready;
+  const [rumble, drive] = await Promise.all([
+    sql`SELECT handle, rumble_wins, rumble_losses FROM profiles WHERE handle IS NOT NULL AND rumble_wins > 0 ORDER BY rumble_wins DESC, rumble_losses ASC, id ASC LIMIT 10`,
+    sql`SELECT handle, drive_best FROM profiles WHERE handle IS NOT NULL AND drive_best IS NOT NULL ORDER BY drive_best ASC, id ASC LIMIT 10`,
+  ]);
+  return {
+    rumble: rumble.map((r) => ({ handle: r.handle as string, wins: r.rumble_wins as number, losses: r.rumble_losses as number })),
+    drive: drive.map((r) => ({ handle: r.handle as string, best: r.drive_best as number })),
+  };
+}
+
+// ---- Email ---------------------------------------------------------------------
+
+/** Emails the sign-in code and link. Returns false (without throwing) if the provider refuses. */
+export async function sendCode(email: string, code: string, link: string) {
+  const html = `<div style="font-family:ui-monospace,Menlo,monospace;font-size:14px;color:#101113;max-width:480px">
+<h2 style="font-family:Impact,sans-serif;font-weight:400;font-size:28px;margin:0 0 12px">RECTANGLE'S — YOUR SIGN-IN CODE</h2>
+<p style="margin:0 0 12px">Type this code in the profile panel:</p>
+<p style="font-size:34px;letter-spacing:8px;font-weight:700;margin:0 0 16px">${code}</p>
+<p style="margin:0 0 16px">Or open the store already signed in: <a href="${link}" style="color:#165dfa">sign in to Rectangle's</a></p>
+<p style="margin:0;color:#6b7076">Valid for ${CODE_MINUTES} minutes, one use. If you did not ask for it, ignore this email: nothing happens without the code.</p>
+</div>`;
+  const text = [
+    "Rectangle's — your sign-in code",
+    "",
+    `Code: ${code}`,
+    `Or open the store already signed in: ${link}`,
+    "",
+    `Valid for ${CODE_MINUTES} minutes, one use. If you did not ask for it, ignore this email.`,
+  ].join("\n");
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: process.env.ORDER_NOTIFY_FROM || "Rectangle's <onboarding@resend.dev>",
+        to: [email],
+        subject: `Rectangle's — sign-in code ${code}`,
+        html,
+        text,
+      }),
+    });
+    if (!res.ok) console.error(`[profiles] sign-in email refused: HTTP ${res.status}`);
+    return res.ok;
+  } catch {
+    console.error("[profiles] sign-in email failed");
+    return false;
+  }
+}

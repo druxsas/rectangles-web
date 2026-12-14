@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 
 /**
  * Rectangle's demo store — catalog + cart + in-iMac navigation.
@@ -394,6 +395,30 @@ export type CartItem = {
   qty: number;
 };
 
+/** One line of a completed order, frozen at purchase time (the cart is emptied afterwards). */
+export type OrderLine = {
+  key: string;
+  title: string;
+  collection: Collection;
+  variant?: string;
+  qty: number;
+  /** Unit price in dollars. */
+  price: number;
+};
+
+/** A completed demo purchase: what the vendor bags up and what the receipt lists. */
+export type Order = {
+  /** Receipt number, e.g. "R-482913". */
+  number: string;
+  /** ISO timestamp of the purchase. */
+  placedAt: string;
+  /** Name given for pick-up (may be empty). */
+  name: string;
+  lines: OrderLine[];
+  items: number;
+  total: number;
+};
+
 type CheckoutState = {
   isOpen: boolean;
   screen: ShopScreen;
@@ -401,6 +426,16 @@ type CheckoutState = {
   cart: CartItem[];
   /** Set when the demo purchase completes; the walkthrough uses it for the handoff. */
   purchased: boolean;
+  /** The latest completed purchase (null until the first one). */
+  order: Order | null;
+  /** Every purchase of this visit, oldest first; the receipt pages through them. */
+  orders: Order[];
+  /** The visitor took the bag off the counter: it is carried from then on and the way out opens. */
+  pickedUp: boolean;
+  receiptOpen: boolean;
+  /** Number of the order whose receipt already came up by itself on the way out. */
+  receiptShownFor: string | null;
+  markReceiptShown: (number: string) => void;
   open: () => void;
   close: () => void;
   goTo: (screen: ShopScreen) => void;
@@ -411,19 +446,38 @@ type CheckoutState = {
   incQty: (key: string) => void;
   decQty: (key: string) => void;
   removeFromCart: (key: string) => void;
-  completePurchase: () => void;
+  /** `number` is the receipt number the server issued for the stored order. */
+  completePurchase: (name?: string, number?: string) => void;
+  /** Take the bag the vendor put on the counter. */
+  pickUp: () => void;
+  openReceipt: () => void;
+  closeReceipt: () => void;
   totalItems: () => number;
   totalPrice: () => number;
 };
 
 export const keyOf = (productId: string, variant?: string) => (variant ? `${productId}::${variant}` : productId);
 
-export const useCheckout = create<CheckoutState>((set, get) => ({
+/**
+ * The purchases outlive a reload: orders, the bag state and the "already
+ * shown" mark are kept in this browser (localStorage), nothing else is.
+ * Restored after mount (`useCheckout.persist.rehydrate()` in ReceiptPanel),
+ * never during render, so the server and first client render agree.
+ */
+export const useCheckout = create<CheckoutState>()(
+  persist(
+    (set, get) => ({
   isOpen: false,
   screen: "home",
   selectedId: null,
   cart: [],
   purchased: false,
+  order: null,
+  orders: [],
+  pickedUp: false,
+  receiptOpen: false,
+  receiptShownFor: null,
+  markReceiptShown: (number) => set({ receiptShownFor: number }),
 
   open: () => set((s) => ({ isOpen: true, screen: s.screen === "confirmed" ? "home" : s.screen })),
   close: () => set({ isOpen: false }),
@@ -460,14 +514,46 @@ export const useCheckout = create<CheckoutState>((set, get) => ({
     })),
   removeFromCart: (key) => set((s) => ({ cart: s.cart.filter((c) => c.key !== key) })),
 
-  completePurchase: () => set({ cart: [], screen: "confirmed", purchased: true }),
+  completePurchase: (name = "", number) =>
+    set((state) => {
+      if (state.cart.length === 0) return {};
+      const lines: OrderLine[] = state.cart.flatMap((c) => {
+        const p = productById(c.productId);
+        return p ? [{ key: c.key, title: p.title, collection: p.collection, variant: c.variant, qty: c.qty, price: p.price }] : [];
+      });
+      const order: Order = {
+        number: number ?? `R-${String(Math.floor(Math.random() * 900000) + 100000)}`,
+        placedAt: new Date().toISOString(),
+        name: name.trim(),
+        lines,
+        items: lines.reduce((n, l) => n + l.qty, 0),
+        total: lines.reduce((n, l) => n + l.price * l.qty, 0),
+      };
+      // A new order means a new bag waiting on the counter.
+      return { cart: [], screen: "confirmed", purchased: true, order, orders: [...state.orders, order], pickedUp: false, receiptOpen: false };
+    }),
+  pickUp: () => set((s) => (s.order ? { pickedUp: true } : {})),
+  openReceipt: () => set((s) => (s.order ? { receiptOpen: true } : {})),
+  closeReceipt: () => set({ receiptOpen: false }),
 
   totalItems: () => get().cart.reduce((sum, c) => sum + c.qty, 0),
   totalPrice: () =>
     get().cart.reduce((sum, c) => sum + (productById(c.productId)?.price ?? 0) * c.qty, 0),
-}));
+    }),
+    {
+      name: "rectangles:orders",
+      version: 1,
+      skipHydration: true,
+      partialize: (s) => ({ orders: s.orders, order: s.order, purchased: s.purchased, pickedUp: s.pickedUp, receiptShownFor: s.receiptShownFor }),
+    },
+  ),
+);
 
 export function productById(id: string | null): Product | undefined {
   if (!id) return undefined;
   return PRODUCTS.find((p) => p.id === id);
 }
+
+// Screenshot / test aid, like `window.__r3f`: always in dev, `?debug=1` in production.
+if (typeof window !== "undefined" && (process.env.NODE_ENV !== "production" || new URLSearchParams(window.location.search).has("debug")))
+  (window as unknown as { __checkout: unknown }).__checkout = useCheckout;

@@ -1,7 +1,7 @@
 /**
  * Camera keyframes for the Rectangle's store walkthrough.
  *
- * Eight narrative stops derived from the brandbook §15 storyboard. The
+ * Nine narrative stops derived from the brandbook §15 storyboard. The
  * scroll-driven camera rig interpolates position + lookAt + fov between
  * neighbors with a cubic ease; the DOM overlay shows the matching title.
  *
@@ -86,6 +86,16 @@ export const KEYFRAMES: Keyframe[] = [
     position: [0.3, 1.55, -1.6],
     lookAt: [0.75, 1.3, -4.0],
     fov: 44,
+  },
+  {
+    id: "exit",
+    title: "See you soon",
+    body: "Out the door with your Rectangle's bag. The receipt has every detail.",
+    // Reached by backing out from the counter through the open doorway
+    // (the straight line from the handoff crosses the door line at x ≈ 0.2).
+    position: [0.1, 1.7, 12.5],
+    lookAt: [-0.5, 2.2, 4],
+    fov: 54,
   },
 ];
 
