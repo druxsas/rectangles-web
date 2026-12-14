@@ -451,6 +451,8 @@ type CheckoutState = {
   /** Take the bag the vendor put on the counter. */
   pickUp: () => void;
   openReceipt: () => void;
+  /** The Receipt buttons: out of the bag, or back into it if it is already out. */
+  toggleReceipt: () => void;
   closeReceipt: () => void;
   totalItems: () => number;
   totalPrice: () => number;
@@ -535,6 +537,7 @@ export const useCheckout = create<CheckoutState>()(
   pickUp: () => set((s) => (s.order ? { pickedUp: true } : {})),
   openReceipt: () => set((s) => (s.order ? { receiptOpen: true } : {})),
   closeReceipt: () => set({ receiptOpen: false }),
+  toggleReceipt: () => set((s) => (s.order ? { receiptOpen: !s.receiptOpen } : {})),
 
   totalItems: () => get().cart.reduce((sum, c) => sum + c.qty, 0),
   totalPrice: () =>

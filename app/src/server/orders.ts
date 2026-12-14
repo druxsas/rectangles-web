@@ -99,8 +99,12 @@ function db() {
       total       integer NOT NULL,
       visitor     text NOT NULL,
       notified    boolean NOT NULL DEFAULT false,
-      created_at  timestamptz NOT NULL DEFAULT now()
-    )`.then(() => sql`CREATE INDEX IF NOT EXISTS orders_visitor_created ON orders (visitor, created_at)`);
+      created_at  timestamptz NOT NULL DEFAULT now(),
+      profile_id  bigint
+    )`
+    .then(() => sql`CREATE INDEX IF NOT EXISTS orders_visitor_created ON orders (visitor, created_at)`)
+    // The profile that claimed the order (server/profiles.ts); added after the first release.
+    .then(() => sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS profile_id bigint`);
   return { sql, ready: schemaReady };
 }
 

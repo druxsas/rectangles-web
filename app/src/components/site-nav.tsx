@@ -18,8 +18,8 @@ import { useTravel } from "@/stores/travel";
  *
  * The bag handoff and the way out are never menu items — they're reached by
  * completing the demo checkout on the iMac. Once there is an order, a
- * "Receipt" button sits on the right, next to "Profile" (which is also there
- * for anyone already signed in).
+ * "Receipt" button sits on the right. The profile pill is always there: it
+ * reads "Sign in" until there is a purchase or a session.
  *
  * The scene underneath is always dark; the nav picks its colors from the
  * overlay palette (Paper/Muted), not the theme tokens, so it stays readable.
@@ -34,7 +34,8 @@ export function SiteNav() {
   const section = travel.active ? travel.to : stopNow;
   const [open, setOpen] = useState(false);
   const hasOrder = useCheckout((s) => s.order !== null);
-  const openReceipt = useCheckout((s) => s.openReceipt);
+  const toggleReceipt = useCheckout((s) => s.toggleReceipt);
+  const receiptOut = useCheckout((s) => s.receiptOpen);
   const handle = useProfile((s) => s.profile?.handle ?? null);
   const signedIn = useProfile((s) => s.profile !== null);
   const openProfile = useProfile((s) => s.openPanel);
@@ -99,7 +100,8 @@ export function SiteNav() {
           {hasOrder && (
             <button
               type="button"
-              onClick={openReceipt}
+              onClick={toggleReceipt}
+              aria-pressed={receiptOut}
               data-cursor="hover"
               className="font-mono text-mono-sm uppercase tracking-wide"
               style={{ height: 30, padding: "0 12px", borderRadius: 15, border: "1px solid rgba(247,247,243,.45)", color: "#f7f7f3" }}
@@ -107,8 +109,8 @@ export function SiteNav() {
               Receipt
             </button>
           )}
-          {(hasOrder || signedIn) && (
-            <button
+          {/* Always there: a visitor with a profile signs in from here on any device. */}
+                      <button
               type="button"
               onClick={openProfile}
               data-cursor="hover"
@@ -126,9 +128,8 @@ export function SiteNav() {
                 whiteSpace: "nowrap",
               }}
             >
-              {handle ?? "Profile"}
+              {handle ?? (hasOrder || signedIn ? "Profile" : "Sign in")}
             </button>
-          )}
           <span className="font-mono text-mono-sm uppercase hidden sm:inline" style={{ color: "#565c62" }}>
             V0.1
           </span>
@@ -200,8 +201,7 @@ export function SiteNav() {
           })}
         </ol>
         {/* Phones: the profile lives here, the strip above has no room for it */}
-        {(hasOrder || signedIn) && (
-          <button
+                  <button
             type="button"
             tabIndex={open ? 0 : -1}
             onClick={() => {
@@ -218,9 +218,8 @@ export function SiteNav() {
               color: "#f7f7f3",
             }}
           >
-            {handle ? `Profile · ${handle}` : "Profile"}
+            {handle ? `Profile · ${handle}` : hasOrder || signedIn ? "Profile" : "Sign in"}
           </button>
-        )}
         <p className="font-mono text-mono-sm uppercase mt-10" style={{ color: "#565c62" }}>
           Rectangle&apos;s · V0.1
         </p>

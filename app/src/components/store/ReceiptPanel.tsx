@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { bagAnchor, type Point } from "@/scenes/store/bagAnchor";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { COLLECTION_LABEL, useCheckout, type Order } from "@/stores/checkout";
 import { useScroll } from "@/stores/scroll";
@@ -16,9 +17,20 @@ import { useScroll } from "@/stores/scroll";
  * visitor steps out of the store. Desktop: a slip in the middle of the view,
  * just right of the caption and its buttons, the scene stays visible.
  * Phones: centred over a dimmed scene.
+ *
+ * The slip lives in the bag. Opening, it slides up out of the bag's mouth,
+ * small, then unfolds to its place; closing, it folds back and drops into
+ * the bag. Where the bag is not in view (a close-up, or an order not yet
+ * collected seen from across the shop) it simply fades in place.
  */
 
 const EXIT = KEYFRAMES.findIndex((k) => k.id === "exit");
+
+/** Out of the bag and into place, in ms; the first share of it is the slide out of the mouth. */
+const TRAVEL_MS = 760;
+const OUT_OF_BAG = 0.4;
+/** The folded slip's width, as a share of the bag's opening. */
+const FOLDED = 0.5;
 
 const INK = "#101113";
 const PAPER = "#f7f7f3";
@@ -147,6 +159,100 @@ export function ReceiptPanel() {
   const order = orders[shown] ?? null;
   const many = orders.length > 1;
   const closeButton = useRef<HTMLButtonElement>(null);
+  const clip = useRef<HTMLDivElement>(null);
+  const handleClip = useRef<HTMLDivElement>(null);
+  const slip = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+
+  // Out of the bag, and back into it. Without a bag in view the CSS fade below does the work.
+  useLayoutEffect(() => {
+    const paper = slip.current;
+    const frame = clip.current;
+    const behindHandle = handleClip.current;
+    if (!paper || !frame || !behindHandle || wasOpen.current === open) return;
+    wasOpen.current = open;
+    for (const a of [paper, frame, behindHandle].flatMap((el) => el.getAnimations())) if (!(a instanceof CSSTransition)) a.cancel();
+    const bagNow = bagAnchor.measure?.() ?? null;
+    if (!bagNow || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    // The slip's own box, before any transform; its transforms pivot on the middle of its top edge.
+    const w = paper.offsetWidth;
+    const h = paper.offsetHeight;
+    const topX = paper.offsetLeft + w / 2;
+    const topY = paper.offsetTop;
+    // The opening of the bag: a slanted line. The folded slip lies along it and travels up the bag's own axis.
+    const [[ax, ay], [bx, by]] = bagNow.rim;
+    const turn = Math.atan2(by - ay, bx - ax);
+    const up = { x: Math.sin(turn), y: -Math.cos(turn) };
+    const mid = { x: (ax + bx) / 2, y: (ay + by) / 2 };
+    const folded = Math.min((Math.hypot(bx - ax, by - ay) * FOLDED) / w, 0.6);
+    const rest = getComputedStyle(paper).getPropertyValue("--rest-turn") || "0deg";
+    /** The folded slip with its top edge `lift` px up the bag's axis from the opening. */
+    const along = (lift: number) =>
+      `translate(${mid.x + up.x * lift - topX}px, ${mid.y + up.y * lift - topY}px) scale(${folded}) rotate(${turn}rad)`;
+    const inBag = along(-16);
+    const out = along(h * folded + 12);
+
+    // What the bag covers: its front, and the handle on this side. The slip is cut to the rest of the view.
+    const vw = frame.offsetWidth;
+    const vh = frame.offsetHeight;
+    const view = `0px 0px, ${vw}px 0px, ${vw}px ${vh}px, 0px ${vh}px, 0px 0px`;
+    const except = (shape: Point[]) => `polygon(evenodd, ${view}, ${[...shape, shape[0]].map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(", ")}, 0px 0px)`;
+    const all = (shape: Point[]) => `polygon(evenodd, ${view}, ${[...shape, shape[0]].map(() => "0px 0px").join(", ")}, 0px 0px)`;
+    // Where the slip ends up clear of the bag, the bag keeps covering it all the way; where it
+    // comes to rest across the bag (phones, narrow windows), it is let go once it is out of the opening.
+    const box = { l: topX - w / 2 - 6, r: topX + w / 2 + 6, t: topY - 6, b: topY + h + 6 };
+    const inBox = ([x, y]: Point) => x > box.l && x < box.r && y > box.t && y < box.b;
+    const inside = (shape: Point[], [x, y]: Point) => {
+      // Even-odd crossing test.
+      let hit = false;
+      for (let i = 0, k = shape.length - 1; i < shape.length; k = i++) {
+        const [xi, yi] = shape[i];
+        const [xk, yk] = shape[k];
+        if (yi > y !== yk > y && x < ((xk - xi) * (y - yi)) / (yk - yi) + xi) hit = !hit;
+      }
+      return hit;
+    };
+    const covers = (shape: Point[]) => {
+      // Any point along the shape's edge inside the slip's place, or a corner of that place inside the shape.
+      for (let i = 0; i < shape.length; i++) {
+        const [x0, y0] = shape[i];
+        const [x1, y1] = shape[(i + 1) % shape.length];
+        const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 6));
+        for (let n = 0; n < steps; n++) if (inBox([x0 + ((x1 - x0) * n) / steps, y0 + ((y1 - y0) * n) / steps])) return true;
+      }
+      return ([[box.l, box.t], [box.r, box.t], [box.r, box.b], [box.l, box.b]] as Point[]).some((corner) => inside(shape, corner));
+    };
+    const release = covers(bagNow.front) || covers(bagNow.handle) ? OUT_OF_BAG : 1;
+    const timing: KeyframeAnimationOptions = { duration: TRAVEL_MS, fill: "both", direction: open ? "normal" : "reverse" };
+    const hide = (el: HTMLElement, shape: Point[]) =>
+      el.animate(
+        [
+          { offset: 0, clipPath: except(shape) },
+          { offset: release, clipPath: except(shape) },
+          { offset: release, clipPath: all(shape) },
+          { offset: 1, clipPath: all(shape) },
+        ],
+        timing,
+      );
+    // Reversed, each easing runs backwards too: the drop into the bag speeds up, as a slip let go.
+    const move = paper.animate(
+      [
+        { offset: 0, transform: inBag, opacity: 1, easing: "cubic-bezier(.3,.6,.3,1)" },
+        { offset: OUT_OF_BAG, transform: out, opacity: 1, easing: "cubic-bezier(.45,0,.2,1)" },
+        { offset: 1, transform: `translate(0px, 0px) scale(1) rotate(${rest})`, opacity: 1 },
+      ],
+      timing,
+    );
+    hide(frame, bagNow.front);
+    hide(behindHandle, bagNow.handle);
+    move.finished.then(
+      () => {
+        for (const a of [paper, frame, behindHandle].flatMap((el) => el.getAnimations())) if (!(a instanceof CSSTransition)) a.cancel();
+      },
+      () => undefined,
+    );
+  }, [open]);
 
   // Bring back the purchases this browser remembers (see stores/checkout.ts).
   useEffect(() => {
@@ -191,7 +297,10 @@ export function ReceiptPanel() {
       data-open={open || undefined}
     >
       <div className="receipt-scrim" onClick={close} aria-hidden />
-      <div className="receipt-slip" data-many={many || undefined} data-lenis-prevent>
+      {/* Two cut-outs, one inside the other: the bag's front, then its front handle. */}
+      <div ref={clip} className="receipt-mask">
+      <div ref={handleClip} className="receipt-clip">
+      <div ref={slip} className="receipt-slip" data-many={many || undefined} data-lenis-prevent>
         {many && (
           <div className="receipt-pager">
             <button type="button" onClick={() => setIndex(shown - 1)} disabled={shown === 0} tabIndex={open ? 0 : -1} aria-label="Previous receipt" data-cursor="hover">
@@ -216,17 +325,21 @@ export function ReceiptPanel() {
         </button>
         {order && <Slip key={order.number} order={order} />}
       </div>
+      </div>
+      </div>
 
       <style>{`
-.receipt{position:fixed;inset:0;z-index:45;display:flex;align-items:center;padding-top:44px;pointer-events:none;visibility:hidden;transition:visibility 0s 320ms}
+.receipt{position:fixed;inset:0;z-index:45;pointer-events:none;visibility:hidden;transition:visibility 0s ${TRAVEL_MS + 40}ms}
+.receipt-mask{position:absolute;inset:0}
+.receipt-clip{position:absolute;inset:0;display:flex;align-items:center;padding-top:44px}
 .receipt[data-open]{visibility:visible;transition:visibility 0s}
 .receipt-scrim{position:absolute;inset:0;background:rgba(6,7,8,.6);opacity:0;transition:opacity 280ms ease;display:none}
 .receipt-slip{position:relative;flex-shrink:0;width:340px;max-height:calc(100vh - 124px);
   margin-left:min(max(calc(50% - 170px),640px),calc(100% - 364px));overflow-y:auto;overscroll-behavior:contain;
-  scrollbar-width:none;pointer-events:none;opacity:0;transform:translateY(-28px) rotate(0deg);transform-origin:50% 0;
+  scrollbar-width:none;pointer-events:none;opacity:0;transform:translateY(-28px) rotate(0deg);transform-origin:50% 0;--rest-turn:1.2deg;
   transition:opacity 240ms ease,transform 320ms cubic-bezier(.2,.7,.2,1);filter:drop-shadow(0 18px 34px rgba(0,0,0,.55))}
 .receipt-slip::-webkit-scrollbar{display:none}
-.receipt[data-open] .receipt-slip{opacity:1;transform:translateY(0) rotate(1.2deg);pointer-events:auto}
+.receipt[data-open] .receipt-slip{opacity:1;transform:translateY(0) rotate(var(--rest-turn));pointer-events:auto}
 .receipt-paper{background:${PAPER};color:${INK};padding:26px 24px 34px;
   font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;line-height:1.5;letter-spacing:.02em;
   --tooth:9px;
@@ -261,9 +374,8 @@ export function ReceiptPanel() {
 @media (max-width: 767px){
   .receipt-scrim{display:block}
   .receipt[data-open] .receipt-scrim{opacity:1;pointer-events:auto}
-  .receipt{justify-content:center;padding-top:48px}
-  .receipt-slip{width:min(340px,calc(100vw - 32px));max-height:calc(100dvh - 96px);margin-left:0}
-  .receipt[data-open] .receipt-slip{transform:translateY(0) rotate(0deg)}
+  .receipt-clip{justify-content:center;padding-top:48px}
+  .receipt-slip{width:min(340px,calc(100vw - 32px));max-height:calc(100dvh - 96px);margin-left:0;--rest-turn:0deg}
 }
 @media (prefers-reduced-motion: reduce){.receipt-slip,.receipt-scrim{transition:none}}
 `}</style>

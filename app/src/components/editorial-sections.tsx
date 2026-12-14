@@ -57,13 +57,14 @@ function usePurchaseCaption(id: string, enabled: boolean): { body: string; actio
   const order = useCheckout((s) => s.order);
   const pickedUp = useCheckout((s) => s.pickedUp);
   const pickUp = useCheckout((s) => s.pickUp);
-  const openReceipt = useCheckout((s) => s.openReceipt);
+  const toggleReceipt = useCheckout((s) => s.toggleReceipt);
+  const receiptOut = useCheckout((s) => s.receiptOpen);
   const signedIn = useProfile((s) => s.profile !== null);
   const openProfile = useProfile((s) => s.openPanel);
   if (!order) return null;
   const receipt = (
-    <CaptionButton onClick={openReceipt} enabled={enabled}>
-      View receipt
+    <CaptionButton onClick={toggleReceipt} enabled={enabled}>
+      {receiptOut ? "Put receipt away" : "View receipt"}
     </CaptionButton>
   );
   if (id === "handoff") {
