@@ -445,7 +445,9 @@ export function CameraRig() {
       r.lowRes = wantLow;
       setDpr(wantLow ? Math.max(MOTION_MIN_DPR, fullDpr * MOTION_SCALE) : fullDpr);
     }
-  });
+    // Negative priority: the camera moves before anything that follows it
+    // this frame (the carried bag, scenes/store/PurchaseBag).
+  }, -1);
 
   return null;
 }

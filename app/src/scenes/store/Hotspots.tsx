@@ -6,6 +6,7 @@ import { isInside, pointer } from "@/canvas/lookAround";
 import { scrollToSection } from "@/components/smooth-scroll";
 import { IMAC, SCREEN } from "@/scenes/store/imacPose";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
+import { BAG_OFFER } from "@/scenes/store/PurchaseBag";
 import { useArcade, type CabinetId } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
 import { useDeckViewer } from "@/stores/deckViewer";
@@ -51,7 +52,8 @@ const SPOTS: Spot[] = [
   { stop: "music", label: "Play the shop playlist", action: "Click to play", at: [5.6, 1.0, -1.0] },
   { stop: "apparel", label: "Apparel", at: [5.8, 2.95, 1.6] },
   { stop: "shop", label: "Open the store", at: [IMAC.position[0], IMAC.position[1] + SCREEN.offset[1] + 0.02, IMAC.position[2]] },
-  { stop: "handoff", label: "Pick up your bag", at: [1.15, 1.32, -3.6] },
+  // Over the bag the vendor left at the front of the counter: walk up to it, then take it.
+  { stop: "handoff", label: "Take your bag", action: "Take your bag", at: [BAG_OFFER.pos.x, BAG_OFFER.pos.y + 0.6, BAG_OFFER.pos.z] },
 ];
 
 const SIZE = 56;
@@ -96,7 +98,9 @@ export function Hotspots() {
   // Nearest camera stop (keyframes sit at progress i / (n − 1)).
   const section = useScroll((s) => Math.round(s.stop));
   const inside = useScroll((s) => isInside(s.stop));
-  const purchased = useCheckout((s) => s.purchased);
+  // A paid order whose bag is still on the counter.
+  const bagWaiting = useCheckout((s) => s.order !== null && !s.pickedUp);
+  const pickUp = useCheckout((s) => s.pickUp);
   const listening = useListening((s) => s.isOpen);
   const openPlaylist = useListening((s) => s.open);
   // While the playlist is playing, the turntable's ring (and chip) says it opens the player (where the pause is) instead of "play".
@@ -111,7 +115,7 @@ export function Hotspots() {
   // pointerleave — release the frozen view whenever that can happen.
   useEffect(() => {
     pointer.hold = false;
-  }, [section, shopping, inside, listening, playing, viewingDeck]);
+  }, [section, shopping, inside, listening, playing, viewingDeck, bagWaiting]);
 
   if (shopping || listening || playing || viewingDeck) return null;
 
@@ -152,8 +156,8 @@ export function Hotspots() {
         if (spot.cabinet !== undefined && !here) return null;
         const acting = here && !!spot.action;
         const pausing = acting && spot.stop === "music" && musicOn;
-        // The bag handoff only exists after the demo checkout.
-        if (spot.stop === "handoff" && !purchased) return null;
+        // The bag is only there to take between the demo checkout and the pick-up.
+        if (spot.stop === "handoff" && !bagWaiting) return null;
         return (
           <Html key={`${spot.stop}:${spot.cabinet ?? ""}`} position={spot.at} center zIndexRange={[15, 0]}>
             <div
@@ -181,6 +185,7 @@ export function Hotspots() {
               onClick={() => {
                 pointer.hold = false;
                 if (acting && spot.cabinet !== undefined) openCabinet(spot.cabinet);
+                else if (acting && spot.stop === "handoff") pickUp();
                 else if (acting) openPlaylist();
                 else if (here) open();
                 else scrollToSection(index);

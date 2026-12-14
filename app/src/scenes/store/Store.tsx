@@ -22,12 +22,12 @@ import { ApparelZone } from "@/scenes/store/Apparel";
 import { DeckStage, WallDeck } from "@/scenes/store/WallDeck";
 import { WallPosters } from "@/scenes/store/Posters";
 import { LedStrips, TrackLighting } from "@/scenes/store/Lighting";
+import { PurchaseBag } from "@/scenes/store/PurchaseBag";
 import { CounterLights, FacadeLights } from "@/scenes/store/LightFixtures";
 import { Hotspots } from "@/scenes/store/Hotspots";
 import {
   ArcadeHQ,
   ImacHQ,
-  PaperBagHQ,
   PlantsHQ,
   RugHQ,
   SpeakerPairHQ,
@@ -342,15 +342,8 @@ function BackWallHero() {
       {/* A complete on the counter beside the bag (storyboard 11) */}
       <Deck art="02-classic-outline" position={[1.85, counterH, counterZ + 0.05]} rotation={[0, 1.35, 0]} />
 
-      {/* Rectangle's kraft bag waiting on the counter */}
-      <group position={[1.15, counterH, counterZ + 0.1]} rotation={[0, -Math.PI / 2 + 0.25, 0]}>
-        <PaperBagHQ />
-      </group>
-      <group position={[1.15, counterH, counterZ + 0.1]} rotation={[0, 0.25, 0]}>
-        <group position={[0, 0.25, 0.073]}>
-          <LogoPlane variant="framed" tone="black" width={0.16} />
-        </group>
-      </group>
+      {/* Rectangle's kraft bag: on the counter, handed over after a purchase, then carried */}
+      <PurchaseBag />
     </group>
   );
 }

@@ -1,6 +1,10 @@
 "use client";
 
+import type { ReactNode } from "react";
+import { scrollToSection } from "@/components/smooth-scroll";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
+import { useCheckout } from "@/stores/checkout";
+import { useProfile } from "@/stores/profile";
 import { useReachableStops, useScroll } from "@/stores/scroll";
 import { useTravel } from "@/stores/travel";
 
@@ -12,11 +16,125 @@ import { useTravel } from "@/stores/travel";
  * scroll and the camera rig its progress. Each anchor shows a small
  * caption with the keyframe's title + body that fades based on how
  * centered the camera is on that stop.
+ *
+ * The last two stops close the purchase: at the handoff the caption carries
+ * the order and the "Take your bag" action (the only way to take it on
+ * touch devices, which have no hotspots); once the bag is in hand it offers
+ * the receipt and the way out.
  */
 
 const PAPER = "#f7f7f3";
 const MUTED = "#8e9196";
 const COBALT = "#165dfa";
+
+const ENTRANCE = KEYFRAMES.findIndex((k) => k.id === "entrance");
+const EXIT = KEYFRAMES.findIndex((k) => k.id === "exit");
+
+function CaptionButton({ children, onClick, primary, enabled }: { children: ReactNode; onClick: () => void; primary?: boolean; enabled: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      tabIndex={enabled ? 0 : -1}
+      data-cursor="hover"
+      className="font-mono text-mono-sm uppercase tracking-wide transition-opacity hover:opacity-85"
+      style={{
+        height: 44,
+        padding: "0 20px",
+        borderRadius: 22,
+        border: `1.5px solid ${primary ? COBALT : "rgba(247,247,243,.55)"}`,
+        background: primary ? COBALT : "rgba(12,13,15,.72)",
+        color: PAPER,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Body text and actions of the two stops that follow a purchase. */
+function usePurchaseCaption(id: string, enabled: boolean): { body: string; actions: ReactNode } | null {
+  const order = useCheckout((s) => s.order);
+  const pickedUp = useCheckout((s) => s.pickedUp);
+  const pickUp = useCheckout((s) => s.pickUp);
+  const openReceipt = useCheckout((s) => s.openReceipt);
+  const signedIn = useProfile((s) => s.profile !== null);
+  const openProfile = useProfile((s) => s.openPanel);
+  if (!order) return null;
+  const receipt = (
+    <CaptionButton onClick={openReceipt} enabled={enabled}>
+      View receipt
+    </CaptionButton>
+  );
+  if (id === "handoff") {
+    if (!pickedUp)
+      return {
+        body: `${order.name ? `${order.name}, order` : "Order"} ${order.number} is ready. William has your bag on the counter.`,
+        actions: (
+          <CaptionButton primary onClick={pickUp} enabled={enabled}>
+            Take your bag
+          </CaptionButton>
+        ),
+      };
+    return {
+      body: "Bag in hand. Your receipt lists everything in it. Head out whenever you like.",
+      actions: (
+        <>
+          <CaptionButton primary onClick={() => scrollToSection(EXIT)} enabled={enabled}>
+            Leave the store
+          </CaptionButton>
+          {receipt}
+        </>
+      ),
+    };
+  }
+  if (id === "exit")
+    return {
+      body: signedIn
+        ? `Out the door with order ${order.number} in your bag. It is on your profile, with your arcade records.`
+        : `Out the door with order ${order.number} in your bag. Create a profile to keep your purchases and arcade records.`,
+      actions: (
+        <>
+          {receipt}
+          <CaptionButton primary={!signedIn} onClick={openProfile} enabled={enabled}>
+            {signedIn ? "Your profile" : "Create your profile"}
+          </CaptionButton>
+          <CaptionButton onClick={() => scrollToSection(ENTRANCE)} enabled={enabled}>
+            Back inside
+          </CaptionButton>
+        </>
+      ),
+    };
+  return null;
+}
+
+function Caption({ id, title, body, index, total, opacity, shift, active }: { id: string; title: string; body: string; index: number; total: number; opacity: number; shift: number; active: boolean }) {
+  const purchase = usePurchaseCaption(id, active);
+  return (
+    <div
+      className="max-w-xl mx-6 md:mx-12 mb-14 md:mb-0 transition-opacity duration-500 ease-out"
+      style={{ opacity, transform: `translateY(${shift}px)` }}
+    >
+      <p className="font-mono text-mono-sm uppercase tracking-wide" style={{ color: MUTED }}>
+        {String(index + 1).padStart(2, "0")} / {String(total).padStart(2, "0")} · <span style={{ color: COBALT }}>{id}</span>
+      </p>
+      <h2
+        className="font-display font-black uppercase leading-[0.9] tracking-tight text-5xl md:text-7xl mt-2"
+        style={{ color: PAPER, textShadow: "0 2px 24px rgba(0,0,0,0.6)" }}
+      >
+        {title}
+      </h2>
+      <p className="mt-3 text-body-md max-w-md" style={{ color: "#c8cacf" }}>
+        {purchase?.body ?? body}
+      </p>
+      {purchase && (
+        <div className="mt-5 flex flex-wrap gap-3" style={{ pointerEvents: active ? "auto" : "none", visibility: opacity < 0.02 ? "hidden" : "visible" }}>
+          {purchase.actions}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function EditorialSections() {
   const stop = useScroll((s) => s.stop);
@@ -40,27 +158,16 @@ export function EditorialSections() {
             aria-current={active ? "step" : undefined}
             className="relative h-screen w-full flex items-end md:items-center"
           >
-            <div
-              className="max-w-xl mx-6 md:mx-12 mb-14 md:mb-0 transition-opacity duration-500 ease-out"
-              style={{
-                opacity: closeness * 0.35 + (active ? 0.65 : 0),
-                transform: `translateY(${(1 - closeness) * 8}px)`,
-              }}
-            >
-              <p className="font-mono text-mono-sm uppercase tracking-wide" style={{ color: MUTED }}>
-                {String(i + 1).padStart(2, "0")} / {String(total).padStart(2, "0")} ·{" "}
-                <span style={{ color: COBALT }}>{k.id}</span>
-              </p>
-              <h2
-                className="font-display font-black uppercase leading-[0.9] tracking-tight text-5xl md:text-7xl mt-2"
-                style={{ color: PAPER, textShadow: "0 2px 24px rgba(0,0,0,0.6)" }}
-              >
-                {k.title}
-              </h2>
-              <p className="mt-3 text-body-md max-w-md" style={{ color: "#c8cacf" }}>
-                {k.body}
-              </p>
-            </div>
+            <Caption
+              id={k.id}
+              title={k.title}
+              body={k.body}
+              index={i}
+              total={total}
+              opacity={closeness * 0.35 + (active ? 0.65 : 0)}
+              shift={(1 - closeness) * 8}
+              active={active}
+            />
           </section>
         );
       })}

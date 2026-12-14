@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { useScroll } from "@/stores/scroll";
 
 /**
@@ -22,8 +23,14 @@ export const MAX_DEG = 80;
 /** Camera position (in stops) past which it is inside the shop. */
 const INSIDE_AT = 0.8;
 
+/**
+ * …and past which it is back on the street: the last stop is outside, and
+ * the camera crosses the door line a little after the middle of the way there.
+ */
+const OUTSIDE_AT = KEYFRAMES.length - 1 - 0.5;
+
 export function isInside(stop: number) {
-  return stop >= INSIDE_AT;
+  return stop >= INSIDE_AT && stop < OUTSIDE_AT;
 }
 
 type LookState = {

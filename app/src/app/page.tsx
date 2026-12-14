@@ -5,7 +5,10 @@ import { LoadingReveal } from "@/components/loading-reveal";
 import { LookArrows } from "@/components/look-arrows";
 import { SiteNav } from "@/components/site-nav";
 import { HideWhenShopping } from "@/components/store/HideWhenShopping";
+import { ReceiptPanel } from "@/components/store/ReceiptPanel";
+import { ProfilePanel } from "@/components/profile/ProfilePanel";
 import { ShoppingMode } from "@/components/store/ShoppingMode";
+import { MobileStore } from "@/components/store/MobileStore";
 import { ListeningPanel } from "@/components/music/ListeningPanel";
 import { ArcadePanel } from "@/components/games/ArcadePanel";
 import { GarmentPanel } from "@/components/apparel/GarmentPanel";
@@ -26,6 +29,7 @@ export default function Home() {
       <LoadingReveal />
       <CustomCursor />
       <ShoppingMode />
+      <MobileStore />
       <ListeningPanel />
       <ArcadePanel />
       <DeckPanel />
@@ -34,6 +38,8 @@ export default function Home() {
       <HideWhenShopping>
         <ScrollProgress />
         <SiteNav />
+        <ReceiptPanel />
+        <ProfilePanel />
       </HideWhenShopping>
 
       {/* 3D world — fills the viewport, drives the whole experience */}

@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { scrollToSection } from "@/components/smooth-scroll";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
+import { useCheckout } from "@/stores/checkout";
+import { useProfile } from "@/stores/profile";
 import { HIDDEN_IN_MENU, useScroll } from "@/stores/scroll";
 import { useTravel } from "@/stores/travel";
 
@@ -14,8 +16,10 @@ import { useTravel } from "@/stores/travel";
  * - Mobile: the same items inside a hamburger menu (full-screen sheet).
  * - Right: version tag.
  *
- * The bag handoff is never a menu item — it's reached by completing the
- * demo checkout on the iMac.
+ * The bag handoff and the way out are never menu items — they're reached by
+ * completing the demo checkout on the iMac. Once there is an order, a
+ * "Receipt" button sits on the right, next to "Profile" (which is also there
+ * for anyone already signed in).
  *
  * The scene underneath is always dark; the nav picks its colors from the
  * overlay palette (Paper/Muted), not the theme tokens, so it stays readable.
@@ -29,6 +33,11 @@ export function SiteNav() {
   // While flying straight to a stop, highlight the destination.
   const section = travel.active ? travel.to : stopNow;
   const [open, setOpen] = useState(false);
+  const hasOrder = useCheckout((s) => s.order !== null);
+  const openReceipt = useCheckout((s) => s.openReceipt);
+  const handle = useProfile((s) => s.profile?.handle ?? null);
+  const signedIn = useProfile((s) => s.profile !== null);
+  const openProfile = useProfile((s) => s.openPanel);
 
   const go = (i: number) => {
     setOpen(false);
@@ -86,6 +95,40 @@ export function SiteNav() {
 
         {/* Right cluster */}
         <div className="flex items-center gap-4 pointer-events-auto relative z-10">
+          {/* After a demo purchase: the receipt, from anywhere in the shop */}
+          {hasOrder && (
+            <button
+              type="button"
+              onClick={openReceipt}
+              data-cursor="hover"
+              className="font-mono text-mono-sm uppercase tracking-wide"
+              style={{ height: 30, padding: "0 12px", borderRadius: 15, border: "1px solid rgba(247,247,243,.45)", color: "#f7f7f3" }}
+            >
+              Receipt
+            </button>
+          )}
+          {(hasOrder || signedIn) && (
+            <button
+              type="button"
+              onClick={openProfile}
+              data-cursor="hover"
+              className="hidden md:block font-mono text-mono-sm uppercase tracking-wide"
+              style={{
+                height: 30,
+                padding: "0 12px",
+                borderRadius: 15,
+                border: `1px solid ${signedIn ? "#165dfa" : "rgba(247,247,243,.45)"}`,
+                background: signedIn ? "rgba(22,93,250,.22)" : "transparent",
+                color: "#f7f7f3",
+                maxWidth: 150,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {handle ?? "Profile"}
+            </button>
+          )}
           <span className="font-mono text-mono-sm uppercase hidden sm:inline" style={{ color: "#565c62" }}>
             V0.1
           </span>
@@ -156,6 +199,28 @@ export function SiteNav() {
             );
           })}
         </ol>
+        {/* Phones: the profile lives here, the strip above has no room for it */}
+        {(hasOrder || signedIn) && (
+          <button
+            type="button"
+            tabIndex={open ? 0 : -1}
+            onClick={() => {
+              setOpen(false);
+              openProfile();
+            }}
+            className="self-start mt-8 font-mono text-mono-sm uppercase tracking-wide"
+            style={{
+              height: 40,
+              padding: "0 16px",
+              borderRadius: 20,
+              border: `1px solid ${signedIn ? "#165dfa" : "rgba(247,247,243,.45)"}`,
+              background: signedIn ? "rgba(22,93,250,.22)" : "transparent",
+              color: "#f7f7f3",
+            }}
+          >
+            {handle ? `Profile · ${handle}` : "Profile"}
+          </button>
+        )}
         <p className="font-mono text-mono-sm uppercase mt-10" style={{ color: "#565c62" }}>
           Rectangle&apos;s · V0.1
         </p>

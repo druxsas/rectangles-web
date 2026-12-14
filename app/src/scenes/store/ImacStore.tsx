@@ -2,6 +2,7 @@
 
 import { Html } from "@react-three/drei";
 import { useEffect, useState } from "react";
+import { useCompactStore } from "@/components/store/MobileStore";
 import { STORE_H, STORE_W, StorePage } from "@/components/store/StorePage";
 import { SCREEN, ZOOM_SECONDS } from "@/scenes/store/imacPose";
 import { useShopScreenTexture } from "@/scenes/store/ShopScreen";
@@ -16,6 +17,8 @@ import { useCheckout } from "@/stores/checkout";
  *    interactive store page (StorePage) is laid onto the display with a CSS
  *    3D transform. It is still the iMac — bezel, chin and keyboard stay in
  *    frame — but the page is crisp HTML you can scroll, click and type in.
+ *    On phones the display is too small for that: the page opens full screen
+ *    instead (components/store/MobileStore) and the screen keeps its preview.
  *
  * Must be mounted inside the iMac's group so it inherits its transform.
  */
@@ -31,8 +34,9 @@ export function ImacScreen() {
   const texture = useShopScreenTexture();
   // 0 idle → 1 live page fading in (preview still underneath) → 2 live only.
   const [stage, setStage] = useState<0 | 1 | 2>(0);
-  const live = isOpen && stage > 0;
-  const previewHidden = isOpen && stage === 2;
+  const compact = useCompactStore();
+  const live = isOpen && stage > 0 && !compact;
+  const previewHidden = live && stage === 2;
 
   // The live page appears only once the zoom has fully settled: while the
   // camera moves, the CSS-3D page can trail the WebGL frame by a frame on

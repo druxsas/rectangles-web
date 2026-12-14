@@ -1,4 +1,5 @@
 import { H, PAL, W, hash, rect, shadowText, text, type Ctx, type Game, type Pad } from "@/games/engine";
+import { reportResult } from "@/games/results";
 
 /**
  * NIGHT DRIVE — a pseudo-3D road racer in the 16-bit arcade mould: the road
@@ -257,6 +258,12 @@ function step(pads: [Pad, Pad], players: 1 | 2) {
     for (const c of cars) if (!c.done) c.done = raceT + 100000 - Math.floor(progress(c) / 100);
     phase = "results";
     phaseT = 0;
+    // A race against the rivals alone counts for the player's record.
+    if (humans === 1) {
+      const me = people[0];
+      const place = [...cars].sort((x, y) => x.done - y.done).indexOf(me) + 1;
+      reportResult({ game: "drive", place, steps: me.done < 100000 ? me.done : null });
+    }
   }
 }
 

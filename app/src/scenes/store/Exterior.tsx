@@ -7,6 +7,7 @@ import { SRGBColorSpace, type Group, type Texture } from "three";
 import { FramedMark } from "@/scenes/store/FramedMark";
 import { Deck } from "@/scenes/store/DeckArt";
 import { PlantBigHQ, PlantTallHQ } from "@/scenes/store/models";
+import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { useScroll } from "@/stores/scroll";
 import { useQuality } from "@/canvas/quality";
 import { OpenSign } from "@/scenes/store/OpenSign";
@@ -25,6 +26,8 @@ import { OpenSign } from "@/scenes/store/OpenSign";
 /** Display face for 3D text (troika needs the font file, not the CSS family). */
 const ANTON_TTF = "/fonts/Anton-Regular.ttf";
 
+const EXIT = KEYFRAMES.findIndex((k) => k.id === "exit");
+
 const FRONT_Z = 5;
 const DOOR_HALF = 0.85;
 const DOOR_H = 2.68;
@@ -36,8 +39,12 @@ const OPEN = (72 * Math.PI) / 180;
  * roughly 75% of the facade → entrance segment).
  */
 function doorOpenAmount(stop: number) {
-  const f = stop; // 0 = facade, 1 = entrance
-  const t = Math.min(Math.max((f - 0.12) / 0.4, 0), 1);
+  // 0 = facade, 1 = entrance … EXIT = back on the street: the doors close
+  // behind the visitor once the camera is clear of their swing (it crosses
+  // the door line a little after the middle of the last segment).
+  const opening = (stop - 0.12) / 0.4;
+  const closing = (EXIT - 0.05 - stop) / 0.33;
+  const t = Math.min(Math.max(Math.min(opening, closing), 0), 1);
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 

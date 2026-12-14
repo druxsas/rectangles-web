@@ -7,6 +7,7 @@ import { CameraRig } from "@/canvas/CameraRig";
 import { PostProcessing } from "@/canvas/PostProcessing";
 import { detectTier, useQuality } from "@/canvas/quality";
 import { SceneSkeleton, useSceneReady } from "@/components/scene-skeleton";
+import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { Store } from "@/scenes/store/Store";
 import { useScroll } from "@/stores/scroll";
 
@@ -21,7 +22,7 @@ import { useScroll } from "@/stores/scroll";
 /**
  * The shadow map is re-rendered only when something that casts can have
  * moved, instead of every frame: the scene is static except the entrance
- * doors (scroll-driven, facade → entrance). A slow heartbeat picks up
+ * doors (scroll-driven: facade → entrance, and closing again on the way out). A slow heartbeat picks up
  * anything that streams in late. Skipping the pass saves drawing every
  * shadow caster a second time per frame.
  */
@@ -38,7 +39,7 @@ function StaticShadows() {
   }, [gl]);
   useFrame(() => {
     const stop = useScroll.getState().stop;
-    const doorsMoving = stop < 1.2 && Math.abs(stop - lastStop.current) > 1e-4;
+    const doorsMoving = (stop < 1.2 || stop > KEYFRAMES.length - 1.6) && Math.abs(stop - lastStop.current) > 1e-4;
     lastStop.current = stop;
     frame.current += 1;
     if (frame.current < 120 || doorsMoving || frame.current % 120 === 0) gl.shadowMap.needsUpdate = true;

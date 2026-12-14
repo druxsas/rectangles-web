@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import { scrollToSection } from "@/components/smooth-scroll";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
@@ -16,12 +16,16 @@ import {
   type DeckGraphic,
   type Product,
 } from "@/stores/checkout";
+import { useProfile } from "@/stores/profile";
 
 /**
  * Rectangle's online store — the page that runs on the counter iMac.
  *
  * Rendered inside the iMac display (scenes/store/ImacStore.tsx) at a fixed
  * 1280×720 logical viewport, so it is laid out like a real desktop site.
+ * On phones the same page runs full screen instead (components/store/
+ * MobileStore.tsx) with `compact` set: one column, phone type sizes, and a
+ * bar that always offers the way back to the space.
  * Screens follow the approved mockups in /Storyboard/store-mockups:
  *   home (01) · product page (02) · Build your setup (03) · cart · checkout
  *   · confirmed. Demo only — no real payment data is ever requested.
@@ -38,6 +42,10 @@ const C = {
   line: "#d6d8d5",
   cobalt: "#165dfa",
 } as const;
+
+/** True when the page is laid out for a phone (full screen) rather than for the iMac display. */
+const Compact = createContext(false);
+const useCompact = () => useContext(Compact);
 
 const display = "var(--font-display), Anton, Impact, sans-serif";
 const sans = "var(--font-sans), Inter, system-ui, sans-serif";
@@ -116,6 +124,7 @@ function PrimaryButton({
   size?: "md" | "lg";
   disabled?: boolean;
 }) {
+  const m = useCompact();
   return (
     <button
       type="button"
@@ -128,9 +137,9 @@ function PrimaryButton({
         color: "#fff",
         fontFamily: size === "lg" ? display : sans,
         fontWeight: size === "lg" ? 800 : 600,
-        fontSize: size === "lg" ? 26 : 15,
+        fontSize: size === "lg" ? (m ? 22 : 26) : 15,
         textTransform: size === "lg" ? "uppercase" : "none",
-        padding: size === "lg" ? "12px 24px" : "10px 22px",
+        padding: size === "lg" ? "12px 24px" : m ? "10px 12px" : "10px 22px",
         width: full ? "100%" : undefined,
         borderRadius: 2,
       }}
@@ -152,10 +161,50 @@ function Header() {
   const goTo = useCheckout((s) => s.goTo);
   const count = useCheckout((s) => s.cart.reduce((n, c) => n + c.qty, 0));
   const setFilter = useStoreFilter((s) => s.set);
+  const close = useCheckout((s) => s.close);
+  const m = useCompact();
   const go = (f: Collection | "all") => {
     setFilter(f);
     goTo("home");
   };
+  if (m)
+    return (
+      <>
+        {/* Always in reach: the way back to the shop floor, and the cart. Outside <header> so it sticks for the whole page. */}
+        <div
+          className="flex items-center justify-between"
+          style={{ position: "sticky", top: 0, zIndex: 5, height: 48, padding: "0 16px", background: C.ink, color: "#fff", fontFamily: sans, fontWeight: 600, fontSize: 15 }}
+        >
+          <button type="button" onClick={close} style={{ height: 48 }}>
+            ← Back to the space
+          </button>
+          <button type="button" onClick={() => goTo("cart")} style={{ height: 48 }}>
+            Cart ({count})
+          </button>
+        </div>
+        <header>
+        <div style={{ background: "#e9e8e3", textAlign: "center", fontFamily: sans, fontSize: 10, fontWeight: 700, letterSpacing: "0.14em", padding: "5px 0" }}>
+          DEMO STORE — NO REAL PAYMENTS
+        </div>
+        <div style={{ padding: "14px 16px 0" }}>
+          <button type="button" onClick={() => go("all")} aria-label="Rectangle's store home">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo/horizontal-black.svg" alt="Rectangle's" style={{ height: 30, width: "auto", display: "block" }} />
+          </button>
+        </div>
+        <nav className="flex items-center" style={{ gap: 22, padding: "10px 16px 12px", overflowX: "auto", scrollbarWidth: "none", fontFamily: sans, fontWeight: 600, fontSize: 15, whiteSpace: "nowrap" }}>
+          <button type="button" onClick={() => go("all")}>
+            Shop
+          </button>
+          {(Object.keys(COLLECTION_LABEL) as Collection[]).map((c) => (
+            <button key={c} type="button" onClick={() => go(c)}>
+              {COLLECTION_LABEL[c]}
+            </button>
+          ))}
+        </nav>
+        </header>
+      </>
+    );
   return (
     <header>
       <div
@@ -200,17 +249,20 @@ function Header() {
 
 function BackToSpace({ right }: { right?: ReactNode }) {
   const close = useCheckout((s) => s.close);
+  const m = useCompact();
+  // Phones: the bar at the top is the way back; only the breadcrumb is left here.
+  if (m) return right ? <div style={{ padding: "2px 16px 0", fontSize: 13 }}>{right}</div> : null;
   return (
     <div className="flex items-center justify-between" style={{ padding: "0 40px" }}>
       <TextLink onClick={close}>← Back to the space</TextLink>
-      {right}
+      <span style={{ fontSize: 15 }}>{right}</span>
     </div>
   );
 }
 
 function Breadcrumb({ items }: { items: string[] }) {
   return (
-    <span style={{ fontFamily: sans, fontSize: 15 }}>
+    <span style={{ fontFamily: sans, fontSize: "inherit" }}>
       {items.map((it, i) => (
         <span key={it}>
           {i > 0 && " / "}
@@ -258,16 +310,17 @@ function ProductCard({ p }: { p: Product }) {
     else if (p.sizes) add(p.id, `${p.colors?.[0].label} · M`);
     else add(p.id);
   };
+  const m = useCompact();
   return (
     <li style={{ background: C.card, border: `1px solid ${C.line}` }}>
       <button type="button" onClick={() => select(p.id)} data-cursor="hover" className="block w-full" aria-label={`View ${p.title}`}>
         <ProductImage p={p} ratio="356 / 223" />
       </button>
-      <div style={{ padding: "12px 14px 14px" }}>
-        <div className="flex items-start justify-between">
-          <div>
-            <p style={{ fontFamily: sans, fontWeight: 600, fontSize: 17, margin: 0 }}>{p.shortTitle}</p>
-            <p style={{ fontFamily: sans, fontWeight: 700, fontSize: 22, margin: "2px 0 0" }}>${p.price}</p>
+      <div style={{ padding: m ? "10px 10px 10px" : "12px 14px 14px" }}>
+        <div className="flex items-start justify-between" style={{ gap: 6 }}>
+          <div style={{ minWidth: 0 }}>
+            <p style={{ fontFamily: sans, fontWeight: 600, fontSize: m ? 14 : 17, lineHeight: m ? 1.25 : undefined, margin: 0 }}>{p.shortTitle}</p>
+            <p style={{ fontFamily: sans, fontWeight: 700, fontSize: m ? 18 : 22, margin: "2px 0 0" }}>${p.price}</p>
           </div>
           <button
             type="button"
@@ -280,10 +333,10 @@ function ProductCard({ p }: { p: Product }) {
               alignItems: "center",
               justifyContent: "center",
               flexShrink: 0,
-              minWidth: 24,
-              height: 24,
+              minWidth: m ? 30 : 24,
+              height: m ? 30 : 24,
               padding: inCart ? "0 6px" : 0,
-              borderRadius: 12,
+              borderRadius: 15,
               border: `1.5px solid ${C.ink}`,
               lineHeight: 1,
               fontSize: 13,
@@ -315,17 +368,18 @@ function HomeScreen() {
   const select = useCheckout((s) => s.select);
   const items = PRODUCTS.filter((p) => !p.floorOnly && (filter === "all" || p.collection === filter));
   const tabs: (Collection | "all")[] = ["all", "skate", "music", "games", "retro"];
+  const m = useCompact();
   return (
     <>
-      <div className="grid" style={{ gridTemplateColumns: "430px 1fr", gap: 28, padding: "4px 40px 0" }}>
+      <div className="grid" style={{ gridTemplateColumns: m ? "1fr" : "430px 1fr", gap: m ? 20 : 28, padding: m ? "14px 16px 0" : "4px 40px 0" }}>
         <div>
           <BackToSpaceInline />
-          <div style={{ marginTop: 30 }}>
-            <Display as="h1" size={88}>
+          <div style={{ marginTop: m ? 0 : 30 }}>
+            <Display as="h1" size={m ? 58 : 88}>
               Find your next obsession.
             </Display>
           </div>
-          <p style={{ fontFamily: sans, fontSize: 18, lineHeight: 1.35, margin: "16px 0 22px" }}>
+          <p style={{ fontFamily: sans, fontSize: m ? 16 : 18, lineHeight: 1.35, margin: m ? "12px 0 16px" : "16px 0 22px" }}>
             Boards, records, games and old machines.
             <br />
             Same place. Your next find.
@@ -340,10 +394,10 @@ function HomeScreen() {
         </button>
       </div>
 
-      <section id="selected-finds" style={{ padding: "34px 40px 0" }}>
-        <div className="flex items-end justify-between">
-          <Display size={52}>Selected finds</Display>
-          <div className="flex gap-10" role="tablist" style={{ fontFamily: sans, fontSize: 19 }}>
+      <section id="selected-finds" style={{ padding: m ? "28px 16px 0" : "34px 40px 0" }}>
+        <div className={m ? "flex flex-col" : "flex items-end justify-between"} style={{ gap: m ? 10 : undefined }}>
+          <Display size={m ? 40 : 52}>Selected finds</Display>
+          <div className="flex" role="tablist" style={{ gap: m ? 22 : 40, fontFamily: sans, fontSize: m ? 16 : 19, overflowX: m ? "auto" : undefined, scrollbarWidth: "none", whiteSpace: "nowrap" }}>
             {tabs.map((t) => (
               <button
                 key={t}
@@ -363,7 +417,7 @@ function HomeScreen() {
             ))}
           </div>
         </div>
-        <ul className="grid" style={{ gridTemplateColumns: "repeat(4, 1fr)", gap: 18, marginTop: 14, listStyle: "none", padding: 0 }}>
+        <ul className="grid" style={{ gridTemplateColumns: m ? "repeat(2, minmax(0, 1fr))" : "repeat(4, 1fr)", gap: m ? 10 : 18, marginTop: 14, listStyle: "none", padding: 0 }}>
           {items.map((p) => (
             <ProductCard key={p.id} p={p} />
           ))}
@@ -377,15 +431,18 @@ function HomeScreen() {
 
 function BackToSpaceInline() {
   const close = useCheckout((s) => s.close);
+  const m = useCompact();
+  if (m) return null;
   return <TextLink onClick={close}>← Back to the space</TextLink>;
 }
 
 function Mantra({ text }: { text: string }) {
+  const m = useCompact();
   return (
-    <div className="flex items-center gap-8" style={{ padding: "28px 40px 34px" }}>
-      <Display size={46}>{text}</Display>
-      <span style={{ flex: 1, height: 2, background: C.ink }} />
-      <span style={{ width: 42, height: 16, background: C.cobalt }} />
+    <div className="flex items-center" style={{ gap: m ? 14 : 32, padding: m ? "26px 16px calc(30px + env(safe-area-inset-bottom))" : "28px 40px 34px" }}>
+      <Display size={m ? 28 : 46}>{text}</Display>
+      <span style={{ flex: 1, minWidth: 12, height: 2, background: C.ink }} />
+      <span style={{ width: m ? 28 : 42, height: m ? 12 : 16, flexShrink: 0, background: C.cobalt }} />
     </div>
   );
 }
@@ -455,16 +512,17 @@ function ProductScreen() {
   const qty = draft && draft.key === lineKey && draft.base === inCart ? draft.qty : inCart || 1;
   const setQty = (n: number) => setDraft({ key: lineKey, base: inCart, qty: n });
   const synced = inCart > 0 && inCart === qty;
+  const m = useCompact();
 
   return (
     <>
       <BackToSpace right={<Breadcrumb items={["Shop", COLLECTION_LABEL[p.collection], p.shortTitle]} />} />
-      <div style={{ margin: "10px 40px 0", borderTop: `1px solid ${C.ink}` }} />
-      <div className="grid" style={{ gridTemplateColumns: "1.18fr 1fr", gap: 40, padding: "22px 40px 0" }}>
+      <div style={{ margin: m ? "8px 16px 0" : "10px 40px 0", borderTop: `1px solid ${C.ink}` }} />
+      <div className="grid" style={{ gridTemplateColumns: m ? "minmax(0, 1fr)" : "1.18fr 1fr", gap: m ? 18 : 40, padding: m ? "14px 16px 0" : "22px 40px 0" }}>
         <div>
-          <ProductImage p={p} src={gallery[shot]} ratio="853 / 513" scale={2.2} alt={p.title} />
+          <ProductImage p={p} src={gallery[shot]} ratio="853 / 513" scale={m ? 1.1 : 2.2} alt={p.title} />
           {gallery.length > 1 && (
-            <div className="grid" style={{ gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginTop: 12 }}>
+            <div className="grid" style={{ gridTemplateColumns: "repeat(4, 1fr)", gap: m ? 8 : 12, marginTop: m ? 8 : 12 }}>
               {gallery.map((g, i) => (
                 <button
                   key={g}
@@ -486,25 +544,25 @@ function ProductScreen() {
             {COLLECTION_LABEL[p.collection].toUpperCase()} / COLLECTION {p.index}
           </p>
           <div style={{ marginTop: 8 }}>
-            <Display as="h1" size={66}>
+            <Display as="h1" size={m ? 46 : 66}>
               {p.title}
             </Display>
           </div>
-          <p style={{ fontFamily: display, fontWeight: 900, fontSize: 40, margin: "6px 0 2px" }}>${p.price}</p>
-          <p style={{ fontFamily: sans, fontSize: 18, lineHeight: 1.35, margin: 0 }}>{p.tagline}</p>
+          <p style={{ fontFamily: display, fontWeight: 900, fontSize: m ? 34 : 40, margin: "6px 0 2px" }}>${p.price}</p>
+          <p style={{ fontFamily: sans, fontSize: m ? 16 : 18, lineHeight: 1.35, margin: 0 }}>{p.tagline}</p>
 
-          <div className="grid items-center" style={{ gridTemplateColumns: "96px 1fr", rowGap: 18, marginTop: 22, fontFamily: sans, fontWeight: 600, fontSize: 18 }}>
+          <div className="grid items-center" style={{ gridTemplateColumns: m ? "minmax(0, 1fr)" : "96px 1fr", rowGap: m ? 8 : 18, marginTop: m ? 18 : 22, fontFamily: sans, fontWeight: 600, fontSize: m ? 16 : 18 }}>
             {p.colors && (
               <>
                 <span>Color</span>
-                <div className="flex gap-4">
+                <div className="flex flex-wrap" style={{ gap: m ? 10 : 16, marginBottom: m ? 8 : 0 }}>
                   {p.colors.map((c) => (
                     <OptionChip key={c.id} selected={color === c.id} onClick={() => {
                         setColor(c.id);
                         const i = p.colorShots?.[c.id];
                         if (i !== undefined) setShot(i);
                       }}
-                      width={150}
+                      width={m ? undefined : 150}
                     >
                       <span style={{ width: 28, height: 20, background: c.swatch, border: `1px solid ${C.line}` }} />
                       {c.label}
@@ -516,7 +574,7 @@ function ProductScreen() {
             {p.sizes && (
               <>
                 <span>Size</span>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center" style={{ gap: m ? 8 : 12, marginBottom: m ? 8 : 0 }}>
                   {p.sizes.map((s) => (
                     <button
                       key={s}
@@ -525,7 +583,7 @@ function ProductScreen() {
                       aria-pressed={size === s}
                       data-cursor="hover"
                       style={{
-                        width: 70,
+                        width: m ? 54 : 70,
                         height: 42,
                         border: `1px solid ${C.ink}`,
                         background: size === s ? C.ink : "#fff",
@@ -542,8 +600,8 @@ function ProductScreen() {
               </>
             )}
             <span>Quantity</span>
-            <div className="flex items-center gap-6">
-              <div className="flex items-center justify-between" style={{ width: 140, height: 46, border: `1px solid ${C.ink}`, padding: "0 14px", borderRadius: 2, background: "#fff" }}>
+            <div className="flex items-center" style={{ gap: m ? 10 : 24 }}>
+              <div className="flex items-center justify-between" style={{ width: m ? 112 : 140, flexShrink: 0, height: m ? 48 : 46, border: `1px solid ${C.ink}`, padding: "0 14px", borderRadius: 2, background: "#fff" }}>
                 <button type="button" aria-label="Decrease quantity" onClick={() => setQty(Math.max(1, qty - 1))} data-cursor="hover" style={{ fontSize: 22 }}>
                   −
                 </button>
@@ -561,7 +619,7 @@ function ProductScreen() {
                     else setLine(p.id, variant, qty);
                   }}
                   className="w-full hover:opacity-90"
-                  style={{ height: 48, background: C.ink, color: "#fff", fontFamily: sans, fontWeight: 700, fontSize: 20, borderRadius: 2 }}
+                  style={{ height: 48, background: C.ink, color: "#fff", fontFamily: sans, fontWeight: 700, fontSize: m ? 16 : 20, borderRadius: 2 }}
                 >
                   {synced ? `In cart (${inCart}) — view cart` : inCart ? `Update cart to ${qty}` : "Add to cart"}
                 </button>
@@ -589,8 +647,10 @@ function ProductScreen() {
         </div>
       </div>
       {p.id === "desktop-tee" && (
-        <div className="grid items-center" style={{ gridTemplateColumns: "380px 1fr 1fr", gap: 18, padding: "34px 40px 0" }}>
-          <Display size={52}>Details that matter</Display>
+        <div className="grid items-center" style={{ gridTemplateColumns: m ? "1fr 1fr" : "380px 1fr 1fr", gap: m ? 10 : 18, padding: m ? "28px 16px 0" : "34px 40px 0" }}>
+          <div style={{ gridColumn: m ? "1 / -1" : undefined }}>
+            <Display size={m ? 36 : 52}>Details that matter</Display>
+          </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/shop/tee-detail-1.jpg" alt="" style={{ width: "100%", height: 110, objectFit: "cover" }} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -611,18 +671,19 @@ function SetupScreen() {
   const total = SETUP_PARTS.reduce((s, p) => s + p.price, 0);
   const graphicLabel = DECK_GRAPHICS.find((g) => g.id === graphic)!.label;
   const added = useCheckout((s) => s.cart.some((c) => c.key === keyOf("complete-01", graphicLabel)));
+  const m = useCompact();
 
   return (
     <>
       <BackToSpace />
-      <div className="flex items-center gap-8" style={{ padding: "10px 40px 18px" }}>
-        <Display as="h1" size={76}>
+      <div className={m ? "flex flex-col-reverse" : "flex items-center gap-8"} style={{ gap: m ? 8 : undefined, padding: m ? "4px 16px 14px" : "10px 40px 18px", fontSize: m ? 13 : 15 }}>
+        <Display as="h1" size={m ? 48 : 76}>
           Build your setup.
         </Display>
-        <span style={{ width: 1, height: 40, background: C.ink }} />
+        {!m && <span style={{ width: 1, height: 40, background: C.ink }} />}
         <Breadcrumb items={["Shop", "Skate", "Custom setup"]} />
       </div>
-      <div className="grid" style={{ gridTemplateColumns: "1.6fr 1fr", gap: 18, padding: "0 28px" }}>
+      <div className="grid" style={{ gridTemplateColumns: m ? "minmax(0, 1fr)" : "1.6fr 1fr", gap: m ? 14 : 18, padding: m ? "0 12px" : "0 28px" }}>
         <div style={{ position: "relative", background: "#2b2b2b" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -630,7 +691,7 @@ function SetupScreen() {
             alt={view === "exploded" ? "Exploded view: deck, grip, trucks, wheels, bearings and hardware" : "Assembled complete"}
             style={{ width: "100%", aspectRatio: "905 / 496", objectFit: "cover", display: "block" }}
           />
-          <div className="flex gap-3" style={{ position: "absolute", top: 22, left: 26 }}>
+          <div className="flex" style={{ gap: m ? 8 : 12, position: "absolute", top: m ? 10 : 22, left: m ? 10 : 26 }}>
             {(["assembled", "exploded"] as const).map((v) => (
               <button
                 key={v}
@@ -642,10 +703,10 @@ function SetupScreen() {
                   background: C.ink,
                   color: "#fff",
                   border: `2px solid ${view === v ? C.cobalt : "#3a3c40"}`,
-                  padding: "6px 22px",
+                  padding: m ? "5px 12px" : "6px 22px",
                   fontFamily: sans,
                   fontWeight: 600,
-                  fontSize: 15,
+                  fontSize: m ? 13 : 15,
                   borderRadius: 3,
                   textTransform: "capitalize",
                 }}
@@ -654,8 +715,8 @@ function SetupScreen() {
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-8" style={{ background: "#1c1d1f", color: "#fff", padding: "14px 26px", fontFamily: sans, fontWeight: 600, fontSize: 15 }}>
-            Deck graphic:
+          <div className="flex flex-wrap items-center" style={{ gap: m ? 8 : 32, background: "#1c1d1f", color: "#fff", padding: m ? "10px 12px 12px" : "14px 26px", fontFamily: sans, fontWeight: 600, fontSize: m ? 14 : 15 }}>
+            <span style={{ width: m ? "100%" : undefined }}>Deck graphic:</span>
             {DECK_GRAPHICS.map((g) => (
               <button
                 key={g.id}
@@ -667,8 +728,8 @@ function SetupScreen() {
                 style={{ padding: 6, border: `2px solid ${graphic === g.id ? C.cobalt : "transparent"}`, borderRadius: 4 }}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={g.image} alt="" style={{ width: 210, height: 58, objectFit: "contain" }} />
-                <span style={{ fontSize: 14 }}>{g.label}</span>
+                <img src={g.image} alt="" style={{ width: m ? 132 : 210, height: m ? 36 : 58, objectFit: "contain" }} />
+                <span style={{ fontSize: m ? 12 : 14 }}>{g.label}</span>
               </button>
             ))}
           </div>
@@ -684,16 +745,16 @@ function SetupScreen() {
                   aria-expanded={open === part.id}
                   data-cursor="hover"
                   className="w-full grid items-center"
-                  style={{ gridTemplateColumns: "118px 1fr 34px 58px 20px", padding: "9px 16px", textAlign: "left" }}
+                  style={{ gridTemplateColumns: m ? "92px minmax(0, 1fr) 46px 16px" : "118px 1fr 34px 58px 20px", columnGap: m ? 6 : undefined, padding: m ? "10px 12px" : "9px 16px", textAlign: "left" }}
                 >
-                  <span style={{ fontFamily: display, fontWeight: 800, fontSize: 28 }}>{part.label}</span>
-                  <span style={{ fontFamily: sans, fontSize: 14 }}>{part.id === "deck" ? `${graphicLabel} · ${part.option}` : part.option}</span>
-                  <span style={{ fontFamily: sans, fontSize: 15 }}>1 ×</span>
-                  <span style={{ fontFamily: display, fontWeight: 900, fontSize: 28 }}>${part.price}</span>
+                  <span style={{ fontFamily: display, fontWeight: 800, fontSize: m ? 22 : 28 }}>{part.label}</span>
+                  <span style={{ fontFamily: sans, fontSize: m ? 13 : 14 }}>{part.id === "deck" ? `${graphicLabel} · ${part.option}` : part.option}</span>
+                  {!m && <span style={{ fontFamily: sans, fontSize: 15 }}>1 ×</span>}
+                  <span style={{ fontFamily: display, fontWeight: 900, fontSize: m ? 22 : 28 }}>${part.price}</span>
                   <span>{open === part.id ? "⌃" : "⌄"}</span>
                 </button>
                 {open === part.id && part.id === "deck" && (
-                  <div className="flex gap-4" style={{ padding: "0 16px 12px" }}>
+                  <div className="flex flex-wrap" style={{ gap: m ? 8 : 16, padding: m ? "0 12px 12px" : "0 16px 12px" }}>
                     {DECK_GRAPHICS.map((g) => (
                       <button
                         key={g.id}
@@ -704,7 +765,7 @@ function SetupScreen() {
                         style={{ border: `2px solid ${graphic === g.id ? C.cobalt : "transparent"}`, borderRadius: 4, padding: 4, fontFamily: sans, fontSize: 13 }}
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={g.image} alt="" style={{ width: 170, height: 46, objectFit: "contain" }} />
+                        <img src={g.image} alt="" style={{ width: m ? 132 : 170, height: m ? 36 : 46, objectFit: "contain" }} />
                         {g.label} · 8.25 in
                       </button>
                     ))}
@@ -720,8 +781,8 @@ function SetupScreen() {
           </div>
           <div style={{ background: C.card, border: `1px solid ${C.line}`, padding: "14px 16px 10px" }}>
             <div className="flex items-center justify-between">
-              <Display size={40}>Your setup total</Display>
-              <span style={{ fontFamily: display, fontWeight: 900, fontSize: 48 }}>${total}</span>
+              <Display size={m ? 28 : 40}>Your setup total</Display>
+              <span style={{ fontFamily: display, fontWeight: 900, fontSize: m ? 38 : 48 }}>${total}</span>
             </div>
             <div style={{ marginTop: 10 }}>
               <PrimaryButton
@@ -751,26 +812,57 @@ function CartScreen() {
   const remove = useCheckout((s) => s.removeFromCart);
   const goTo = useCheckout((s) => s.goTo);
   const total = useCheckout((s) => s.totalPrice());
+  const m = useCompact();
   return (
     <>
       <BackToSpace right={<Breadcrumb items={["Shop", "Cart"]} />} />
-      <div style={{ padding: "18px 40px 0" }}>
-        <Display as="h1" size={76}>
+      <div style={{ padding: m ? "8px 16px 0" : "18px 40px 0" }}>
+        <Display as="h1" size={m ? 48 : 76}>
           Your bag.
         </Display>
       </div>
       {cart.length === 0 ? (
-        <div style={{ padding: "26px 40px", fontFamily: sans, fontSize: 18 }}>
+        <div style={{ padding: m ? "20px 16px" : "26px 40px", fontFamily: sans, fontSize: 18 }}>
           <p>Nothing here yet.</p>
           <div style={{ marginTop: 14 }}>
             <PrimaryButton onClick={() => goTo("home")}>Browse the shop</PrimaryButton>
           </div>
         </div>
       ) : (
-        <div className="grid" style={{ gridTemplateColumns: "1.6fr 1fr", gap: 32, padding: "22px 40px 0" }}>
+        <div className="grid" style={{ gridTemplateColumns: m ? "minmax(0, 1fr)" : "1.6fr 1fr", gap: m ? 20 : 32, padding: m ? "16px 16px calc(28px + env(safe-area-inset-bottom))" : "22px 40px 0" }}>
           <ul style={{ listStyle: "none", margin: 0, padding: 0, borderTop: `1px solid ${C.ink}` }}>
             {cart.map((c) => {
               const p = productById(c.productId)!;
+              if (m)
+                return (
+                  <li key={c.key} className="grid" style={{ gridTemplateColumns: "92px minmax(0, 1fr)", gap: 12, padding: "14px 0", borderBottom: `1px solid ${C.line}`, fontFamily: sans }}>
+                    <ProductImage p={p} ratio="356 / 223" width={92} scale={0.36} />
+                    <div>
+                      <div className="flex items-start justify-between" style={{ gap: 8 }}>
+                        <p style={{ fontWeight: 700, fontSize: 16, lineHeight: 1.25, margin: 0 }}>{p.title}</p>
+                        <button type="button" aria-label={`Remove ${p.title}`} onClick={() => remove(c.key)} style={{ fontSize: 22, lineHeight: 1, color: C.muted, width: 28, height: 28, flexShrink: 0, marginTop: -4 }}>
+                          ×
+                        </button>
+                      </div>
+                      <p style={{ fontSize: 13, color: C.muted, margin: "2px 0 0" }}>
+                        {COLLECTION_LABEL[p.collection]}
+                        {c.variant ? ` · ${c.variant}` : ""}
+                      </p>
+                      <div className="flex items-center justify-between" style={{ marginTop: 10 }}>
+                        <div className="flex items-center justify-between" style={{ width: 112, height: 40, border: `1px solid ${C.ink}`, padding: "0 12px", background: "#fff" }}>
+                          <button type="button" aria-label="Decrease" onClick={() => dec(c.key)} style={{ fontSize: 20, width: 24 }}>
+                            −
+                          </button>
+                          <span>{c.qty}</span>
+                          <button type="button" aria-label="Increase" onClick={() => inc(c.key)} style={{ fontSize: 20, width: 24 }}>
+                            +
+                          </button>
+                        </div>
+                        <span style={{ fontFamily: display, fontWeight: 900, fontSize: 26 }}>${p.price * c.qty}</span>
+                      </div>
+                    </div>
+                  </li>
+                );
               return (
                 <li key={c.key} className="grid items-center" style={{ gridTemplateColumns: "150px 1fr 140px 90px 28px", gap: 18, padding: "14px 0", borderBottom: `1px solid ${C.line}`, fontFamily: sans }}>
                   <ProductImage p={p} ratio="356 / 223" width={150} scale={0.55} />
@@ -805,7 +897,8 @@ function CartScreen() {
   );
 }
 
-function Summary({ total, cta, onCta }: { total: number; cta: string; onCta: () => void }) {
+/** `cta` is left out where the page already has the button (the phone checkout: one button, under the form). */
+function Summary({ total, cta, onCta }: { total: number; cta?: string; onCta?: () => void }) {
   return (
     <div style={{ background: C.card, border: `1px solid ${C.line}`, padding: 20, alignSelf: "start" }}>
       {[
@@ -821,62 +914,135 @@ function Summary({ total, cta, onCta }: { total: number; cta: string; onCta: () 
         <Display size={36}>Total</Display>
         <span style={{ fontFamily: display, fontWeight: 900, fontSize: 44 }}>${total}</span>
       </div>
-      <div style={{ marginTop: 12 }}>
-        <PrimaryButton full size="lg" onClick={onCta}>
-          {cta}
-        </PrimaryButton>
-      </div>
+      {cta && (
+        <div style={{ marginTop: 12 }}>
+          <PrimaryButton full size="lg" onClick={onCta}>
+            {cta}
+          </PrimaryButton>
+        </div>
+      )}
       <p style={{ fontFamily: sans, fontSize: 13, textAlign: "center", margin: "8px 0 0" }}>Demo purchase. No real card is ever requested.</p>
     </div>
   );
 }
 
+/** What the form says when the order could not be sent. */
+const SEND_ERROR: Record<string, string> = {
+  rate_limited: "Too many orders from here for now. Try again in a while.",
+  invalid: "Check your name and email, then try again.",
+  forbidden: "This order could not be verified. Reload the page and try again.",
+};
+
 function CheckoutScreen() {
   const total = useCheckout((s) => s.totalPrice());
+  const cart = useCheckout((s) => s.cart);
   const complete = useCheckout((s) => s.completePurchase);
   const goTo = useCheckout((s) => s.goTo);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [consent, setConsent] = useState(false);
+  // Honeypot: off-screen and unlabelled for people, tempting for form-filling bots.
+  const [website, setWebsite] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const openedAt = useRef(0);
+  const m = useCompact();
+  useEffect(() => {
+    openedAt.current = performance.now();
+  }, []);
   const field = { width: "100%", height: 46, border: `1px solid ${C.ink}`, padding: "0 14px", fontFamily: sans, fontSize: 16, background: "#fff", borderRadius: 2 };
+
+  // The order goes to the studio (stored + emailed, see app/api/orders); the
+  // walkthrough only moves on to the handoff once it has been accepted.
+  const send = async () => {
+    if (sending || cart.length === 0) return;
+    setSending(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          email,
+          consent,
+          website,
+          elapsedMs: Math.round(performance.now() - openedAt.current),
+          lines: cart.map((c) => ({ productId: c.productId, variant: c.variant, qty: c.qty })),
+        }),
+      });
+      const data: { ok?: boolean; number?: string; error?: string } = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setError(SEND_ERROR[data.error ?? ""] ?? "Your order could not be sent. Try again in a moment.");
+        return;
+      }
+      // Saves typing it again if they create a profile afterwards (memory only).
+      useProfile.getState().setEmailHint(email.trim());
+      complete(name, data.number);
+    } catch {
+      setError("Your order could not be sent. Check your connection and try again.");
+    } finally {
+      setSending(false);
+    }
+  };
+
   return (
     <>
       <BackToSpace right={<Breadcrumb items={["Shop", "Cart", "Checkout"]} />} />
-      <div style={{ padding: "18px 40px 0" }}>
-        <Display as="h1" size={76}>
+      <div style={{ padding: m ? "8px 16px 0" : "18px 40px 0" }}>
+        <Display as="h1" size={m ? 48 : 76}>
           Checkout.
         </Display>
       </div>
-      <div className="grid" style={{ gridTemplateColumns: "1.6fr 1fr", gap: 32, padding: "22px 40px 0" }}>
+      <div className={m ? "flex flex-col-reverse" : "grid"} style={{ gridTemplateColumns: "1.6fr 1fr", gap: m ? 20 : 32, padding: m ? "16px 16px calc(28px + env(safe-area-inset-bottom))" : "22px 40px 30px" }}>
         <form
+          ref={form}
           onSubmit={(e) => {
             e.preventDefault();
-            complete();
+            void send();
           }}
           className="flex flex-col gap-4"
           style={{ fontFamily: sans, fontWeight: 600, fontSize: 16 }}
         >
           <label className="flex flex-col gap-2">
             Name for pick-up
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Alex" style={field} />
+            <input required maxLength={80} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Alex" style={field} />
           </label>
           <label className="flex flex-col gap-2">
-            Email for the receipt
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" style={field} />
+            Email
+            <input required maxLength={254} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" style={field} />
+          </label>
+          <div aria-hidden style={{ position: "absolute", left: -9999, width: 1, height: 1, overflow: "hidden" }}>
+            <label>
+              Website
+              <input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+            </label>
+          </div>
+          <label className="flex items-start gap-3" style={{ fontWeight: 400, fontSize: 15, lineHeight: 1.45 }} data-cursor="hover">
+            <input required type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1, accentColor: C.cobalt, flexShrink: 0 }} />
+            <span>
+              Send my name, email and this order to the studio behind Rectangle&apos;s. They are stored privately, used only to reply to me, and never published or shared.
+            </span>
           </label>
           <div style={{ border: `1px dashed ${C.muted}`, padding: 16, fontWeight: 400, color: C.muted, lineHeight: 1.5 }}>
             <strong style={{ color: C.ink }}>Payment — demo.</strong> This is a concept store. No card details are requested or stored; confirming completes a
             simulated purchase and your bag is waiting at the counter.
           </div>
-          <div className="flex gap-4">
+          <p role="alert" style={{ margin: 0, minHeight: 22, fontWeight: 600, fontSize: 15, color: "#b3261e" }}>
+            {error}
+          </p>
+          <div className={m ? "flex flex-col-reverse gap-3" : "flex gap-4"}>
             <button type="button" onClick={() => goTo("cart")} data-cursor="hover" style={{ height: 48, padding: "0 22px", border: `1px solid ${C.ink}`, borderRadius: 2, fontWeight: 600 }}>
               Back to cart
             </button>
-            <button type="submit" data-cursor="hover" className="flex-1 hover:opacity-90" style={{ height: 48, background: C.ink, color: "#fff", fontWeight: 700, fontSize: 18, borderRadius: 2 }}>
-              Complete demo purchase
+            <button type="submit" disabled={sending} data-cursor="hover" className="flex-1 hover:opacity-90 disabled:opacity-50" style={{ minHeight: 48, flexBasis: m ? "auto" : undefined, background: C.ink, color: "#fff", fontWeight: 700, fontSize: 18, borderRadius: 2 }}>
+              {sending ? "Sending your order…" : "Complete demo purchase"}
             </button>
           </div>
         </form>
-        <Summary total={total} cta="Complete demo purchase" onCta={complete} />
+        {/* The summary's button submits the same form, so the browser checks the fields first. */}
+        <Summary total={total} cta={m ? undefined : sending ? "Sending…" : "Complete demo purchase"} onCta={() => form.current?.requestSubmit()} />
       </div>
     </>
   );
@@ -885,22 +1051,34 @@ function CheckoutScreen() {
 function ConfirmedScreen() {
   const close = useCheckout((s) => s.close);
   const goTo = useCheckout((s) => s.goTo);
+  const order = useCheckout((s) => s.order);
+  const m = useCompact();
   return (
-    <div className="flex flex-col items-center justify-center text-center" style={{ padding: "70px 40px", gap: 18 }}>
+    <div className="flex flex-col items-center justify-center text-center" style={{ padding: m ? "40px 16px calc(40px + env(safe-area-inset-bottom))" : "54px 40px", gap: m ? 14 : 18 }}>
       <span
         aria-hidden
         className="flex items-center justify-center"
-        style={{ width: 84, height: 84, borderRadius: 42, background: C.cobalt, color: "#fff", fontSize: 44 }}
+        style={{ width: m ? 64 : 84, height: m ? 64 : 84, borderRadius: 42, background: C.cobalt, color: "#fff", fontSize: m ? 34 : 44 }}
       >
         ✓
       </span>
-      <Display as="h1" size={84}>
+      <Display as="h1" size={m ? 50 : 84}>
         Demo purchase confirmed.
       </Display>
-      <p style={{ fontFamily: sans, fontSize: 19, maxWidth: 560, margin: 0 }}>Your Rectangle&apos;s bag is ready at the counter. No real payment was taken.</p>
-      <div className="flex gap-4" style={{ marginTop: 10 }}>
+      <p style={{ fontFamily: sans, fontSize: m ? 16 : 19, maxWidth: 560, margin: 0 }}>
+        {order?.name ? `Thanks, ${order.name}. ` : ""}William is bagging your order at the counter. No real payment was taken.
+      </p>
+      {order && (
+        <p style={{ fontFamily: "var(--font-mono), ui-monospace, monospace", fontSize: m ? 12 : 15, lineHeight: 1.6, letterSpacing: "0.06em", textTransform: "uppercase", color: C.muted, margin: 0 }}>
+          Order {order.number} · {order.items} {order.items === 1 ? "item" : "items"} · ${order.total} · Receipt in the bag
+          <br />
+          On your way out you can create a profile to keep it
+        </p>
+      )}
+      <div className={m ? "flex flex-col gap-3 w-full" : "flex gap-4"} style={{ marginTop: 10 }}>
         <PrimaryButton
           size="lg"
+          full={m}
           onClick={() => {
             // Storyboard 10 → 11: leave the iMac and walk to the bag handoff.
             close();
@@ -910,7 +1088,7 @@ function ConfirmedScreen() {
         >
           Pick up your bag
         </PrimaryButton>
-        <button type="button" onClick={() => goTo("home")} data-cursor="hover" style={{ padding: "0 24px", border: `1px solid ${C.ink}`, borderRadius: 2, fontFamily: sans, fontWeight: 600, fontSize: 16 }}>
+        <button type="button" onClick={() => goTo("home")} data-cursor="hover" style={{ minHeight: 48, padding: "0 24px", border: `1px solid ${C.ink}`, borderRadius: 2, fontFamily: sans, fontWeight: 600, fontSize: 16 }}>
           Keep browsing
         </button>
       </div>
@@ -924,7 +1102,7 @@ function ConfirmedScreen() {
 const PAGE_OUT_MS = 150;
 const PAGE_IN_MS = 380;
 
-export function StorePage() {
+export function StorePage({ compact = false }: { compact?: boolean }) {
   const screen = useCheckout((s) => s.screen);
   const scroller = useRef<HTMLDivElement>(null);
   // Page transition: the current screen eases out, then the next one starts
@@ -952,9 +1130,10 @@ export function StorePage() {
       data-store-root
       style={{
         position: "relative",
-        width: STORE_W,
-        height: STORE_H,
+        width: compact ? "100%" : STORE_W,
+        height: compact ? "100%" : STORE_H,
         overflowY: "auto",
+        overscrollBehavior: "contain",
         overflowX: "hidden",
         background: C.paper,
         color: C.ink,
@@ -962,6 +1141,7 @@ export function StorePage() {
           "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\")",
       }}
     >
+      <Compact.Provider value={compact}>
       <Header />
       <div key={shown} className={leaving ? "store-page store-page-out" : "store-page"}>
         {shown === "home" && <HomeScreen />}
@@ -971,6 +1151,7 @@ export function StorePage() {
         {shown === "checkout" && <CheckoutScreen />}
         {shown === "confirmed" && <ConfirmedScreen />}
       </div>
+      </Compact.Provider>
       <style>{`
         .store-page{animation:store-page-in ${PAGE_IN_MS}ms cubic-bezier(.2,.7,.2,1) both}
         .store-page-out{animation:none;opacity:0;transform:translateY(-8px);transition:opacity ${PAGE_OUT_MS}ms ease,transform ${PAGE_OUT_MS}ms ease;pointer-events:none}
