@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -114,8 +115,20 @@ function SemanticGrid() {
 
 export default function StyleguidePage() {
   return (
-    <main className="relative z-10 min-h-screen max-w-6xl mx-auto px-6 md:px-12 py-10 pointer-events-auto">
-      <header className="flex items-center justify-between gap-4 pb-10 border-b border-line">
+    <main className="relative z-10 min-h-screen max-w-6xl mx-auto px-6 md:px-12 pb-10 pointer-events-auto">
+      {/* Always in reach while reading: the way back to the store, and the top of the guide. */}
+      <div className="sticky top-0 z-20 -mx-6 md:-mx-12 px-6 md:px-12 mb-10 flex items-center justify-between gap-4 h-14 border-b border-line bg-canvas/90 backdrop-blur-sm">
+        <Link
+          href="/"
+          className="inline-flex items-center min-h-[36px] px-3 rounded-xs bg-action-bg text-action-fg hover:bg-action-bg-hover font-mono text-mono-sm uppercase tracking-wide"
+        >
+          ← Back to the store
+        </Link>
+        <a href="#top" className="font-mono text-mono-sm uppercase tracking-wide text-fg-secondary hover:text-fg">
+          Styleguide ↑
+        </a>
+      </div>
+      <header id="top" className="scroll-mt-24 flex items-center justify-between gap-4 pb-10 border-b border-line">
         <div>
           <p className="font-mono text-mono-sm text-fg-muted uppercase tracking-wide">Rectangle&apos;s · V0.1</p>
           <h1 className="font-display text-display-md font-black uppercase tracking-tight mt-2">Styleguide</h1>
@@ -245,6 +258,11 @@ export default function StyleguidePage() {
 
       <footer className="mt-16 pt-8 border-t border-line font-mono text-mono-sm text-fg-muted uppercase">
         <p>Source: tokens/*.json · Rebuild with pnpm tokens:build</p>
+        <p className="mt-4">
+          <Link href="/" className="underline underline-offset-4 text-fg hover:text-accent">
+            ← Back to the store
+          </Link>
+        </p>
       </footer>
     </main>
   );

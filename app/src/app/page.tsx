@@ -3,6 +3,7 @@ import { CustomCursor } from "@/components/custom-cursor";
 import { EditorialSections, ScrollProgress } from "@/components/editorial-sections";
 import { LoadingReveal } from "@/components/loading-reveal";
 import { LookArrows } from "@/components/look-arrows";
+import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
 import { HideWhenShopping } from "@/components/store/HideWhenShopping";
 import { ReceiptPanel } from "@/components/store/ReceiptPanel";
@@ -53,16 +54,10 @@ export default function Home() {
       </HideWhenShopping>
 
 
-      <footer
-        data-site-footer
-        className="relative z-30 px-6 md:px-12 py-6 font-mono text-mono-sm uppercase tracking-wide flex items-center justify-between"
-        style={{ background: "rgba(10,11,13,0.72)", color: "#565c62", backdropFilter: "blur(4px)" }}
-      >
-        <span>Rectangle&apos;s — fictional portfolio project by Daniel Rolón · V0.1</span>
-        <a href="/styleguide" data-cursor="hover" className="underline-offset-4 hover:underline" style={{ color: "#f7f7f3" }}>
-          Styleguide
-        </a>
-      </footer>
+      {/* Credit and styleguide link — on the street only */}
+      <HideWhenShopping>
+        <SiteFooter />
+      </HideWhenShopping>
     </>
   );
 }

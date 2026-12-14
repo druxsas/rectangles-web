@@ -4,7 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { MathUtils, Vector3, type PerspectiveCamera } from "three";
 import { setScrollLocked } from "@/components/smooth-scroll";
-import { ARROW_DEG, MAX_DEG, isInside, mouseYawDeg, pointer, useLook } from "@/canvas/lookAround";
+import { ARROW_DEG, MAX_DEG, isInside, pointer, useLook } from "@/canvas/lookAround";
 import { SCREEN, ZOOM_SECONDS, screenFrame } from "@/scenes/store/imacPose";
 import { DECK_FOV, DECK_SECONDS, stageView } from "@/scenes/store/deckPose";
 import { DOOR_CLEAR, DOOR_PASS, KEYFRAMES } from "@/scenes/store/keyframes";
@@ -260,7 +260,7 @@ function step(
     }
   }
 
-  // --- Desktop look-around (mouse + arrows), inside the shop only
+  // --- Desktop look-around (the arrows only: the view never follows the mouse), inside the shop only
   const listening = useListening.getState().isOpen;
   const cabinet = useArcade.getState().cabinet;
   const playing = cabinet !== null;
@@ -271,10 +271,9 @@ function step(
   const open0 = useCheckout.getState().isOpen || listening || playing || viewingDeck;
   const yawTarget =
     pointer.active && isInside(stop) && !open0
-      ? MathUtils.clamp(useLook.getState().step * ARROW_DEG + mouseYawDeg(pointer.x - pointer.rest), -MAX_DEG, MAX_DEG)
+      ? MathUtils.clamp(useLook.getState().step * ARROW_DEG, -MAX_DEG, MAX_DEG)
       : 0;
-  // Freeze the turn while a hotspot is under the mouse.
-  if (!pointer.hold) rig.yaw = MathUtils.damp(rig.yaw, MathUtils.degToRad(yawTarget), 3.2, dt);
+  rig.yaw = MathUtils.damp(rig.yaw, MathUtils.degToRad(yawTarget), 3.2, dt);
   if (Math.abs(rig.yaw) > 1e-4) {
     lookDir.copy(pathLook).sub(pathPos).applyAxisAngle(WORLD_UP, rig.yaw);
     pathLook.copy(pathPos).add(lookDir);
@@ -285,8 +284,6 @@ function step(
   if ((open || listening || playing || viewingDeck) !== rig.locked) {
     rig.locked = open || listening || playing || viewingDeck;
     setScrollLocked(rig.locked);
-    // Back to the stop as it was: the mouse, left where the close button was, is "straight ahead" for now.
-    if (!rig.locked) pointer.rest = pointer.x;
   }
   const target = open ? 1 : 0;
   rig.blend = reducedMotion
@@ -402,23 +399,12 @@ export function CameraRig() {
     travelRelease: 0,
   });
 
-  // Track the mouse on fine-pointer (desktop) devices only.
+  // The look-around arrows exist on fine-pointer (desktop) devices only.
   useEffect(() => {
     if (window.matchMedia("(pointer: coarse)").matches) return;
     pointer.active = true;
-    const move = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
-      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-      // `rest` follows the mouse back toward the middle and stays there.
-      if (pointer.rest !== 0) pointer.rest = pointer.x * pointer.rest <= 0 ? 0 : Math.sign(pointer.rest) * Math.min(Math.abs(pointer.rest), Math.abs(pointer.x));
-    };
-    const leave = () => (pointer.x = pointer.rest = 0);
-    window.addEventListener("pointermove", move, { passive: true });
-    document.documentElement.addEventListener("mouseleave", leave);
     return () => {
       pointer.active = false;
-      window.removeEventListener("pointermove", move);
-      document.documentElement.removeEventListener("mouseleave", leave);
     };
   }, []);
   const screen = useMemo(() => screenFrame(), []);

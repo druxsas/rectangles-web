@@ -2,7 +2,7 @@
 
 import { Html } from "@react-three/drei";
 import { useEffect, useState } from "react";
-import { isInside, pointer } from "@/canvas/lookAround";
+import { isInside } from "@/canvas/lookAround";
 import { scrollToSection } from "@/components/smooth-scroll";
 import { IMAC, SCREEN } from "@/scenes/store/imacPose";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
@@ -90,8 +90,6 @@ function useIsDesktop() {
 }
 
 export function Hotspots() {
-  // Never leave the view frozen if a hotspot disappears under the mouse.
-  useEffect(() => () => void (pointer.hold = false), []);
   const desktop = useIsDesktop();
   const shopping = useCheckout((s) => s.isOpen);
   const open = useCheckout((s) => s.open);
@@ -111,11 +109,6 @@ export function Hotspots() {
   const viewingDeck = useDeckViewer((s) => s.art !== null) || viewingGarment;
   const musicIndex = KEYFRAMES.findIndex((k) => k.id === "music");
 
-  // A ring can vanish under the cursor (new stop, store opened) without a
-  // pointerleave — release the frozen view whenever that can happen.
-  useEffect(() => {
-    pointer.hold = false;
-  }, [section, shopping, inside, listening, playing, viewingDeck, bagWaiting]);
 
   if (shopping || listening || playing || viewingDeck) return null;
 
@@ -162,9 +155,7 @@ export function Hotspots() {
           <Html key={`${spot.stop}:${spot.cabinet ?? ""}`} position={spot.at} center zIndexRange={[15, 0]}>
             <div
               className={acting ? "hotspot-wrap hotspot-action" : "hotspot-wrap"}
-              onPointerEnter={() => (pointer.hold = true)}
               onPointerLeave={(e) => {
-                pointer.hold = false;
                 e.currentTarget.style.setProperty("--mx", "0px");
                 e.currentTarget.style.setProperty("--my", "0px");
               }}
@@ -183,7 +174,6 @@ export function Hotspots() {
               aria-label={pausing ? "Open the player" : here || spot.title ? spot.label : `Go to ${KEYFRAMES[index].title}`}
               title={pausing ? "Open the player" : here ? spot.label : KEYFRAMES[index].title}
               onClick={() => {
-                pointer.hold = false;
                 if (acting && spot.cabinet !== undefined) openCabinet(spot.cabinet);
                 else if (acting && spot.stop === "handoff") pickUp();
                 else if (acting) openPlaylist();
