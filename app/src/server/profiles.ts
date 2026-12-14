@@ -7,10 +7,13 @@ import { neon } from "@neondatabase/serverless";
  * (through the email) the visitor's orders.
  *
  * Signing in has no password: a six-digit code (and a one-click link) is
- * emailed, valid for ten minutes. A code is only ever sent to an address
- * that has placed an order here or already owns a profile, so the form
- * cannot be used to mail strangers. Sessions are random tokens in an
- * httpOnly cookie; only their hashes are stored.
+ * emailed, valid for ten minutes. A code is only ever sent for a visitor who
+ * has bought here — the address has an order or a profile, or the request
+ * carries the number of an order placed from that browser — so the form
+ * cannot be used to mail strangers. (People type throwaway addresses at a
+ * demo checkout; the order number lets them use their real one afterwards,
+ * and those orders are then attached to the profile.) Sessions are random
+ * tokens in an httpOnly cookie; only their hashes are stored.
  *
  * The only thing other visitors ever see is the handle and its scores.
  * Configuration: DATABASE_URL, RESEND_API_KEY, ORDER_NOTIFY_FROM (sender)
@@ -104,6 +107,11 @@ function db() {
         expires_at  timestamptz NOT NULL
       )`;
     await sql`CREATE INDEX IF NOT EXISTS login_codes_email_created ON login_codes (email, created_at)`;
+    // Orders the visitor proved at sign-in, attached to the profile once the code is redeemed.
+    await sql`ALTER TABLE login_codes ADD COLUMN IF NOT EXISTS claims jsonb`;
+    // Set on a code that confirms a new address for that profile (not a sign-in).
+    await sql`ALTER TABLE login_codes ADD COLUMN IF NOT EXISTS change_for bigint`;
+    await sql`ALTER TABLE IF EXISTS orders ADD COLUMN IF NOT EXISTS profile_id bigint`;
     await sql`
       CREATE TABLE IF NOT EXISTS profile_sessions (
         token_hash  text PRIMARY KEY,
@@ -134,12 +142,19 @@ function toProfile(r: Row): PublicProfile {
 
 // ---- Sign-in codes -------------------------------------------------------------
 
+/** Receipt numbers sent along with a sign-in request, as the checkout issued them. */
+export function cleanOrderNumbers(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((n): n is string => typeof n === "string" && /^R-\d{6}$/.test(n)))].slice(0, 10);
+}
+
 /**
  * Issues a sign-in code for the address, if it may have one. Returns
- * "limited" when too many were asked for, null when the address has neither
- * an order nor a profile (the caller answers as if a code had been sent).
+ * "limited" when too many were asked for, null when nothing shows a purchase:
+ * the address has neither an order nor a profile and none of `numbers` is a
+ * recent order (the caller answers as if a code had been sent).
  */
-export async function issueCode(email: string, visitor: string): Promise<{ code: string; token: string } | "limited" | null> {
+export async function issueCode(email: string, visitor: string, numbers: string[] = []): Promise<{ code: string; token: string } | "limited" | null> {
   const { sql, ready } = db();
   await ready;
   const [counts] = await sql`
@@ -154,13 +169,19 @@ export async function issueCode(email: string, visitor: string): Promise<{ code:
   const [known] = await sql`SELECT (to_regclass('public.orders') IS NOT NULL) AS has_orders, EXISTS (SELECT 1 FROM profiles WHERE email = ${email}) AS member`;
   let eligible = known.member as boolean;
   if (!eligible && known.has_orders) eligible = (await sql`SELECT 1 FROM orders WHERE email = ${email} LIMIT 1`).length > 0;
+  // Orders placed from this browser, whatever address they were placed under.
+  const claims: string[] =
+    known.has_orders && numbers.length > 0
+      ? (await sql`SELECT number FROM orders WHERE number = ANY(${numbers}) AND profile_id IS NULL AND created_at > now() - interval '60 days'`).map((r) => r.number as string)
+      : [];
+  if (claims.length > 0) eligible = true;
 
   const code = String(randomInt(0, 1000000)).padStart(6, "0");
   const token = randomBytes(32).toString("base64url");
   // Stored either way, so the limits above also count attempts on unknown addresses.
   await sql`
-    INSERT INTO login_codes (email, code_hash, token_hash, visitor, expires_at, used)
-    VALUES (${email}, ${codeHash(email, code)}, ${sha(token)}, ${visitor}, now() + make_interval(mins => ${CODE_MINUTES}), ${!eligible})`;
+    INSERT INTO login_codes (email, code_hash, token_hash, visitor, expires_at, used, claims)
+    VALUES (${email}, ${codeHash(email, code)}, ${sha(token)}, ${visitor}, now() + make_interval(mins => ${CODE_MINUTES}), ${!eligible}, ${JSON.stringify(claims)}::jsonb)`;
   await sql`DELETE FROM login_codes WHERE created_at < now() - interval '2 days'`;
   return eligible ? { code, token } : null;
 }
@@ -170,30 +191,34 @@ export async function redeem(proof: { email: string; code: string } | { token: s
   const { sql, ready } = db();
   await ready;
   let email: string;
+  let claims: string[] = [];
   if ("token" in proof) {
     const rows = await sql`
       UPDATE login_codes SET used = true
-      WHERE token_hash = ${sha(proof.token)} AND NOT used AND expires_at > now() AND attempts < ${MAX_ATTEMPTS}
-      RETURNING email`;
+      WHERE token_hash = ${sha(proof.token)} AND NOT used AND change_for IS NULL AND expires_at > now() AND attempts < ${MAX_ATTEMPTS}
+      RETURNING email, claims`;
     if (rows.length === 0) return null;
     email = rows[0].email as string;
+    claims = (rows[0].claims as string[] | null) ?? [];
   } else {
     // The newest live code for the address; every try counts against it.
     const rows = await sql`
       UPDATE login_codes SET attempts = attempts + 1
-      WHERE id = (SELECT id FROM login_codes WHERE email = ${proof.email} AND NOT used AND expires_at > now() ORDER BY created_at DESC LIMIT 1)
+      WHERE id = (SELECT id FROM login_codes WHERE email = ${proof.email} AND NOT used AND change_for IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 1)
       RETURNING id, code_hash, attempts`;
     if (rows.length === 0 || (rows[0].attempts as number) > MAX_ATTEMPTS) return null;
     if (!sameHash(rows[0].code_hash as string, codeHash(proof.email, proof.code))) return null;
-    const claimed = await sql`UPDATE login_codes SET used = true WHERE id = ${rows[0].id} AND NOT used RETURNING id`;
+    const claimed = await sql`UPDATE login_codes SET used = true WHERE id = ${rows[0].id} AND NOT used RETURNING claims`;
     if (claimed.length === 0) return null;
     email = proof.email;
+    claims = (claimed[0].claims as string[] | null) ?? [];
   }
 
   const [row] = await sql`
     INSERT INTO profiles (email) VALUES (${email})
     ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
     RETURNING *`;
+  if (claims.length > 0) await sql`UPDATE orders SET profile_id = ${row.id} WHERE number = ANY(${claims}) AND profile_id IS NULL`;
   const session = randomBytes(32).toString("base64url");
   await sql`INSERT INTO profile_sessions (token_hash, profile_id, expires_at) VALUES (${sha(session)}, ${row.id}, now() + make_interval(days => ${SESSION_DAYS}))`;
   await sql`DELETE FROM profile_sessions WHERE expires_at < now()`;
@@ -244,6 +269,7 @@ export async function deleteProfile(token: string | null) {
   if (!row) return false;
   const { sql } = db();
   await sql`DELETE FROM login_codes WHERE email = ${row.email}`;
+  await sql`UPDATE orders SET profile_id = NULL WHERE profile_id = ${row.id}`.catch(() => undefined);
   await sql`DELETE FROM profiles WHERE id = ${row.id}`;
   return true;
 }
@@ -261,14 +287,69 @@ export async function setHandle(token: string | null, handle: string): Promise<P
   }
 }
 
+// ---- Changing the email ---------------------------------------------------------
+
+/**
+ * Sends a code to the address a signed-in visitor wants to move their
+ * profile to; the change only happens once that code comes back
+ * (`confirmEmailChange`), so a profile can never point at an address its
+ * owner cannot open.
+ */
+export async function issueEmailChange(token: string | null, email: string, visitor: string): Promise<{ code: string } | "limited" | "taken" | "same" | null> {
+  const row = await memberRow(token);
+  if (!row) return null;
+  if (row.email === email) return "same";
+  const { sql } = db();
+  const [counts] = await sql`
+    SELECT
+      count(*) FILTER (WHERE email = ${email} AND created_at > now() - interval '15 minutes')::int AS mine,
+      count(*) FILTER (WHERE visitor = ${visitor} AND created_at > now() - interval '1 hour')::int AS visitor,
+      count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS everyone
+    FROM login_codes`;
+  if (counts.mine >= PER_EMAIL || counts.visitor >= PER_VISITOR || counts.everyone >= SITE_DAY) return "limited";
+  if ((await sql`SELECT 1 FROM profiles WHERE email = ${email}`).length > 0) return "taken";
+  const code = String(randomInt(0, 1000000)).padStart(6, "0");
+  await sql`
+    INSERT INTO login_codes (email, code_hash, token_hash, visitor, expires_at, change_for)
+    VALUES (${email}, ${codeHash(email, code)}, ${sha(randomBytes(32).toString("base64url"))}, ${visitor}, now() + make_interval(mins => ${CODE_MINUTES}), ${row.id})`;
+  return { code };
+}
+
+/** Moves the profile to the new address once its code checks out. The orders under the old address stay with the profile. */
+export async function confirmEmailChange(token: string | null, email: string, code: string): Promise<PublicProfile | "wrong_code" | "taken" | null> {
+  const row = await memberRow(token);
+  if (!row) return null;
+  const { sql } = db();
+  const rows = await sql`
+    UPDATE login_codes SET attempts = attempts + 1
+    WHERE id = (SELECT id FROM login_codes WHERE email = ${email} AND change_for = ${row.id} AND NOT used AND expires_at > now() ORDER BY created_at DESC LIMIT 1)
+    RETURNING id, code_hash, attempts`;
+  if (rows.length === 0 || (rows[0].attempts as number) > MAX_ATTEMPTS) return "wrong_code";
+  if (!sameHash(rows[0].code_hash as string, codeHash(email, code))) return "wrong_code";
+  if ((await sql`UPDATE login_codes SET used = true WHERE id = ${rows[0].id} AND NOT used RETURNING id`).length === 0) return "wrong_code";
+  try {
+    const [{ has_orders }] = await sql`SELECT (to_regclass('public.orders') IS NOT NULL) AS has_orders`;
+    if (has_orders) await sql`UPDATE orders SET profile_id = ${row.id} WHERE email = ${row.email} AND profile_id IS NULL`;
+    const [updated] = await sql`UPDATE profiles SET email = ${email} WHERE id = ${row.id} RETURNING *`;
+    return toProfile(updated);
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") return "taken";
+    throw error;
+  }
+}
+
 // ---- Orders, records, ranking --------------------------------------------------
 
+/** The profile's orders: those placed under its email, and those it claimed at sign-in. */
 export async function ordersFor(email: string): Promise<ProfileOrder[]> {
   const { sql, ready } = db();
   await ready;
   const [{ has_orders }] = await sql`SELECT (to_regclass('public.orders') IS NOT NULL) AS has_orders`;
   if (!has_orders) return [];
-  const rows = await sql`SELECT number, lines, items, total, created_at FROM orders WHERE email = ${email} ORDER BY created_at DESC LIMIT 50`;
+  const rows = await sql`
+    SELECT number, lines, items, total, created_at FROM orders
+    WHERE email = ${email} OR profile_id = (SELECT id FROM profiles WHERE email = ${email})
+    ORDER BY created_at DESC LIMIT 50`;
   return rows.map((r) => ({
     number: r.number as string,
     placedAt: new Date(r.created_at as string).toISOString(),
@@ -366,20 +447,25 @@ export async function boards(): Promise<Boards> {
 
 // ---- Email ---------------------------------------------------------------------
 
-/** Emails the sign-in code and link. Returns false (without throwing) if the provider refuses. */
-export async function sendCode(email: string, code: string, link: string) {
+/**
+ * Emails a code: to sign in (with the one-click `link`), or, with no link,
+ * to confirm the new address of a profile. Returns false (without throwing)
+ * if the provider refuses.
+ */
+export async function sendCode(email: string, code: string, link: string | null) {
+  const title = link ? "your sign-in code" : "confirm your new email";
   const html = `<div style="font-family:ui-monospace,Menlo,monospace;font-size:14px;color:#101113;max-width:480px">
-<h2 style="font-family:Impact,sans-serif;font-weight:400;font-size:28px;margin:0 0 12px">RECTANGLE'S — YOUR SIGN-IN CODE</h2>
+<h2 style="font-family:Impact,sans-serif;font-weight:400;font-size:28px;margin:0 0 12px">RECTANGLE'S — ${title.toUpperCase()}</h2>
 <p style="margin:0 0 12px">Type this code in the profile panel:</p>
 <p style="font-size:34px;letter-spacing:8px;font-weight:700;margin:0 0 16px">${code}</p>
-<p style="margin:0 0 16px">Or open the store already signed in: <a href="${link}" style="color:#165dfa">sign in to Rectangle's</a></p>
+${link ? `<p style="margin:0 0 16px">Or open the store already signed in: <a href="${link}" style="color:#165dfa">sign in to Rectangle's</a></p>` : ""}
 <p style="margin:0;color:#6b7076">Valid for ${CODE_MINUTES} minutes, one use. If you did not ask for it, ignore this email: nothing happens without the code.</p>
 </div>`;
   const text = [
-    "Rectangle's — your sign-in code",
+    `Rectangle's — ${title}`,
     "",
     `Code: ${code}`,
-    `Or open the store already signed in: ${link}`,
+    ...(link ? [`Or open the store already signed in: ${link}`] : []),
     "",
     `Valid for ${CODE_MINUTES} minutes, one use. If you did not ask for it, ignore this email.`,
   ].join("\n");
@@ -390,7 +476,7 @@ export async function sendCode(email: string, code: string, link: string) {
       body: JSON.stringify({
         from: process.env.ORDER_NOTIFY_FROM || "Rectangle's <onboarding@resend.dev>",
         to: [email],
-        subject: `Rectangle's — sign-in code ${code}`,
+        subject: link ? `Rectangle's — sign-in code ${code}` : `Rectangle's — confirm your new email: ${code}`,
         html,
         text,
       }),

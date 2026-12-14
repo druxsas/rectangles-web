@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { scrollToSection } from "@/components/smooth-scroll";
+import { KEYFRAMES } from "@/scenes/store/keyframes";
+import { useCheckout } from "@/stores/checkout";
 import { driveTime, useProfile, type Boards, type ProfileOrder, type PublicProfile, type Stats } from "@/stores/profile";
 
 /**
@@ -9,8 +12,10 @@ import { driveTime, useProfile, type Boards, type ProfileOrder, type PublicProfi
  *
  * Signed out: an email field, then the six-digit code that was mailed (or
  * the link in that email, which lands here already signed in — `?login=`).
- * First time in: pick the handle shown in the ranking. After that: arcade
- * records, purchases and the store's ranking, plus sign out and delete.
+ * First time in: pick the handle shown in the ranking. After that: the way
+ * on (play the arcades, go to the shop), arcade records, purchases, the
+ * store's ranking, and Settings (handle, email, delete). Signing out is in
+ * the footer; signing in again takes the email and a new code.
  */
 
 const INK = "#0d0e10";
@@ -29,6 +34,8 @@ const ERRORS: Record<string, string> = {
   handle_invalid: "Use 3 to 14 letters, numbers or underscores.",
   handle_reserved: "That handle is not available. Try another one.",
   handle_taken: "Someone already plays under that handle. Try another one.",
+  email_taken: "Another profile already uses that email.",
+  email_same: "That is already your email.",
 };
 const explain = (code: string) => ERRORS[code] ?? ERRORS.unavailable;
 
@@ -60,6 +67,7 @@ function SignIn({ pendingGames }: { pendingGames: number }) {
   const [website, setWebsite] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const hasBought = useCheckout((s) => s.orders.length > 0);
 
   const ask = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -86,13 +94,20 @@ function SignIn({ pendingGames }: { pendingGames: number }) {
   return (
     <div className="profile-body">
       <Label>Profile</Label>
-      <h2 className="profile-title">{step === "email" ? "Keep your records." : "Check your email."}</h2>
+      <h2 className="profile-title">{step === "email" ? (hasBought ? "Keep your records." : "Sign in.") : "Check your email."}</h2>
       {step === "email" ? (
         <form onSubmit={ask} className="profile-form">
-          <p className="profile-copy">
-            A profile keeps your purchases and your arcade records together, and puts your handle in the store&apos;s ranking. Sign in with the email you
-            used at the counter: no password, we send you a code.
-          </p>
+          {hasBought ? (
+            <p className="profile-copy">
+              A profile keeps your purchases and your arcade records together, and puts your handle in the store&apos;s ranking. Use an email you can
+              open now: no password, we send you a code.
+            </p>
+          ) : (
+            <p className="profile-copy">
+              Already have a profile? Type its email and we send you a code: no password. New here? Profiles are created after a first purchase at the
+              counter.
+            </p>
+          )}
           {pendingGames > 0 && (
             <p className="profile-note">
               {pendingGames} {pendingGames === 1 ? "game" : "games"} played in this browser will be added to your profile.
@@ -125,8 +140,7 @@ function SignIn({ pendingGames }: { pendingGames: number }) {
       ) : (
         <form onSubmit={confirm} className="profile-form">
           <p className="profile-copy">
-            If <strong style={{ color: PAPER }}>{email.trim()}</strong> has made a purchase here, a six-digit code is on its way. It is valid for ten
-            minutes.
+            A six-digit code is on its way to <strong style={{ color: PAPER }}>{email.trim()}</strong>. It is valid for ten minutes.
           </p>
           <label className="profile-field">
             <span>Code</span>
@@ -162,7 +176,7 @@ function SignIn({ pendingGames }: { pendingGames: number }) {
               Use another email
             </button>
           </div>
-          <p className="profile-small">No email? Codes only go to addresses that have completed a purchase at the counter. Check the spam folder too.</p>
+          <p className="profile-small">Nothing after a minute? Check the spam folder, or ask for a new code. Codes are sent to visitors who have completed a purchase at the counter.</p>
         </form>
       )}
     </div>
@@ -318,16 +332,217 @@ function Ranking({ boards, me }: { boards: Boards; me: string | null }) {
   );
 }
 
-const TABS = ["Records", "Purchases", "Ranking"] as const;
+/** One row of Settings: what it is, its current value, and the form that changes it. */
+function Setting({ title, value, children }: { title: string; value?: string; children: ReactNode }) {
+  return (
+    <section className="profile-setting">
+      <Label>{title}</Label>
+      {value ? <p className="profile-setting-value">{value}</p> : null}
+      {children}
+    </section>
+  );
+}
+
+function HandleSetting({ current }: { current: string }) {
+  const setHandle = useProfile((s) => s.setHandle);
+  const [handle, setValue] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    const error = await setHandle(handle);
+    setBusy(false);
+    if (error) setProblem(error);
+    else setSaved(true);
+  };
+  return (
+    <Setting title="Handle">
+      <form onSubmit={save} className="profile-inline">
+        <label className="profile-field">
+          <input
+            aria-label="Handle"
+            required
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            maxLength={14}
+            value={handle}
+            onChange={(e) => {
+              setSaved(false);
+              setValue(e.target.value.replace(/[^A-Za-z0-9_]/g, "").slice(0, 14));
+            }}
+          />
+        </label>
+        <button type="submit" className="profile-secondary" disabled={busy || handle.length < 3 || handle === current} data-cursor="hover">
+          {busy ? "Saving…" : saved && handle === current ? "Saved" : "Save"}
+        </button>
+      </form>
+      {problem ? <Problem code={problem} /> : <p className="profile-small">The name on your card and in the ranking. 3 to 14 letters, numbers or underscores.</p>}
+    </Setting>
+  );
+}
+
+function EmailSetting({ current }: { current: string }) {
+  const requestChange = useProfile((s) => s.requestEmailChange);
+  const confirmChange = useProfile((s) => s.confirmEmailChange);
+  const [step, setStep] = useState<"idle" | "email" | "code">("idle");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const ask = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    const error = await requestChange(email.trim());
+    setBusy(false);
+    if (error) return setProblem(error);
+    setCode("");
+    setStep("code");
+  };
+  const confirm = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    const error = await confirmChange(email.trim().toLowerCase(), code);
+    setBusy(false);
+    if (error) return setProblem(error);
+    setStep("idle");
+    setEmail("");
+  };
+
+  return (
+    <Setting title="Email" value={current}>
+      {step === "idle" && (
+        <>
+          <button type="button" className="profile-secondary" onClick={() => setStep("email")} data-cursor="hover">
+            Change email
+          </button>
+          <p className="profile-small">Used to sign you in and to find your orders. Never shown to anyone.</p>
+        </>
+      )}
+      {step === "email" && (
+        <>
+          <form onSubmit={ask} className="profile-inline">
+            <label className="profile-field">
+              <input aria-label="New email" type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="new@example.com" />
+            </label>
+            <button type="submit" className="profile-secondary" disabled={busy} data-cursor="hover">
+              {busy ? "Sending…" : "Send code"}
+            </button>
+          </form>
+          {problem ? <Problem code={problem} /> : <p className="profile-small">We send a code to the new address. Your email changes only after you type it here.</p>}
+        </>
+      )}
+      {step === "code" && (
+        <>
+          <form onSubmit={confirm} className="profile-inline">
+            <label className="profile-field">
+              <input
+                aria-label="Code"
+                className="profile-code-small"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                required
+                autoFocus
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="000000"
+              />
+            </label>
+            <button type="submit" className="profile-secondary" disabled={busy || code.length !== 6} data-cursor="hover">
+              {busy ? "Checking…" : "Confirm"}
+            </button>
+          </form>
+          {problem ? <Problem code={problem} /> : <p className="profile-small">Code sent to {email.trim()}. Valid for ten minutes.</p>}
+        </>
+      )}
+      {step !== "idle" && (
+        <div className="profile-links" style={{ justifyContent: "flex-start" }}>
+          <button
+            type="button"
+            onClick={() => {
+              setStep("idle");
+              setProblem(null);
+            }}
+            data-cursor="hover"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+    </Setting>
+  );
+}
+
+function DeleteSetting() {
+  const remove = useProfile((s) => s.remove);
+  const [confirming, setConfirming] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <Setting title="Delete profile">
+      <p className="profile-small">Removes your handle, your records and your place in the ranking for good. Orders already sent to the studio are kept by the studio.</p>
+      {confirming ? (
+        <div className="profile-inline" style={{ justifyContent: "flex-start" }}>
+          <button
+            type="button"
+            className="profile-secondary profile-danger"
+            onClick={async () => {
+              const error = await remove();
+              if (error) setProblem(error);
+            }}
+            data-cursor="hover"
+          >
+            Yes, delete it
+          </button>
+          <button type="button" className="profile-secondary" onClick={() => setConfirming(false)} data-cursor="hover">
+            Keep my profile
+          </button>
+        </div>
+      ) : (
+        <button type="button" className="profile-secondary profile-danger" onClick={() => setConfirming(true)} data-cursor="hover">
+          Delete profile
+        </button>
+      )}
+      {problem && <Problem code={problem} />}
+    </Setting>
+  );
+}
+
+function Settings({ profile }: { profile: PublicProfile }) {
+  return (
+    <div className="profile-settings">
+      <HandleSetting key={profile.handle} current={profile.handle ?? ""} />
+      <EmailSetting key={profile.email} current={profile.email} />
+      <DeleteSetting />
+    </div>
+  );
+}
+
+const TABS = ["Records", "Purchases", "Ranking", "Settings"] as const;
+const GAMES = KEYFRAMES.findIndex((k) => k.id === "games");
+const SHOP = KEYFRAMES.findIndex((k) => k.id === "shop");
 
 function Member({ profile }: { profile: PublicProfile }) {
   const orders = useProfile((s) => s.orders);
   const boards = useProfile((s) => s.boards);
   const signOut = useProfile((s) => s.signOut);
-  const remove = useProfile((s) => s.remove);
+  const close = useProfile((s) => s.closePanel);
   const [tab, setTab] = useState<(typeof TABS)[number]>("Records");
-  const [confirming, setConfirming] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+
+  /** Close the card and walk to a stop: the card is a place to come back to, not the end of the visit. */
+  const goTo = (stop: number) => {
+    close();
+    window.setTimeout(() => scrollToSection(stop), 200);
+  };
 
   return (
     <>
@@ -335,6 +550,14 @@ function Member({ profile }: { profile: PublicProfile }) {
         <Label>Member card · since {formatDay(profile.since)}</Label>
         <h2 className="profile-handle">{profile.handle}</h2>
         <p className="profile-email">{profile.email}</p>
+        <div className="profile-actions">
+          <button type="button" className="profile-primary" onClick={() => goTo(GAMES)} data-cursor="hover">
+            Play the arcades
+          </button>
+          <button type="button" className="profile-secondary" onClick={() => goTo(SHOP)} data-cursor="hover">
+            Go to the shop
+          </button>
+        </div>
       </header>
       <div role="tablist" className="profile-tabs">
         {TABS.map((t) => (
@@ -348,40 +571,14 @@ function Member({ profile }: { profile: PublicProfile }) {
         {tab === "Records" && <Records stats={profile.stats} />}
         {tab === "Purchases" && <Purchases orders={orders} />}
         {tab === "Ranking" && <Ranking boards={boards} me={profile.handle} />}
+        {tab === "Settings" && <Settings profile={profile} />}
       </div>
       <footer className="profile-foot">
-        {confirming ? (
-          <>
-            <p className="profile-small" style={{ margin: 0, flex: 1 }}>
-              Delete the profile, its handle and its records for good? Orders already sent to the studio are kept by the studio.
-            </p>
-            <button
-              type="button"
-              className="profile-danger"
-              onClick={async () => {
-                const error = await remove();
-                if (error) setProblem(error);
-              }}
-              data-cursor="hover"
-            >
-              Delete
-            </button>
-            <button type="button" onClick={() => setConfirming(false)} data-cursor="hover">
-              Keep
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" onClick={() => signOut()} data-cursor="hover">
-              Sign out
-            </button>
-            <button type="button" onClick={() => setConfirming(true)} data-cursor="hover">
-              Delete profile
-            </button>
-          </>
-        )}
+        <button type="button" onClick={() => signOut()} data-cursor="hover">
+          Sign out
+        </button>
+        <span className="profile-small">Signing in again takes your email and a new code.</span>
       </footer>
-      {problem && <Problem code={problem} />}
     </>
   );
 }
@@ -493,7 +690,7 @@ export function ProfilePanel() {
 .profile-links button,.profile-foot button{font-family:var(--font-mono),ui-monospace,monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:${MUTED};text-decoration:underline;text-underline-offset:4px;transition:color 160ms ease}
 .profile-links button:hover,.profile-foot button:hover{color:${PAPER}}
 .profile-tabs{display:flex;gap:22px;padding:0 28px;border-bottom:1px solid rgba(247,247,243,.14)}
-.profile-tabs button{padding:10px 0 11px;margin-bottom:-1px;border-bottom:2px solid transparent;font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${MUTED};transition:color 160ms ease}
+.profile-tabs button{white-space:nowrap;padding:10px 0 11px;margin-bottom:-1px;border-bottom:2px solid transparent;font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${MUTED};transition:color 160ms ease}
 .profile-tabs button:hover{color:${PAPER}}
 .profile-tabs button[aria-selected="true"]{color:${PAPER};border-bottom-color:${COBALT}}
 .profile-tabs + .profile-body{padding-top:20px;padding-bottom:20px;min-height:292px}
@@ -520,14 +717,33 @@ export function ProfilePanel() {
 .profile-board li:first-child span:first-child{color:${COBALT}}
 .profile-board li[data-me]{background:rgba(22,93,250,.2)}
 .profile-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 28px 18px;border-top:1px solid rgba(247,247,243,.14)}
-.profile-foot .profile-danger{color:#ff8f93}
-.profile-foot + .profile-problem{margin:0;padding:0 28px 16px}
+.profile-actions{display:flex;gap:10px;margin-top:16px}
+.profile-actions button{flex:1;height:44px}
+.profile-secondary{height:48px;padding:0 16px;border-radius:2px;border:1px solid rgba(247,247,243,.45);color:${PAPER};white-space:nowrap;
+  font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;transition:border-color 160ms ease,opacity 160ms ease}
+.profile-secondary:hover:not(:disabled){border-color:${PAPER}}
+.profile-secondary:disabled{opacity:.4}
+.profile-secondary.profile-danger{color:#ff8f93;border-color:rgba(255,143,147,.5)}
+.profile-secondary.profile-danger:hover{border-color:#ff8f93}
+.profile-settings{display:flex;flex-direction:column}
+.profile-setting{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:18px 0;border-bottom:1px solid rgba(247,247,243,.14)}
+.profile-setting:first-child{padding-top:0}
+.profile-setting:last-child{border-bottom:0;padding-bottom:0}
+.profile-setting-value{margin:-4px 0 0;font-family:var(--font-mono),ui-monospace,monospace;font-size:14px;overflow-wrap:anywhere}
+.profile-setting .profile-problem{margin:0}
+.profile-inline{display:flex;gap:10px;width:100%}
+.profile-inline .profile-field{flex:1;min-width:0}
+.profile-field input.profile-code-small{font-family:var(--font-mono),ui-monospace,monospace;letter-spacing:.3em}
+.profile-foot .profile-small{text-align:right}
 @media (max-width: 767px){
   .profile{padding:72px 12px 16px}
   .profile-body,.profile-head{padding-left:20px;padding-right:20px}
   .profile-tabs,.profile-foot{padding-left:20px;padding-right:20px}
+  .profile-tabs{gap:0;justify-content:space-between}
+  .profile-tabs button{white-space:nowrap;font-size:11px;letter-spacing:.06em}
+  .profile-actions button{padding:0 8px;font-size:11px;letter-spacing:.06em;white-space:nowrap}
   .profile-title{font-size:38px}
-  .profile-handle{font-size:46px}
+  .profile-handle{font-size:min(46px,10.5vw)}
 }
 @media (prefers-reduced-motion: reduce){.profile-panel,.profile-scrim{transition:none}}
 `}</style>

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { onGameResult, type GameResult } from "@/games/results";
+import { useCheckout } from "@/stores/checkout";
 import type { Boards, ImportTotals, ProfileOrder, PublicProfile, Stats } from "@/server/profiles";
 
 /**
@@ -39,7 +40,7 @@ const hasPending = (p: ImportTotals) => p.rumble.wins + p.rumble.losses + p.driv
 
 type Answer = { ok?: boolean; error?: string; profile?: PublicProfile | null; orders?: ProfileOrder[]; boards?: Boards; available?: boolean };
 
-async function call(path: string, method: "GET" | "POST" | "PATCH" | "DELETE", body?: unknown): Promise<Answer> {
+async function call(path: string, method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", body?: unknown): Promise<Answer> {
   try {
     const res = await fetch(path, {
       method,
@@ -76,6 +77,9 @@ type ProfileState = {
   requestCode: (email: string, website: string) => Promise<string | null>;
   verify: (proof: { email: string; code: string } | { token: string }) => Promise<string | null>;
   setHandle: (handle: string) => Promise<string | null>;
+  /** Moving the profile to another address: a code goes to the new one, and confirming it makes the change. */
+  requestEmailChange: (email: string) => Promise<string | null>;
+  confirmEmailChange: (email: string, code: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   remove: () => Promise<string | null>;
   report: (result: GameResult) => void;
@@ -124,7 +128,15 @@ export const useProfile = create<ProfileState>()(
           await handOver();
         },
 
-        requestCode: async (email, website) => (await call("/api/profile/login", "POST", { email, website })).error ?? null,
+        // The receipts of this browser's purchases go along: they show the visitor has bought here,
+        // whatever address the order was placed under, and end up on the profile.
+        requestCode: async (email, website) => {
+          const orders = useCheckout
+            .getState()
+            .orders.slice(-10)
+            .map((o) => o.number);
+          return (await call("/api/profile/login", "POST", { email, website, orders })).error ?? null;
+        },
 
         verify: async (proof) => {
           const a = await call("/api/profile/verify", "POST", proof);
@@ -136,6 +148,15 @@ export const useProfile = create<ProfileState>()(
 
         setHandle: async (handle) => {
           const a = await call("/api/profile", "PATCH", { handle });
+          if (a.error) return a.error;
+          take(a);
+          return null;
+        },
+
+        requestEmailChange: async (email) => (await call("/api/profile/email", "POST", { email })).error ?? null,
+
+        confirmEmailChange: async (email, code) => {
+          const a = await call("/api/profile/email", "PUT", { email, code });
           if (a.error) return a.error;
           take(a);
           return null;

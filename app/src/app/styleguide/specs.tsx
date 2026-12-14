@@ -45,6 +45,7 @@ export function SpecsSection() {
             ["Direct flight", "1.5–3.2 s by distance"],
             ["Zoom onto the iMac", "1.3 s"],
             ["Store page change", "150 ms out · 380 ms in"],
+            ["Receipt", "760 ms out of the bag, and back into it"],
             ["Panels", "220–320 ms, cubic-bezier(.2,.7,.2,1)"],
             ["Reduced motion", "No draw-in, no pulses, instant pages"],
           ]}
@@ -64,7 +65,8 @@ export function SpecsSection() {
             ["Sign-in", "6-digit code or link by email, no password"],
             ["Code lifetime", "10 minutes, one use, 5 tries"],
             ["Session", "30 days, httpOnly cookie"],
-            ["Handle", "3–14 letters, numbers or underscores"],
+            ["Handle", "3–14 letters, numbers or underscores; change it in Settings"],
+            ["Email change", "Code sent to the new address; changes on confirm"],
             ["Ranking", "Top 10 per cabinet, handle and score only"],
             ["Payments", "None — every purchase is a demo"],
           ]}
