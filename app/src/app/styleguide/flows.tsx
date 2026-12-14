@@ -1,0 +1,253 @@
+import type { ReactNode } from "react";
+import { Chip } from "@/components/chip";
+import { Label, Section } from "./parts";
+
+/**
+ * User flows: what a visitor does, step by step, to get each thing the
+ * store offers. Each flow names the stop it starts at, what it ends with
+ * and where the result is kept.
+ */
+
+type Flow = {
+  id: string;
+  title: string;
+  /** The stop where it starts, as the menu names it. */
+  stop: string;
+  /** Anchor of that stop on the home page. */
+  anchor: string;
+  intro: string;
+  steps: [title: string, detail: string][];
+  result: string;
+  kept: string;
+  extra?: ReactNode;
+};
+
+function Keys({ rows }: { rows: [string, string][] }) {
+  return (
+    <dl className="grid sm:grid-cols-2 gap-x-8">
+      {rows.map(([action, keys]) => (
+        <div key={action} className="flex items-baseline justify-between gap-4 py-1.5 border-b border-line">
+          <dt className="text-body-sm text-fg-secondary">{action}</dt>
+          <dd className="m-0 flex gap-1 flex-wrap justify-end">
+            {keys.split(" ").map((k, i) => (
+              <kbd key={i} className="font-mono text-[11px] px-1.5 py-0.5 border border-line-strong rounded-xs bg-surface-muted">
+                {k}
+              </kbd>
+            ))}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const FLOWS: Flow[] = [
+  {
+    id: "flow-rumble",
+    title: "Play Rooftop Rumble",
+    stop: "03 Games",
+    anchor: "games",
+    intro: "A one-on-one fight on a rooftop, best of three rounds against the clock. One player fights the CPU; two share the keyboard or use controllers.",
+    steps: [
+      ["Walk to Games", "Scroll, or pick 03 Games in the menu."],
+      ["Pick cabinet 01", "Click the Play ring above the cabinet by the window. The camera moves square onto its screen."],
+      ["Set the players", "One or two; keyboard or controller for each. The layout lights up as you press, so you can check your keys."],
+      ["Start", "Press Start (Enter). Rounds are called on screen; the third is the Last Round."],
+      ["Win two rounds", "Blocks are held and only stop attacks at their own height. Down, then forward + high punch throws a fireball."],
+      ["Finish it", "After the K.O., get close and press any button to throw them off the roof."],
+    ],
+    result: "YOU WIN or YOU LOSE on the cabinet. A fight against the CPU counts as a win or a loss in your records.",
+    kept: "This browser straight away; your profile once you are signed in.",
+    extra: (
+      <Keys
+        rows={[
+          ["Move, jump, crouch", "← → ↑ ↓"],
+          ["High punch · block · kick", "A S D"],
+          ["Low punch · block · kick", "Z X C"],
+          ["Start", "Enter"],
+          ["Two players — P1", "W A S D + R T Y / F G H"],
+          ["Two players — P2", "Arrows + U I O / J K L"],
+        ]}
+      />
+    ),
+  },
+  {
+    id: "flow-drive",
+    title: "Play Night Drive",
+    stop: "03 Games",
+    anchor: "games",
+    intro: "Three laps of a night circuit against three rivals. The map shows the track and where everyone is.",
+    steps: [
+      ["Walk to Games", "Scroll, or pick 03 Games in the menu."],
+      ["Pick cabinet 02", "Click the Play ring above the cabinet on the skate side."],
+      ["Set the players", "One or two, keyboard or controller. Two players race on a split screen."],
+      ["Start", "Press Start (Enter) and wait for the count: 3, 2, 1, GO!"],
+      ["Race three laps", "Hold accelerate, brake into the curves, and spend your three nitros on the straights."],
+      ["Read the results", "The table lists every car with its time. Press Start to race again."],
+    ],
+    result: "Your place and your time. Racing alone, the race is counted and a faster time replaces your best.",
+    kept: "This browser straight away; your profile once you are signed in.",
+    extra: (
+      <Keys
+        rows={[
+          ["Steer", "← →"],
+          ["Accelerate", "Z"],
+          ["Brake", "X"],
+          ["Nitro (3 per race)", "A"],
+          ["Start", "Enter"],
+        ]}
+      />
+    ),
+  },
+  {
+    id: "flow-record",
+    title: "Save your record",
+    stop: "Any",
+    anchor: "games",
+    intro: "Records are made the moment a single-player game ends. A profile carries them to any device and puts your handle in the store's ranking.",
+    steps: [
+      ["Play against the CPU", "Every finished single-player game is counted in this browser, signed in or not."],
+      ["Buy something", "Profiles are offered after a purchase: the sign-in code only goes to an email that has an order."],
+      ["Open Profile", "The pill in the menu, or Create your profile on your way out of the store."],
+      ["Confirm your email", "Type the email from the checkout. A six-digit code arrives; type it, or use the link in that email."],
+      ["Pick your handle", "3 to 14 letters, numbers or underscores. It is the only thing other visitors see."],
+      ["See your card", "Records, Purchases and Ranking. Games played before signing in are added by themselves."],
+    ],
+    result: "A member card with your wins, losses, streaks and best time, and your place in the top 10 of each cabinet.",
+    kept: "The store's database. Sign out or delete the profile from the card at any time.",
+  },
+  {
+    id: "flow-deck",
+    title: "Customize a deck, save it, buy it",
+    stop: "04 Skate",
+    anchor: "skate",
+    intro: "Every complete on the wall is the same board with a different graphic. Taken off the wall it can be changed part by part, kept, shared and bought.",
+    steps: [
+      ["Pick a deck", "Click a complete on the wall. It floats in front of you; drag anywhere to turn it."],
+      ["Take it apart", "Exploded view separates deck, grip, trucks, wheels and hardware."],
+      ["Make it yours", "Step through the graphics, then choose truck finish, wheel colour, the colour of the top and a grip mark at the nose or the tail."],
+      ["Name and save", "Type a name and press Save setup. Close without saving and the store asks first."],
+      ["Share it", "Share gives a link that shows your setup on the wall to whoever opens it."],
+      ["Add to cart", "The price pill under the deck. It goes in as the Complete, with your choices listed."],
+      ["Pay at the counter", "Checkout happens on the iMac — see Buy from the store."],
+    ],
+    result: "Your setup hanging on the wall in place of the stock one, and a Complete in the cart described exactly as you built it.",
+    kept: "Saved setups: this browser, and the link. The purchase: your receipt and your profile.",
+  },
+  {
+    id: "flow-music",
+    title: "Play music",
+    stop: "05 Music",
+    anchor: "music",
+    intro: "The turntable plays the shop's playlist, Rectangle's Sessions, through Spotify's own player.",
+    steps: [
+      ["Walk to Music", "Scroll, or pick 05 Music in the menu."],
+      ["Click the turntable", "The camera moves onto it, the record spins and the playlist window opens."],
+      ["Pick a track", "It plays right there. Signed in to Spotify you hear full tracks; otherwise 30-second previews."],
+      ["Keep walking", "Close the window and the music goes on through the store."],
+      ["Pause or come back", "The small pill pauses and resumes, and brings the playlist back."],
+    ],
+    result: "Music for the rest of the visit.",
+    kept: "Nothing: playback belongs to Spotify. There is no volume control here — pause is the silence.",
+  },
+  {
+    id: "flow-store",
+    title: "Buy from the store",
+    stop: "07 Shop",
+    anchor: "shop",
+    intro: "The iMac behind the counter runs the online store. On a computer the page is on its display; on a phone it opens full screen.",
+    steps: [
+      ["Click the iMac", "The camera moves in to the screen. Back to the space, or Esc, returns you to the shop floor."],
+      ["Find something", "Browse Selected finds or filter by collection, then open a product."],
+      ["Choose and add", "Colour, size and quantity where they apply, then Add to cart."],
+      ["Check out", "Cart, then Checkout: a name for pick-up, your email and your consent to send the order."],
+      ["Complete the demo purchase", "No card is asked for and nothing is charged."],
+      ["Pick up your bag", "William slides the bag across the counter. Take your bag, then leave the store."],
+      ["Keep the receipt", "It opens by itself outside, and stays one tap away under Receipt in the menu."],
+    ],
+    result: "A bag in hand, a receipt per purchase, and the way out of the store unlocked.",
+    kept: "The order goes to the studio; receipts stay in this browser and on your profile.",
+  },
+  {
+    id: "flow-apparel",
+    title: "Buy a tee or a hoodie",
+    stop: "06 Apparel",
+    anchor: "apparel",
+    intro: "Four collections hang on the steel: a tee on the top row and its hoodie below, each with the collection's print.",
+    steps: [
+      ["Walk to Apparel", "Scroll, or pick 06 Apparel in the menu."],
+      ["Pick a garment", "Click it. It comes off its peg and turns in front of you; drag to see the back print."],
+      ["Choose the colour", "Off-white or black. The garment changes as you choose."],
+      ["Choose the size", "S to XL."],
+      ["Add to cart", "The price pill under the garment. Add another to take more than one."],
+      ["Pay at the counter", "Checkout happens on the iMac — see Buy from the store."],
+    ],
+    result: "The garment in your cart in the colour and size you chose.",
+    kept: "The cart lasts for the visit; the purchase stays on your receipt and your profile.",
+  },
+];
+
+export function FlowsSection() {
+  return (
+    <Section
+      id="flows"
+      title="User flows"
+      subtitle="What a visitor does to get each thing the store offers. Steps use the words on screen, so the guide and the interface can be checked against each other."
+    >
+      <nav className="mb-10 flex flex-wrap gap-2" aria-label="Flows">
+        {FLOWS.map((f, i) => (
+          <a key={f.id} href={`#${f.id}`} className="font-mono text-mono-sm uppercase px-2.5 py-1 border border-line rounded-xs text-fg-secondary hover:text-fg hover:border-line-strong">
+            {String(i + 1).padStart(2, "0")} {f.title}
+          </a>
+        ))}
+      </nav>
+      <div className="space-y-14">
+        {FLOWS.map((f, i) => (
+          <article key={f.id} id={f.id} className="scroll-mt-24">
+            <header className="flex items-start justify-between gap-6 flex-wrap">
+              <div className="max-w-2xl">
+                <p className="font-mono text-mono-sm text-accent uppercase tracking-wide">Flow {String(i + 1).padStart(2, "0")}</p>
+                <h3 className="font-display text-heading-lg font-black uppercase tracking-tight mt-1">{f.title}</h3>
+                <p className="mt-2 text-body-md text-fg-secondary">{f.intro}</p>
+              </div>
+              <div className="flex items-center gap-3 flex-wrap">
+                <Chip tone="neutral">Starts at · {f.stop}</Chip>
+                <a href={`/#section-${f.anchor}`} className="font-mono text-mono-sm uppercase underline underline-offset-4 text-fg-secondary hover:text-fg">
+                  Open the store there →
+                </a>
+              </div>
+            </header>
+
+            <ol className="mt-6 grid sm:grid-cols-2 lg:grid-cols-3 border-t border-l border-line list-none p-0">
+              {f.steps.map(([title, detail], n) => (
+                <li key={title} className="bg-surface p-5 border-r border-b border-line">
+                  <span className="font-display text-heading-md font-black text-accent leading-none">{n + 1}</span>
+                  <p className="mt-2 font-sans text-body-md font-semibold leading-snug">{title}</p>
+                  <p className="mt-1 text-body-sm text-fg-secondary">{detail}</p>
+                </li>
+              ))}
+            </ol>
+
+            <div className="mt-4 grid md:grid-cols-2 gap-4">
+              <div className="border border-line rounded-sm p-4">
+                <Label>Ends with</Label>
+                <p className="mt-2 text-body-sm">{f.result}</p>
+              </div>
+              <div className="border border-line rounded-sm p-4">
+                <Label>Where it is kept</Label>
+                <p className="mt-2 text-body-sm">{f.kept}</p>
+              </div>
+            </div>
+
+            {f.extra ? (
+              <div className="mt-4 border border-line rounded-sm p-4">
+                <Label>Keyboard, one player</Label>
+                <div className="mt-2">{f.extra}</div>
+              </div>
+            ) : null}
+          </article>
+        ))}
+      </div>
+    </Section>
+  );
+}

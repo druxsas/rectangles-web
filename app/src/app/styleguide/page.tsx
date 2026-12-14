@@ -1,10 +1,15 @@
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { AssetsSection } from "./assets";
+import { FlowsSection } from "./flows";
+import { InterfaceSections } from "./interface";
+import { Section } from "./parts";
+import { SpecsSection } from "./specs";
 
 export const metadata = {
   title: "Styleguide — Rectangle's",
-  description: "Design foundations and component showcase.",
+  description: "Foundations, components, assets, specs and user flows of the Rectangle's store.",
 };
 
 // ----- Data drives the showcase. Keep in sync with tokens/*.json -----
@@ -57,24 +62,17 @@ const SPACE_STEPS = [
   { tok: "space-24", px: "96" },
 ];
 
+const NAV: { title: string; items: [id: string, label: string][] }[] = [
+  { title: "Foundations", items: [["color-primitives", "Primitives"], ["color-semantic", "Semantic"], ["typography", "Type"], ["spacing", "Spacing"], ["radius", "Radius"]] },
+  { title: "Components", items: [["components", "Buttons"], ["status", "Chips"], ["scene-chrome", "Scene chrome"], ["store-ui", "Store UI"]] },
+  { title: "Assets", items: [["assets", "Assets"]] },
+  { title: "Specs", items: [["specs", "Specs"]] },
+  { title: "Flows", items: [["flows", "User flows"]] },
+];
+
 const RADII = ["none", "xs", "sm", "md", "lg", "full"];
 
 // --------------------------------------------------------------------
-
-function Section({ id, title, subtitle, children }: { id: string; title: string; subtitle?: string; children: React.ReactNode }) {
-  return (
-    <section id={id} className="scroll-mt-24 py-12 border-t border-line first:border-t-0 first:pt-0">
-      <header className="mb-8 flex items-baseline justify-between gap-4 flex-wrap">
-        <div>
-          <h2 className="font-display text-heading-lg font-black uppercase tracking-tight">{title}</h2>
-          {subtitle ? <p className="mt-1 text-body-sm text-fg-secondary max-w-xl">{subtitle}</p> : null}
-        </div>
-        <code className="font-mono text-mono-sm text-fg-muted uppercase">#{id}</code>
-      </header>
-      {children}
-    </section>
-  );
-}
 
 function PrimitiveScale({ label, prefix, stops }: { label: string; prefix: string; stops: string[] }) {
   return (
@@ -122,21 +120,28 @@ export default function StyleguidePage() {
           <p className="font-mono text-mono-sm text-fg-muted uppercase tracking-wide">Rectangle&apos;s · V0.1</p>
           <h1 className="font-display text-display-md font-black uppercase tracking-tight mt-2">Styleguide</h1>
           <p className="mt-2 text-body-md text-fg-secondary max-w-xl">
-            Foundations and components built from the brandbook tokens. Every color here is validated against WCAG 2.2 AA.
+            Foundations, components, assets, specs and user flows of the store, built from the brandbook tokens. Every color here is validated against WCAG 2.2 AA.
           </p>
         </div>
         <ThemeToggle />
       </header>
 
-      <nav className="my-8 flex flex-wrap gap-2">
-        {["color-primitives", "color-semantic", "typography", "spacing", "radius", "components", "status"].map((id) => (
-          <a
-            key={id}
-            href={`#${id}`}
-            className="font-mono text-mono-sm uppercase px-2.5 py-1 border border-line rounded-xs text-fg-secondary hover:text-fg hover:border-line-strong"
-          >
-            {id}
-          </a>
+      <nav className="my-8 grid sm:grid-cols-2 lg:grid-cols-5 gap-x-6 gap-y-5" aria-label="Styleguide sections">
+        {NAV.map((group) => (
+          <div key={group.title}>
+            <p className="font-mono text-mono-sm text-fg-muted uppercase tracking-wide mb-2">{group.title}</p>
+            <div className="flex flex-wrap gap-2">
+              {group.items.map(([id, label]) => (
+                <a
+                  key={id}
+                  href={`#${id}`}
+                  className="font-mono text-mono-sm uppercase px-2.5 py-1 border border-line rounded-xs text-fg-secondary hover:text-fg hover:border-line-strong"
+                >
+                  {label}
+                </a>
+              ))}
+            </div>
+          </div>
         ))}
       </nav>
 
@@ -232,6 +237,11 @@ export default function StyleguidePage() {
           <Chip tone="info">Demo only</Chip>
         </div>
       </Section>
+
+      <InterfaceSections />
+      <AssetsSection />
+      <SpecsSection />
+      <FlowsSection />
 
       <footer className="mt-16 pt-8 border-t border-line font-mono text-mono-sm text-fg-muted uppercase">
         <p>Source: tokens/*.json · Rebuild with pnpm tokens:build</p>
