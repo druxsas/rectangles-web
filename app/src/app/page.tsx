@@ -54,6 +54,7 @@ export default function Home() {
 
 
       <footer
+        data-site-footer
         className="relative z-30 px-6 md:px-12 py-6 font-mono text-mono-sm uppercase tracking-wide flex items-center justify-between"
         style={{ background: "rgba(10,11,13,0.72)", color: "#565c62", backdropFilter: "blur(4px)" }}
       >

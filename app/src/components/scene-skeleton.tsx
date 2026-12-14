@@ -23,6 +23,30 @@ export function SceneSkeleton() {
   const ready = useSceneReady((s) => s.ready);
   const progress = useProgress((s) => s.progress);
   const [gone, setGone] = useState(false);
+  // How much of the site footer is in view (reloading at the end of the walk
+  // lands on it): the progress line keeps clear of it instead of hiding behind.
+  const [footerLift, setFooterLift] = useState(0);
+
+  useEffect(() => {
+    if (gone) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const footer = document.querySelector("[data-site-footer]");
+      setFooterLift(footer ? Math.max(0, Math.round(window.innerHeight - footer.getBoundingClientRect().top)) : 0);
+    };
+    const queue = () => {
+      frame ||= window.requestAnimationFrame(measure);
+    };
+    queue();
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", queue);
+      window.removeEventListener("resize", queue);
+    };
+  }, [gone]);
 
   useEffect(() => {
     if (!ready) return;
@@ -73,8 +97,8 @@ export function SceneSkeleton() {
       </svg>
 
       <div
-        className="absolute left-1/2 -translate-x-1/2 bottom-10 font-mono text-mono-sm uppercase tracking-wide flex items-center gap-3"
-        style={{ color: "#8e9196" }}
+        className="absolute left-1/2 -translate-x-1/2 font-mono text-mono-sm uppercase tracking-wide flex items-center gap-3 whitespace-nowrap"
+        style={{ color: "#8e9196", bottom: 40 + footerLift }}
       >
         <span>Building the store</span>
         <span style={{ display: "inline-block", width: 120, height: 2, background: "rgba(247,247,243,0.15)", position: "relative" }}>
