@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { isInside } from "@/canvas/lookAround";
 import { useScroll } from "@/stores/scroll";
+import { SITE_COPYRIGHT, SITE_VERSION } from "@/lib/version";
 
 /**
  * The site footer: credit and the link to the styleguide.
@@ -34,8 +35,8 @@ export function SiteFooter() {
       }}
     >
       {/* Phones: one short line, so the footer stays below the caption's buttons. */}
-      <span className="md:hidden whitespace-nowrap overflow-hidden text-ellipsis">Fictional project · Daniel Rolón</span>
-      <span className="hidden md:inline">Rectangle&apos;s — fictional portfolio project by Daniel Rolón · V0.1</span>
+      <span className="md:hidden whitespace-nowrap overflow-hidden text-ellipsis">{SITE_COPYRIGHT} · Fictional</span>
+      <span className="hidden md:inline">{SITE_COPYRIGHT} · Rectangle&apos;s — fictional portfolio project · {SITE_VERSION}</span>
       <Link href="/styleguide" data-cursor="hover" tabIndex={outside ? 0 : -1} className="underline-offset-4 hover:underline shrink-0" style={{ color: "#f7f7f3" }}>
         Styleguide
       </Link>
