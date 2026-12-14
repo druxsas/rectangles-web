@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { scrollToSection } from "@/components/smooth-scroll";
+import { SITE_VERSION } from "@/lib/version";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { useCheckout } from "@/stores/checkout";
 import { useProfile } from "@/stores/profile";
@@ -131,7 +132,7 @@ export function SiteNav() {
               {handle ?? (hasOrder || signedIn ? "Profile" : "Sign in")}
             </button>
           <span className="font-mono text-mono-sm uppercase hidden sm:inline" style={{ color: "#565c62" }}>
-            V0.1
+            {SITE_VERSION}
           </span>
           {/* Mobile: hamburger */}
           <button
@@ -221,7 +222,7 @@ export function SiteNav() {
             {handle ? `Profile · ${handle}` : hasOrder || signedIn ? "Profile" : "Sign in"}
           </button>
         <p className="font-mono text-mono-sm uppercase mt-10" style={{ color: "#565c62" }}>
-          Rectangle&apos;s · V0.1
+          Rectangle&apos;s · {SITE_VERSION}
         </p>
       </div>
     </nav>
