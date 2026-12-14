@@ -23,8 +23,8 @@ export function SceneSkeleton() {
   const ready = useSceneReady((s) => s.ready);
   const progress = useProgress((s) => s.progress);
   const [gone, setGone] = useState(false);
-  // How much of the site footer is in view (reloading at the end of the walk
-  // lands on it): the progress line keeps clear of it instead of hiding behind.
+  // How much of the site footer is in view (it shows while the visitor is on
+  // the street): the progress line keeps clear of it instead of hiding behind.
   const [footerLift, setFooterLift] = useState(0);
 
   useEffect(() => {

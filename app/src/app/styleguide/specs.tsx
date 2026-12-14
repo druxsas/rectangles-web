@@ -13,7 +13,7 @@ export function SpecsSection() {
             ["Store shell", "12 × 10 × 4.2 m, real scale"],
             ["Units", "1 unit = 1 m, every model normalized"],
             ["Stops", `${KEYFRAMES.length} (${KEYFRAMES.filter((k) => !HIDDEN_IN_MENU.has(k.id)).length} in the menu)`],
-            ["Look-around", "±40° with the mouse, ±50° per arrow, 80° max"],
+            ["Look-around", "±50° per arrow or ← → key, never by mouse"],
             ["Accent light", "Cobalt at 5–10% of the picture"],
           ]}
         />
