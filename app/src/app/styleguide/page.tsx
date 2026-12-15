@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { SITE_COPYRIGHT, SITE_VERSION } from "@/lib/version";
 import { AssetsSection } from "./assets";
 import { FlowsSection } from "./flows";
@@ -137,7 +136,6 @@ export default function StyleguidePage() {
             Foundations, components, assets, specs and user flows of the store, built from the brandbook tokens. Every color here is validated against WCAG 2.2 AA.
           </p>
         </div>
-        <ThemeToggle />
       </header>
 
       <nav className="my-8 grid sm:grid-cols-2 lg:grid-cols-5 gap-x-6 gap-y-5" aria-label="Styleguide sections">

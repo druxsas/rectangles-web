@@ -91,6 +91,15 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
     lenis.on("scroll", emit);
     lenisInstance = lenis;
 
+    // <html> is locked to the viewport height, so Lenis' own observer never
+    // sees the page grow or change (route change, unlocked sections, late
+    // images) and keeps the old scroll limit. Watch <body> and re-measure.
+    const measure = new ResizeObserver(() => {
+      lenis.resize();
+      emit();
+    });
+    measure.observe(document.body);
+
     // Any manual scroll input cancels a direct flight (the camera then
     // eases back onto the regular path from wherever it is).
     const cancelTravel = () => {
@@ -113,6 +122,7 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
 
     return () => {
       cancelAnimationFrame(raf);
+      measure.disconnect();
       window.removeEventListener("wheel", cancelTravel);
       window.removeEventListener("touchstart", cancelTravel);
       window.removeEventListener("keydown", onKey);

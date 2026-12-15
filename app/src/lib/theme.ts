@@ -14,7 +14,14 @@
 export const THEME_MODES = ["light", "dark", "system"] as const;
 export type ThemeMode = (typeof THEME_MODES)[number];
 
-export const DEFAULT_THEME: ThemeMode = "system";
+/**
+ * The site ships dark only: the switch is hidden and a theme saved by an
+ * earlier visit is ignored. Set to `false` (and render <ThemeToggle />) to
+ * bring light / system back.
+ */
+export const THEME_LOCKED = true;
+
+export const DEFAULT_THEME: ThemeMode = "dark";
 export const STORAGE_KEY = "rectangles:theme";
 
 /**
@@ -27,7 +34,7 @@ export const STORAGE_KEY = "rectangles:theme";
 export const themeInitScript = `
 (function(){try{
   var k="${STORAGE_KEY}";
-  var m=localStorage.getItem(k);
+  var m=${THEME_LOCKED}?null:localStorage.getItem(k);
   var ok=m==="light"||m==="dark"||m==="system";
   document.documentElement.setAttribute("data-theme", ok?m:"${DEFAULT_THEME}");
 }catch(_){document.documentElement.setAttribute("data-theme","${DEFAULT_THEME}");}})();
