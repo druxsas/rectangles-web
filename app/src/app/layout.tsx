@@ -36,7 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     // flagged as a hydration mismatch.
     <html
       lang="en"
-      data-theme="system"
+      data-theme="dark"
       suppressHydrationWarning
       className={`${display.variable} ${sans.variable} ${mono.variable} h-full antialiased`}
       style={{ fontSynthesisWeight: "none" }}
