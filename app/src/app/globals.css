@@ -109,3 +109,18 @@ body {
   }
 }
 
+/* iOS zooms the page in when a field under 16px takes focus, and never zooms
+ * back out: from then on every fixed element (nav, footer, loader) is cut at
+ * the edges. `!important` because the panels size their fields themselves. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* A stray pinch does the same. One-finger scrolling stays (app/page.tsx). */
+html:has([data-walkthrough]) {
+  touch-action: pan-x pan-y;
+}

@@ -75,13 +75,13 @@ export function SceneCanvas() {
 
   if (!ready)
     return (
-      <div className="fixed inset-0 z-0" style={{ background: "#0a0b0d" }}>
+      <div data-walkthrough className="fixed inset-0 z-0" style={{ background: "#0a0b0d" }}>
         <SceneSkeleton />
       </div>
     );
 
   return (
-    <div className="fixed inset-0 z-0">
+    <div data-walkthrough className="fixed inset-0 z-0">
       <Canvas
         frameloop={warm ? "always" : "never"}
         dpr={[1, dpr]}

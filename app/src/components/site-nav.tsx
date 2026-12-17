@@ -57,8 +57,8 @@ export function SiteNav() {
   return (
     <nav aria-label="Primary" className="fixed top-0 left-0 right-0 z-40 pointer-events-none">
       <div
-        className="relative z-10 flex items-center justify-between px-6 md:px-10 py-4 backdrop-blur-sm"
-        style={{ background: "linear-gradient(180deg, rgba(10,11,13,0.72) 0%, rgba(10,11,13,0) 100%)" }}
+        // Phones: a fading overlay. Desktop: the same background as the site footer.
+        className="relative z-10 flex items-center justify-between px-6 md:px-10 py-4 bg-linear-to-b from-[rgba(10,11,13,0.72)] to-[rgba(10,11,13,0)] md:to-[rgba(10,11,13,0.72)] backdrop-blur-sm md:backdrop-blur-[4px]"
       >
         {/* Logo */}
         <a
@@ -85,9 +85,9 @@ export function SiteNav() {
                   onClick={() => go(kf.index)}
                   aria-current={active ? "step" : undefined}
                   className="px-2.5 py-1.5 tracking-wide transition-opacity"
-                  style={{ color: active ? "#f7f7f3" : "#8e9196", opacity: active ? 1 : 0.85 }}
+                  style={{ color: active ? "#f7f7f3" : "#c8cacf" }}
                 >
-                  <span style={{ color: active ? "#165dfa" : "#565c62" }}>{String(n + 1).padStart(2, "0")}</span>
+                  <span style={{ color: active ? "#165dfa" : "#8e9196" }}>{String(n + 1).padStart(2, "0")}</span>
                   <span className="ml-1.5">{kf.id}</span>
                 </button>
               </li>
@@ -131,7 +131,7 @@ export function SiteNav() {
             >
               {handle ?? (hasOrder || signedIn ? "Profile" : "Sign in")}
             </button>
-          <span className="font-mono text-mono-sm uppercase hidden sm:inline" style={{ color: "#565c62" }}>
+          <span className="font-mono text-mono-sm uppercase hidden sm:inline" style={{ color: "#8e9196" }}>
             {SITE_VERSION}
           </span>
           {/* Mobile: hamburger */}

@@ -5,14 +5,16 @@ import { scrollToSection } from "@/components/smooth-scroll";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { useCheckout } from "@/stores/checkout";
 import { useProfile } from "@/stores/profile";
+import { useSceneLoad } from "@/stores/sceneLoad";
 import { useReachableStops, useScroll } from "@/stores/scroll";
 import { useTravel } from "@/stores/travel";
 
 /**
  * Minimal DOM overlay for the immersive walkthrough.
  *
- * Stacked 100vh anchors (one per reachable keyframe — the handoff joins
- * after the demo checkout) give Lenis something to
+ * Stacked anchors, one screen each (svh: on phones 100vh runs on behind the
+ * browser bar, and took the captions with it). One per reachable keyframe —
+ * the handoff joins after the demo checkout. They give Lenis something to
  * scroll and the camera rig its progress. Each anchor shows a small
  * caption with the keyframe's title + body that fades based on how
  * centered the camera is on that stop.
@@ -24,7 +26,7 @@ import { useTravel } from "@/stores/travel";
  */
 
 const PAPER = "#f7f7f3";
-const MUTED = "#8e9196";
+const MUTED = "#a9acb1";
 const COBALT = "#165dfa";
 
 const ENTRANCE = KEYFRAMES.findIndex((k) => k.id === "entrance");
@@ -113,7 +115,7 @@ function Caption({ id, title, body, index, total, opacity, shift, active }: { id
   const purchase = usePurchaseCaption(id, active);
   return (
     <div
-      className="max-w-xl mx-6 md:mx-12 mb-14 md:mb-0 transition-opacity duration-500 ease-out"
+      className="max-w-xl mx-6 md:mx-12 mb-24 md:mb-28 transition-opacity duration-500 ease-out"
       style={{ opacity, transform: `translateY(${shift}px)` }}
     >
       <p className="font-mono text-mono-sm uppercase tracking-wide" style={{ color: MUTED }}>
@@ -125,7 +127,7 @@ function Caption({ id, title, body, index, total, opacity, shift, active }: { id
       >
         {title}
       </h2>
-      <p className="mt-3 text-body-md max-w-md" style={{ color: "#c8cacf" }}>
+      <p className="mt-3 text-body-md max-w-md" style={{ color: "#dcdedf" }}>
         {purchase?.body ?? body}
       </p>
       {purchase && (
@@ -133,6 +135,35 @@ function Caption({ id, title, body, index, total, opacity, shift, active }: { id
           {purchase.actions}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Darkens the bottom of the scene so the captions read over anything (the
+ * rug, the counter, the deck wall). It stays put between stops. Eased stops:
+ * no visible edge. Off while loading, where it would dim the progress line.
+ */
+function CaptionScrim() {
+  const ready = useSceneLoad((s) => s.ready);
+  return (
+    <div aria-hidden className="transition-opacity duration-700" style={{ opacity: ready ? 1 : 0 }}>
+      {/* Phones: the caption spans the screen, so does the gradient. */}
+      <div
+        className="md:hidden fixed inset-x-0 bottom-0 h-[56svh]"
+        style={{
+          background:
+            "linear-gradient(to top, rgba(10,11,13,.82) 0%, rgba(10,11,13,.74) 34%, rgba(10,11,13,.5) 60%, rgba(10,11,13,.2) 82%, rgba(10,11,13,0) 100%)",
+        }}
+      />
+      {/* Desktop: only the corner the caption sits in; the rest of the store keeps its light. */}
+      <div
+        className="hidden md:block fixed left-0 bottom-0 w-[min(1100px,75vw)] h-[min(640px,80svh)]"
+        style={{
+          background:
+            "radial-gradient(ellipse 100% 100% at 0% 100%, rgba(10,11,13,.88) 0%, rgba(10,11,13,.8) 30%, rgba(10,11,13,.52) 55%, rgba(10,11,13,.2) 78%, rgba(10,11,13,0) 100%)",
+        }}
+      />
     </div>
   );
 }
@@ -145,6 +176,7 @@ export function EditorialSections() {
 
   return (
     <div className="relative w-full pointer-events-none">
+      <CaptionScrim />
       {KEYFRAMES.slice(0, total).map((k, i) => {
         // 1 when the camera sits on this stop, 0 half a stop away.
         // During a direct jump only the origin and destination captions show.
@@ -157,7 +189,7 @@ export function EditorialSections() {
             key={k.id}
             id={`section-${k.id}`}
             aria-current={active ? "step" : undefined}
-            className="relative h-screen w-full flex items-end md:items-center"
+            className="relative h-svh w-full flex items-end"
           >
             <Caption
               id={k.id}

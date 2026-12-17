@@ -9,7 +9,8 @@ import { create } from "zustand";
  *          post stack, all accent lights, native DPR up to 2). Never
  *          degraded automatically — sharpness on retina screens matters.
  *   low  — phones / tablets (touch + small screen) or Save-Data: no
- *          shadows, a single cheap bloom pass, fewer lights, DPR ≤ 1.5.
+ *          shadows, a single cheap bloom pass, fewer lights. Same DPR cap:
+ *          at 1.5 the decks and garments looked out of focus.
  *
  * Detected once on the client; override with `?quality=low|high`.
  */
@@ -41,5 +42,5 @@ export const useQuality = create<QualityState>((set) => ({
   tier: "high",
   ready: false,
   dpr: 1.5,
-  setTier: (tier) => set({ tier, ready: true, dpr: tier === "low" ? 1.5 : 2 }),
+  setTier: (tier) => set({ tier, ready: true, dpr: 2 }),
 }));
