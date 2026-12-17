@@ -1,0 +1,30 @@
+import { create } from "zustand";
+
+/** Share of the bar given to downloads; the rest is preparing the GPU. */
+const DOWNLOAD_SHARE = 0.85;
+
+type SceneLoadState = {
+  /** 0–100. Never goes back, and only reaches 100 once the store is on screen. */
+  progress: number;
+  /** The store has rendered. */
+  ready: boolean;
+  /** Files loaded out of those known so far. */
+  setDownloaded: (loaded: number, total: number) => void;
+  /** GPU preparation, 0–1 (canvas/SceneWarmup.tsx). */
+  setWarm: (share: number) => void;
+  setReady: () => void;
+};
+
+/** How far the 3D store is from being on screen: what the loader shows. */
+export const useSceneLoad = create<SceneLoadState>((set) => {
+  const advance = (to: number) => set((s) => (to > s.progress ? { progress: to } : s));
+  return {
+    progress: 0,
+    ready: false,
+    setDownloaded: (loaded, total) => {
+      if (total > 0) advance((loaded / total) * DOWNLOAD_SHARE * 100);
+    },
+    setWarm: (share) => advance(Math.min(99, (DOWNLOAD_SHARE + share * (1 - DOWNLOAD_SHARE)) * 100)),
+    setReady: () => set({ ready: true, progress: 100 }),
+  };
+});

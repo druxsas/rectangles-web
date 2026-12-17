@@ -5,7 +5,7 @@
  *   minor (1.x.0): a new feature or a notable visual change
  *   major (x.0.0): a substantial redesign or functional overhaul
  */
-const SEMVER = "1.0.1";
+const SEMVER = "1.0.2";
 
 /** As shown in the nav, menu sheet, footer and styleguide: "V1.0", "V1.0.1", "V1.1"… */
 export const SITE_VERSION = `V${SEMVER.replace(/\.0$/, "")}`;

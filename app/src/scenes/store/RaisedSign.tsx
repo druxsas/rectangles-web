@@ -178,3 +178,5 @@ export function RaisedSign({
     </group>
   );
 }
+
+useLoader.preload(SVGLoader, logoSrc("framed", "white", "svg"));

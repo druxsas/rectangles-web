@@ -1,6 +1,6 @@
 "use client";
 
-import { useTexture } from "@react-three/drei";
+import { useTexture } from "@/scenes/store/useTexture";
 import { useMemo } from "react";
 import { SRGBColorSpace, type Texture } from "three";
 import { SkateHQ, type ModelProps } from "@/scenes/store/models";
@@ -54,3 +54,5 @@ export function Deck({ art, ...props }: { art: DeckArtName } & Omit<ModelProps, 
   const maps = useDeckArt(art);
   return <SkateHQ {...props} maps={maps} />;
 }
+
+useTexture.preload(DECK_ARTS.map((name) => `/textures/decks/${name}.webp`));

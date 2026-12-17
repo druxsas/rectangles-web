@@ -2,14 +2,8 @@
 
 import { useProgress } from "@react-three/drei";
 import { useEffect, useState } from "react";
-import { create } from "zustand";
 import { SKELETON_PATHS, SKELETON_VERTICES, SKELETON_VIEWBOX } from "@/components/scene-skeleton.data";
-
-/** Set by <SceneReady/> inside the canvas once the store has rendered. */
-export const useSceneReady = create<{ ready: boolean; setReady: () => void }>((set) => ({
-  ready: false,
-  setReady: () => set({ ready: true }),
-}));
+import { useSceneLoad } from "@/stores/sceneLoad";
 
 /**
  * Polygon skeleton loader: the storefront as a wireframe mesh, projected
@@ -20,12 +14,21 @@ export const useSceneReady = create<{ ready: boolean; setReady: () => void }>((s
  * Pure SVG + CSS (~4 KB gzipped). Reduced motion: static lines, no pulse.
  */
 export function SceneSkeleton() {
-  const ready = useSceneReady((s) => s.ready);
-  const progress = useProgress((s) => s.progress);
+  const ready = useSceneLoad((s) => s.ready);
+  // Floored: 100% is only shown when the store is.
+  const percent = useSceneLoad((s) => Math.floor(s.progress));
   const [gone, setGone] = useState(false);
   // How much of the site footer is in view (it shows while the visitor is on
   // the street): the progress line keeps clear of it instead of hiding behind.
   const [footerLift, setFooterLift] = useState(0);
+
+  // The running file count, not drei's own percentage: that one starts over
+  // with every batch of files.
+  useEffect(() => {
+    const read = ({ loaded, total }: { loaded: number; total: number }) => useSceneLoad.getState().setDownloaded(loaded, total);
+    read(useProgress.getState());
+    return useProgress.subscribe(read);
+  }, []);
 
   useEffect(() => {
     if (gone) return;
@@ -102,9 +105,9 @@ export function SceneSkeleton() {
       >
         <span>Building the store</span>
         <span style={{ display: "inline-block", width: 120, height: 2, background: "rgba(247,247,243,0.15)", position: "relative" }}>
-          <span style={{ position: "absolute", inset: 0, width: `${Math.round(progress)}%`, background: "#165dfa", transition: "width 300ms ease" }} />
+          <span style={{ position: "absolute", inset: 0, width: `${percent}%`, background: "#165dfa", transition: "width 300ms ease" }} />
         </span>
-        <span style={{ minWidth: 34, textAlign: "right" }}>{Math.round(progress)}%</span>
+        <span style={{ minWidth: 34, textAlign: "right" }}>{percent}%</span>
       </div>
 
       <style>{`

@@ -2,13 +2,15 @@
 
 import { Environment, Lightformer, Stats } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { CameraRig } from "@/canvas/CameraRig";
 import { PostProcessing } from "@/canvas/PostProcessing";
 import { detectTier, useQuality } from "@/canvas/quality";
-import { SceneSkeleton, useSceneReady } from "@/components/scene-skeleton";
+import { SceneWarmup } from "@/canvas/SceneWarmup";
+import { SceneSkeleton } from "@/components/scene-skeleton";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { Store } from "@/scenes/store/Store";
+import { useSceneLoad } from "@/stores/sceneLoad";
 import { useScroll } from "@/stores/scroll";
 
 /**
@@ -51,7 +53,7 @@ function SceneReady() {
   const frames = useRef(0);
   useFrame(() => {
     frames.current += 1;
-    if (frames.current === 4) useSceneReady.getState().setReady();
+    if (frames.current === 4) useSceneLoad.getState().setReady();
   });
   return null;
 }
@@ -61,6 +63,9 @@ export function SceneCanvas() {
   const tier = useQuality((s) => s.tier);
   const dpr = useQuality((s) => s.dpr);
   const high = tier === "high";
+  // Nothing is drawn until the shaders and textures are on the GPU.
+  const [warm, setWarm] = useState(false);
+  const onWarm = useCallback(() => setWarm(true), []);
   // `?debug=1`: FPS / frame-time panel for measuring on real devices.
   const debug = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("debug");
 
@@ -78,9 +83,12 @@ export function SceneCanvas() {
   return (
     <div className="fixed inset-0 z-0">
       <Canvas
+        frameloop={warm ? "always" : "never"}
         dpr={[1, dpr]}
         gl={{ antialias: false, alpha: false, powerPreference: "high-performance", stencil: false }}
-        shadows={high ? "soft" : false}
+        // PCF. "soft" looks the same: three dropped it and swaps in PCF during
+        // the first frame, which throws away every shader compiled before it.
+        shadows={high ? "percentage" : false}
         camera={{ position: [0, 1.75, 15], fov: 56, near: 0.05, far: 80 }}
         onCreated={(state) => {
           // Expose the renderer for profiling: always in dev, `?debug=1` in production.
@@ -123,6 +131,7 @@ export function SceneCanvas() {
           <directionalLight position={[0, 5, 14]} intensity={0.6} color="#8bb3e0" />
           <Store />
           {high && <StaticShadows />}
+          <SceneWarmup onWarm={onWarm} />
           <SceneReady />
         </Suspense>
         <CameraRig />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useTexture } from "@react-three/drei";
+import { useTexture } from "@/scenes/store/useTexture";
 import { useMemo } from "react";
 import { Color, SRGBColorSpace, type Texture } from "three";
 

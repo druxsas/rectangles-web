@@ -1,7 +1,7 @@
 "use client";
 
 import { useLoader } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import {
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -31,23 +31,21 @@ function configure(t: Texture, repeat: [number, number], colorSpace: ColorSpace)
   return t;
 }
 
+const PATHS = [
+  "/textures/concrete_floor_worn_001/diff.webp",
+  "/textures/concrete_floor_worn_001/nor.webp",
+  "/textures/concrete_floor_worn_001/arm.webp",
+  "/textures/concrete_wall_006/diff.webp",
+  "/textures/concrete_wall_006/nor.webp",
+  "/textures/concrete_wall_006/arm.webp",
+];
+
 /**
  * Poly Haven CC0 PBR sets for the store shell (floor + walls), as WebP
  * (re-encoded by scripts/optimize-textures.mjs).
  */
 export function useShellTextures() {
-  const paths = useMemo(
-    () => [
-      "/textures/concrete_floor_worn_001/diff.webp",
-      "/textures/concrete_floor_worn_001/nor.webp",
-      "/textures/concrete_floor_worn_001/arm.webp",
-      "/textures/concrete_wall_006/diff.webp",
-      "/textures/concrete_wall_006/nor.webp",
-      "/textures/concrete_wall_006/arm.webp",
-    ],
-    [],
-  );
-  const [fMap, fNor, fArm, wMap, wNor, wArm] = useLoader(TextureLoader, paths);
+  const [fMap, fNor, fArm, wMap, wNor, wArm] = useLoader(TextureLoader, PATHS);
 
   useEffect(() => {
     configure(fMap, [8, 5], SRGBColorSpace);
@@ -63,3 +61,5 @@ export function useShellTextures() {
     wall: { map: wMap, normal: wNor, arm: wArm } as PbrSet,
   };
 }
+
+useLoader.preload(TextureLoader, PATHS);
