@@ -1,5 +1,6 @@
 "use client";
 
+import "@/canvas/retryDownloads";
 import { useLoader } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import { Box2, BoxGeometry, type BufferGeometry, CylinderGeometry, ExtrudeGeometry, Path, Shape, ShapeUtils, Vector2 } from "three";

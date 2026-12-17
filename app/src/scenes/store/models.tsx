@@ -1,5 +1,6 @@
 "use client";
 
+import "@/canvas/retryDownloads";
 import { useGLTF } from "@react-three/drei";
 import { displayFont, drawLogo, sansFont, whenBrandReady } from "@/scenes/store/brandCanvas";
 import { useFrame } from "@react-three/fiber";

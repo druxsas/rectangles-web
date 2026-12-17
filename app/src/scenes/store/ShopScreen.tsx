@@ -1,7 +1,8 @@
 "use client";
 
+import "@/canvas/retryDownloads";
 import { useEffect, useMemo } from "react";
-import { CanvasTexture, SRGBColorSpace } from "three";
+import { CanvasTexture, ImageLoader, SRGBColorSpace } from "three";
 import { FEATURED, useCheckout } from "@/stores/checkout";
 
 /**
@@ -30,18 +31,15 @@ function fonts() {
   };
 }
 
-const imageCache = new Map<string, HTMLImageElement>();
+const imageCache = new Map<string, Promise<HTMLImageElement>>();
 function loadImage(src: string) {
-  let img = imageCache.get(src);
-  if (!img) {
-    img = new Image();
-    img.src = src;
-    imageCache.set(src, img);
+  let image = imageCache.get(src);
+  if (!image) {
+    // three's loader rather than a bare Image: it retries (canvas/retryDownloads.ts).
+    image = new ImageLoader().loadAsync(src);
+    imageCache.set(src, image);
   }
-  const el = img;
-  return el.complete
-    ? Promise.resolve(el)
-    : new Promise<HTMLImageElement>((r) => el.addEventListener("load", () => r(el), { once: true }));
+  return image;
 }
 
 function cover(ctx: CanvasRenderingContext2D, img: HTMLImageElement | undefined, x: number, y: number, w: number, h: number) {

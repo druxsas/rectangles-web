@@ -1,5 +1,6 @@
 "use client";
 
+import "@/canvas/retryDownloads";
 import { useLoader } from "@react-three/fiber";
 import { useLayoutEffect } from "react";
 import { TextureLoader, type Texture } from "three";

@@ -1,10 +1,11 @@
 "use client";
 
+import "@/canvas/retryDownloads";
 import { Text } from "@react-three/drei";
 import { useTexture } from "@/scenes/store/useTexture";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useLoader } from "@react-three/fiber";
 import { useRef } from "react";
-import { SRGBColorSpace, type Group, type Texture } from "three";
+import { FileLoader, SRGBColorSpace, type Group, type Texture } from "three";
 import { FramedMark } from "@/scenes/store/FramedMark";
 import { Deck } from "@/scenes/store/DeckArt";
 import { PlantBigHQ, PlantTallHQ } from "@/scenes/store/models";
@@ -26,6 +27,21 @@ import { OpenSign } from "@/scenes/store/OpenSign";
 
 /** Display face for 3D text (troika needs the font file, not the CSS family). */
 const ANTON_TTF = "/fonts/Anton-Regular.ttf";
+const asBlob = (loader: { setResponseType(type: "blob"): unknown }) => void loader.setResponseType("blob");
+useLoader.preload(FileLoader, ANTON_TTF, asBlob);
+
+const fontUrls = new WeakMap<Blob, string>();
+/**
+ * The font, already downloaded, as a local address. Left to fetch it by
+ * itself, <Text> tries once and never reports a failure: the store would
+ * wait for it forever, behind the loader.
+ */
+function useAnton() {
+  const file = useLoader(FileLoader, ANTON_TTF, asBlob) as unknown as Blob;
+  let url = fontUrls.get(file);
+  if (!url) fontUrls.set(file, (url = URL.createObjectURL(file)));
+  return url;
+}
 
 const EXIT = KEYFRAMES.findIndex((k) => k.id === "exit");
 
@@ -172,6 +188,7 @@ function AFrameBoard({ position, rotation }: { position: [number, number, number
 }
 
 export function Exterior() {
+  const anton = useAnton();
   const high = useQuality((s) => s.tier) === "high";
   return (
     <group>
@@ -184,7 +201,7 @@ export function Exterior() {
         <Text
           key={w}
           position={[6.4, 2.75 - i * 0.34, FRONT_Z + 0.04]}
-          font={ANTON_TTF}
+          font={anton}
           fontSize={0.3}
           color="#d9d7d0"
           letterSpacing={0.04}

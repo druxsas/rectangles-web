@@ -1,5 +1,6 @@
 "use client";
 
+import "@/canvas/retryDownloads";
 import { useLoader } from "@react-three/fiber";
 import { useEffect } from "react";
 import {
