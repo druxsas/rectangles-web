@@ -1,6 +1,7 @@
 "use client";
 
-import { Text, useTexture } from "@react-three/drei";
+import { Text } from "@react-three/drei";
+import { useTexture } from "@/scenes/store/useTexture";
 import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import { SRGBColorSpace, type Group, type Texture } from "three";
@@ -216,3 +217,5 @@ export function Exterior() {
     </group>
   );
 }
+
+useTexture.preload("/textures/posters/entrance-aframe.webp");

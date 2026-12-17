@@ -1,6 +1,6 @@
 "use client";
 
-import { useTexture } from "@react-three/drei";
+import { useTexture } from "@/scenes/store/useTexture";
 import { useMemo } from "react";
 import { BufferGeometry, Euler, Float32BufferAttribute, Matrix4, Quaternion, SRGBColorSpace, Vector3, type Texture } from "three";
 import { IMAC } from "@/scenes/store/imacPose";

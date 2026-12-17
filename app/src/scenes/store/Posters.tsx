@@ -1,7 +1,6 @@
 "use client";
 
-import { useTexture } from "@react-three/drei";
-import { useMemo } from "react";
+import { useTexture } from "@/scenes/store/useTexture";
 import { SRGBColorSpace, type Texture } from "three";
 
 /**
@@ -66,19 +65,18 @@ function Poster({ map, spec }: { map: Texture; spec: PosterSpec }) {
   );
 }
 
+const POSTER_URLS = ["skate", "music", "games", "retro"].map((name) => `/textures/posters/${name}.jpg`);
+
+function configure(t: Texture | Texture[]) {
+  for (const tex of Array.isArray(t) ? t : [t]) {
+    tex.colorSpace = SRGBColorSpace;
+    tex.anisotropy = 8;
+  }
+}
+
 export function WallPosters() {
-  const textures = useTexture({
-    skate: "/textures/posters/skate.jpg",
-    music: "/textures/posters/music.jpg",
-    games: "/textures/posters/games.jpg",
-    retro: "/textures/posters/retro.jpg",
-  });
-  useMemo(() => {
-    Object.values(textures).forEach((t) => {
-      t.colorSpace = SRGBColorSpace;
-      t.anisotropy = 8;
-    });
-  }, [textures]);
+  const [skate, music, games, retro] = useTexture(POSTER_URLS, configure);
+  const textures = { skate, music, games, retro };
 
   return (
     <group>
@@ -88,3 +86,5 @@ export function WallPosters() {
     </group>
   );
 }
+
+useTexture.preload(POSTER_URLS);

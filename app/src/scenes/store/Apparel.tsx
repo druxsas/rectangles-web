@@ -1,6 +1,7 @@
 "use client";
 
-import { useGLTF, useTexture } from "@react-three/drei";
+import { useGLTF } from "@react-three/drei";
+import { useTexture } from "@/scenes/store/useTexture";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Color,
@@ -84,11 +85,12 @@ const slug = (color: GarmentColor) => color.replace("-", "");
  * arrives the back is plain cloth.
  */
 const backs = new Map<string, Texture>();
+const frontUrls = (collection: GarmentCollection, kind: GarmentKind, color: GarmentColor) => [
+  `/textures/apparel/${collection}-${kind}-${slug(color)}-front.webp`,
+  `/textures/apparel/${kind}-hanger.webp`,
+];
 function useFabric(collection: GarmentCollection, kind: GarmentKind, color: GarmentColor, withBack: boolean) {
-  const [front, wood] = useTexture(
-    [`/textures/apparel/${collection}-${kind}-${slug(color)}-front.webp`, `/textures/apparel/${kind}-hanger.webp`],
-    configureFabric,
-  );
+  const [front, wood] = useTexture(frontUrls(collection, kind, color), configureFabric);
   const backUrl = `/textures/apparel/${collection}-${kind}-${slug(color)}-back.webp`;
   // The back print that has arrived, with the address it came from: a
   // colour change asks for another, and the old one must not stay on.
@@ -265,3 +267,4 @@ export function ApparelZone() {
 
 useGLTF.preload("/models/opt/tee.glb");
 useGLTF.preload("/models/opt/hoodie.glb");
+useTexture.preload([...new Set(RACK.flat().flatMap((item) => frontUrls(item.collection, item.kind, item.color)))]);

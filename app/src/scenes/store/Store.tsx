@@ -1,6 +1,6 @@
 "use client";
 
-import { useTexture } from "@react-three/drei";
+import { useTexture } from "@/scenes/store/useTexture";
 import { useMemo } from "react";
 import { SRGBColorSpace, type Texture } from "three";
 import { useGameScreen } from "@/games/useGameScreen";
@@ -554,3 +554,5 @@ export function Store() {
     </group>
   );
 }
+
+useTexture.preload("/textures/skate-wall.webp");
