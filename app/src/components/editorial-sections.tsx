@@ -146,11 +146,13 @@ function Caption({ id, title, body, index, total, opacity, shift, active }: { id
  */
 function CaptionScrim() {
   const ready = useSceneLoad((s) => s.ready);
+  const bagOut = useCheckout((s) => s.pickedUp && !s.bagAway);
   return (
     <div aria-hidden className="transition-opacity duration-700" style={{ opacity: ready ? 1 : 0 }}>
       {/* Phones: the caption spans the screen, so does the gradient. */}
       <div
-        className="md:hidden fixed inset-x-0 bottom-0 h-[56svh]"
+        className="scrim-phone md:hidden fixed inset-x-0 bottom-0 h-[56svh]"
+        data-bag={bagOut || undefined}
         style={{
           background:
             "linear-gradient(to top, rgba(10,11,13,.82) 0%, rgba(10,11,13,.74) 34%, rgba(10,11,13,.5) 60%, rgba(10,11,13,.2) 82%, rgba(10,11,13,0) 100%)",
@@ -164,6 +166,14 @@ function CaptionScrim() {
             "radial-gradient(ellipse 100% 100% at 0% 100%, rgba(10,11,13,.88) 0%, rgba(10,11,13,.8) 30%, rgba(10,11,13,.52) 55%, rgba(10,11,13,.2) 78%, rgba(10,11,13,0) 100%)",
         }}
       />
+      {/* Phones: the gradient opens up over the carried bag, or it would hide it. Registered so the opening can fade. */}
+      <style>{`
+@property --over-bag{syntax:"<number>";inherits:false;initial-value:1}
+.scrim-phone{--over-bag:1;transition:--over-bag 500ms ease;
+  -webkit-mask-image:radial-gradient(ellipse 56vw 17svh at 80% 100%,rgb(0 0 0/var(--over-bag)) 55%,#000 100%);
+  mask-image:radial-gradient(ellipse 56vw 17svh at 80% 100%,rgb(0 0 0/var(--over-bag)) 55%,#000 100%)}
+.scrim-phone[data-bag]{--over-bag:.22}
+`}</style>
     </div>
   );
 }

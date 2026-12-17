@@ -22,7 +22,8 @@ import { useScroll } from "@/stores/scroll";
  *  2. pushed across the counter toward the visitor once an order is paid
  *     and they walk up to the handoff stop;
  *  3. taken: it leaves the counter and is carried at the bottom of the view
- *     for the rest of the visit, out of the door included.
+ *     for the rest of the visit, out of the door included. The nav's "Bag"
+ *     button lowers it out of the view, and brings it back.
  *
  * While a close-up is open (the iMac, the turntable, a cabinet, a piece on
  * display) the carried bag is put out of sight.
@@ -40,6 +41,8 @@ const HANDOFF = KEYFRAMES.findIndex((k) => k.id === "handoff");
 
 /** Seconds from the counter to the hand. */
 const PICKUP_SECONDS = 0.95;
+/** Seconds to lower the carried bag out of the view, or raise it again. */
+const AWAY_SECONDS = 0.5;
 /** Distance from the eye at which the carried bag is drawn (scaled to match, so it never reaches into the shop's furniture). */
 const HOLD_DISTANCE = 0.55;
 /** The carried bag's walking rhythm, in radians of step cycle per second: standing, and added per m/s of pace. */
@@ -139,13 +142,13 @@ export function PurchaseBag() {
     () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     [],
   );
-  const motion = useRef({ offer: 0, held: 0, speed: 0, phase: 0, last: new Vector3(), started: false, inReach: false });
+  const motion = useRef({ offer: 0, held: 0, away: 0, speed: 0, phase: 0, last: new Vector3(), started: false, inReach: false });
 
   useFrame((_, dt) => {
     const g = bag.current;
     if (!g) return;
     const m = motion.current;
-    const { order, pickedUp, isOpen } = useCheckout.getState();
+    const { order, pickedUp, bagAway, isOpen } = useCheckout.getState();
     const stop = useScroll.getState().stop;
 
     // --- On the counter: resting, or pushed toward the visitor.
@@ -159,6 +162,8 @@ export function PurchaseBag() {
     if (!pickedUp) m.held = 0;
     else m.held = reducedMotion ? 1 : Math.min(1, m.held + dt / PICKUP_SECONDS);
     const h = ease(m.held);
+    if (!pickedUp) m.away = 0;
+    else m.away = reducedMotion ? Number(bagAway) : MathUtils.clamp(m.away + (bagAway ? dt : -dt) / AWAY_SECONDS, 0, 1);
     if (h === 0) {
       g.visible = true;
       g.position.copy(counterPos);
@@ -194,7 +199,7 @@ export function PurchaseBag() {
     heldPos
       .set(
         halfW * (aspect < 1 ? 0.42 : 0.56) + Math.sin(m.phase * 0.5) * 0.006 * sway,
-        -halfH - height * 0.36 + step * 0.008 * sway + Math.sin(m.phase * 0.35) * 0.002,
+        -halfH - height * (0.36 + ease(m.away)) + step * 0.008 * sway + Math.sin(m.phase * 0.35) * 0.002,
         -HOLD_DISTANCE,
       )
       .applyQuaternion(camera.quaternion)
@@ -208,13 +213,15 @@ export function PurchaseBag() {
       useArcade.getState().cabinet !== null ||
       useDeckViewer.getState().art !== null ||
       useGarmentViewer.getState().item !== null;
-    g.visible = !closeUp;
+    const gone = m.away === 1;
+    g.visible = !closeUp && !gone;
     g.position.copy(counterPos).lerp(heldPos, h);
     // Lifted off the counter in an arc rather than dragged through it.
     g.position.y += Math.sin(Math.PI * h) * 0.16;
     g.quaternion.copy(counterQuat).slerp(heldQuat, h);
     g.scale.setScalar(MathUtils.lerp(1, scale, h));
-    m.inReach = h === 1 && !closeUp;
+    // Put away, or on its way: the receipt fades in place instead.
+    m.inReach = h === 1 && m.away === 0 && !closeUp;
   });
 
   // Where the bag is on screen, for the receipt (scenes/store/bagAnchor); worked out when asked, from the model itself.
