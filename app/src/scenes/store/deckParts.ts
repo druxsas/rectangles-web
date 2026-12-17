@@ -1,3 +1,4 @@
+import "@/canvas/retryDownloads";
 import { BackSide, BufferGeometry, Color, FrontSide, MeshStandardMaterial, SRGBColorSpace, TextureLoader, Vector3, type Mesh, type Object3D } from "three";
 
 /**

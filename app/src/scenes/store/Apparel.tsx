@@ -1,5 +1,6 @@
 "use client";
 
+import "@/canvas/retryDownloads";
 import { useGLTF } from "@react-three/drei";
 import { useTexture } from "@/scenes/store/useTexture";
 import { useEffect, useMemo, useRef, useState } from "react";

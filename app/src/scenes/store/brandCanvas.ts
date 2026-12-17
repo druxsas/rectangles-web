@@ -1,3 +1,6 @@
+import "@/canvas/retryDownloads";
+import { ImageLoader } from "three";
+
 /**
  * Helpers for brand-correct 2D canvas art (screens, labels, idle cards).
  *
@@ -33,12 +36,8 @@ const cache = new Map<LogoKey, Promise<HTMLImageElement>>();
 export function loadLogo(key: LogoKey): Promise<HTMLImageElement> {
   let p = cache.get(key);
   if (!p) {
-    p = new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = reject;
-      img.src = `/logo/${key}.png`;
-    });
+    // three's loader rather than a bare Image: it retries (canvas/retryDownloads.ts).
+    p = new ImageLoader().loadAsync(`/logo/${key}.png`);
     cache.set(key, p);
   }
   return p;
