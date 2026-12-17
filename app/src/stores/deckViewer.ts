@@ -1,3 +1,4 @@
+import { Matrix4, Quaternion, Vector3 } from "three";
 import { create } from "zustand";
 import type { DeckArtName } from "@/scenes/store/DeckArt";
 
@@ -56,12 +57,12 @@ export const TRUCK_FINISHES: Finish[] = [
   { id: "cobalt", label: "Cobalt", color: "#6c9bff" },
   { id: "gold", label: "Gold", color: "#d9a944" },
 ];
-export const WHEEL_COLORS: Finish[] = [
-  { id: "ivory", label: "Ivory", color: "#ffffff" },
-  { id: "neon-green", label: "Neon green", color: "#7dff2e" },
-  { id: "red", label: "Red", color: "#e0100e" },
-  { id: "cobalt", label: "Cobalt", color: "#2f6cff" },
-];
+/**
+ * Ivory is the stock wheel; the rest are the trucks' colours, so both can
+ * match. The metal darkens its blue, the urethane does not: the wheels take a
+ * deeper one to look the same.
+ */
+export const WHEEL_COLORS: Finish[] = [{ id: "ivory", label: "Ivory", color: "#ffffff" }, ...TRUCK_FINISHES.slice(1).map((f) => (f.id === "cobalt" ? { ...f, color: "#3f6fd6" } : f))];
 /** The top of the deck, under the grip tape: bare wood, or stained a colour. */
 export const DECK_TOPS: Finish[] = [
   { id: "natural", label: "Natural", color: "#ffffff" },
@@ -71,14 +72,14 @@ export const DECK_TOPS: Finish[] = [
   { id: "black", label: "Black", color: "#1f2023" },
   { id: "ivory", label: "Ivory", color: "#e6e0d2" },
 ];
-/** Bare maple, as a flat colour (what a mark cut in the grip shows of a natural top). */
+/** Bare maple, as a flat colour (the swatch of a natural top). */
 export const MAPLE = "#c9a26f";
 /**
  * A mark on the grip tape: a strip cut out across it, behind the bolts of
  * the nose or of the tail, showing the top of the deck. Skaters use it to
  * tell the two ends apart at a glance.
  */
-export const GRIP_MARKS = ["none", "nose", "tail"] as const;
+export const GRIP_MARKS = ["none", "tail", "nose"] as const;
 export type GripMark = (typeof GRIP_MARKS)[number];
 export const MARK_LABEL: Record<GripMark, string> = { none: "None", nose: "Nose", tail: "Tail" };
 /** Swatch shown for each finish (the stock ones multiply the model's own textures by white). */
@@ -102,7 +103,8 @@ export type SavedSetup = { name: string; graphic: DeckArtName; trucks: string; w
 const STORAGE = "rectangles:setups";
 const finish = (list: Finish[], id: string) => list.find((f) => f.id === id) ?? list[0];
 export const truckFinish = (id?: string) => finish(TRUCK_FINISHES, id ?? "");
-export const wheelColor = (id?: string) => finish(WHEEL_COLORS, id ?? "");
+/** Setups saved before the wheels took the trucks' colours may still say neon green. */
+export const wheelColor = (id?: string) => finish(WHEEL_COLORS, id === "neon-green" ? "green" : (id ?? ""));
 export const deckTop = (id?: string) => finish(DECK_TOPS, id ?? "");
 export const gripMark = (id?: string): GripMark => GRIP_MARKS.find((m) => m === id) ?? "none";
 /** A saved setup, or the stock one for `art`, with its finishes looked up. */
@@ -129,6 +131,12 @@ type DeckViewerState = {
   shown: DeckArtName;
   /** Taken apart on display. */
   exploded: boolean;
+  /** Only the grip tape is lifted off, to show the top of the deck and the cut in the grip (the Top and Grip tabs). */
+  gripOff: boolean;
+  setGripOff: (gripOff: boolean) => void;
+  /** What the camera is close to (the Trucks and Wheels tabs). */
+  closeUp: CloseUp | null;
+  setCloseUp: (closeUp: CloseUp | null) => void;
   /** The setup chosen on display; back to stock each time a deck is opened. */
   graphic: DeckArtName;
   trucks: Finish;
@@ -160,14 +168,97 @@ type DeckViewerState = {
 const START_YAW = 0.5;
 
 /**
- * The visitor's turn of the deck, written by the drag surface (DeckPanel)
- * and read every frame by the deck (WallDeck): radians about the deck's
- * long axis (`yaw`) and its tilt toward the camera (`pitch`); `spin` is the
- * yaw speed it keeps after the drag is released. Until the visitor first
- * touches it (`auto`) the deck turns slowly by itself, like a product on a
- * display stand.
+ * The visitor's turn of the piece on display, written by the drag surface
+ * (skate/displayControls) and read every frame (WallDeck). Until the visitor
+ * first touches it (`auto`) the piece turns slowly by itself, like a product
+ * on a display stand.
+ *
+ * Decks and garments alike turn freely, any way round: `q` is in the view's
+ * axes (x to the right, y up, z to the eye).
  */
-export const deckSpin = { yaw: START_YAW, pitch: 0, spin: 0, dragging: false, auto: true };
+export const deckSpin = {
+  q: new Quaternion(),
+  /** Speed kept after the drag is released, rad/s: across and up-down. */
+  spin: 0,
+  spinX: 0,
+  dragging: false,
+  auto: true,
+  /** Where the piece is turning to by itself, to show a part or stand upright, or null. A drag takes over. */
+  goal: null as Quaternion | null,
+  /** An arrow of the turn pad is being held: the way it turns (skate/TurnPad). */
+  push: null as { across: number; down: number } | null,
+};
+
+const X = new Vector3(1, 0, 0);
+const Y = new Vector3(0, 1, 0);
+const step = new Quaternion();
+
+/** Turns the piece as seen: `across` about the vertical of the view, `down` about its horizontal, whatever way round it is. */
+export function rollDeck(across: number, down: number) {
+  deckSpin.q.premultiply(step.setFromAxisAngle(Y, across)).premultiply(step.setFromAxisAngle(X, down)).normalize();
+}
+
+/**
+ * The visitor's zoom on the piece on display. At 1 every view has its own
+ * framing; once changed it stays as it is from view to view, and only the
+ * view changes (scenes/store/WallDeck `DeckStage`).
+ */
+type ZoomState = { zoom: number; by: (factor: number) => void; reset: () => void };
+export const ZOOM = { min: 0.75, max: 2.4 };
+export const useZoom = create<ZoomState>((set) => ({
+  zoom: 1,
+  by: (factor) => set((s) => {
+      const zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, s.zoom * factor));
+      // Steps back from either end do not land on 1 exactly.
+      return { zoom: Math.abs(zoom - 1) < 0.07 ? 1 : zoom };
+    }),
+  reset: () => set({ zoom: 1 }),
+}));
+
+/** A piece has just come off its wall: upright, turned by `yaw`, on its slow turn. */
+export function startTurning(yaw: number) {
+  deckSpin.q.setFromAxisAngle(Y, yaw);
+  useZoom.getState().reset();
+  Object.assign(deckSpin, { spin: 0, spinX: 0, dragging: false, auto: true, goal: null, push: null });
+}
+
+/** One step of the turn pad, radians. */
+const NUDGE = Math.PI / 12;
+export function nudgeDeck(across: number, down: number) {
+  deckSpin.auto = false;
+  deckSpin.goal = null;
+  deckSpin.spin = deckSpin.spinX = 0;
+  rollDeck(across * NUDGE, down * NUDGE);
+}
+
+/** The parts a visitor can change, and how the board stands to show each (upright: 0 is the graphic to the camera, π the grip). */
+export type DeckTab = "graphic" | "trucks" | "wheels" | "top" | "grip";
+export type CloseUp = "trucks" | "wheels";
+const upright = (yaw: number) => new Quaternion().setFromAxisAngle(Y, yaw);
+const SHOW: Record<DeckTab, Quaternion> = {
+  graphic: upright(0.3),
+  // From underneath, lying away from the camera: one truck close, the other behind it.
+  trucks: new Quaternion().setFromRotationMatrix(
+    new Matrix4().makeBasis(new Vector3(0.5652, 0.7790, 0.2715), new Vector3(-0.1068, 0.3955, -0.9123), new Vector3(-0.8180, 0.4866, 0.3067)),
+  ).normalize(),
+  wheels: upright(0.85),
+  // With the grip lifted off: between it and the wood, from one side and from the other.
+  top: upright(Math.PI - 1),
+  grip: upright(Math.PI + 0.8),
+};
+
+/** Turns the deck, the short way round, to stand with `part` in view. */
+export const showPart = (part: DeckTab) => turnTo(SHOW[part]);
+
+/** Turns the piece, the short way round, to stand upright with `yaw` to the camera (0: its front). */
+export const standUp = (yaw: number) => turnTo(upright(yaw));
+
+function turnTo(goal: Quaternion) {
+  deckSpin.goal = goal.clone();
+  deckSpin.spin = 0;
+  deckSpin.spinX = 0;
+  deckSpin.auto = false;
+}
 
 /**
  * A saved setup as a link: `?setup=` carries the wall deck it belongs to and
@@ -246,6 +337,10 @@ export const useDeckViewer = create<DeckViewerState>((set, get) => ({
   art: null,
   shown: "01-classic-ivory",
   exploded: false,
+  gripOff: false,
+  setGripOff: (gripOff) => set({ gripOff }),
+  closeUp: null,
+  setCloseUp: (closeUp) => set({ closeUp }),
   graphic: "01-classic-ivory",
   trucks: TRUCK_FINISHES[0],
   wheels: WHEEL_COLORS[0],
@@ -258,21 +353,23 @@ export const useDeckViewer = create<DeckViewerState>((set, get) => ({
   setTrucks: (trucks) => set({ trucks }),
   setWheels: (wheels) => set({ wheels }),
   open: (art) => {
-    deckSpin.yaw = START_YAW;
-    deckSpin.pitch = 0;
-    deckSpin.spin = 0;
-    deckSpin.dragging = false;
-    deckSpin.auto = true;
+    startTurning(START_YAW);
     // A deck saved earlier opens as saved.
     const mine = get().saved[art];
     set({
       art,
       shown: art,
       exploded: false,
+      gripOff: false,
+      closeUp: null,
       name: mine?.name ?? "",
       ...setupOf(art, mine),
     });
   },
   // The setup stays as chosen while the panel fades out; the deck hangs back as saved (or stock).
-  close: () => set({ art: null, exploded: false }),
+  close: () => set({ art: null, exploded: false, gripOff: false, closeUp: null }),
 }));
+
+// Screenshot / test aid, like `window.__checkout`: always in dev, `?debug=1` in production.
+if (typeof window !== "undefined" && (process.env.NODE_ENV !== "production" || new URLSearchParams(window.location.search).has("debug")))
+  Object.assign(window, { __deck: useDeckViewer, __deckSpin: deckSpin });

@@ -1,4 +1,8 @@
-import { Vector3 } from "three";
+import { Quaternion, Vector3 } from "three";
+import { GARMENT_FULL, GARMENT_SCALE, GARMENT_WIDTH, useGarmentViewer } from "@/stores/garmentViewer";
+import { ZOOM } from "@/stores/deckViewer";
+
+export type StageKind = "deck" | "garment";
 
 /**
  * Where a deck floats while it is being looked at, and the camera that
@@ -6,9 +10,9 @@ import { Vector3 } from "three";
  *
  * The deck hangs dead centre with the shop still visible behind it; its
  * name sits above it and the price below (components/skate/DeckPanel), so
- * it takes about half the screen height. On portrait screens the camera
- * stands a little further back and aims slightly below the deck, which
- * leaves more room for the controls at the bottom.
+ * it takes about half the screen height. On phones and portrait screens
+ * the panel says what room its title and controls leave (`displayFrame`), and
+ * the camera stands and aims so the deck fills exactly that.
  */
 export const DECK_SECONDS = 1.1;
 export const DECK_FOV = 38;
@@ -20,7 +24,67 @@ export const DECK_VIEW = {
   tall: { deck: DECK, cam: new Vector3(-2.05, 1.52, -2.0), look: new Vector3(-4.55, 1.52, -2.0) },
 };
 
-export const deckView = (aspect: number) => (aspect < 1 ? DECK_VIEW.tall : DECK_VIEW.wide);
+/**
+ * The free band of the screen between a panel's title and its controls, as
+ * shares of the height from the top, and where the piece goes across the
+ * width. Written by the panels (skate/displayControls `useDisplayFrame`);
+ * `top` is null where the controls leave the piece clear anyway (desktop).
+ */
+type Frame = { top: number | null; bottom: number; x: number };
+export const displayFrame: Record<StageKind, Frame> = {
+  deck: { top: null, bottom: 1, x: 0.5 },
+  garment: { top: null, bottom: 1, x: 0.5 },
+};
+
+const HALF_FOV = Math.tan((DECK_FOV / 2) * (Math.PI / 180));
+const fitted = { deck: new Vector3(), cam: new Vector3(), look: new Vector3() };
+
+/** The pose that fits `height` × `width` metres, at `at`, in the frame. `side`: the way the piece faces along x; `above`: how far its middle is over `at`. */
+function fit(at: Vector3, frame: Frame, aspect: number, height: number, width: number, side: 1 | -1, above = 0) {
+  const top = frame.top ?? 0;
+  // Room across: the whole screen, or the piece's own half of it.
+  const across = Math.min(frame.x, 1 - frame.x) * 2 * aspect;
+  // Metres seen from top to bottom of the screen, at the piece.
+  const seen = Math.max(height / Math.max(frame.bottom - top, 0.2), width / across);
+  // Aim so that the middle of the band, not of the screen, falls on the piece.
+  const y = at.y + above + ((top + frame.bottom) / 2 - 0.5) * seen;
+  // Right on the screen is −z looking at the skate wall, +z at the apparel wall.
+  const z = at.z - side * (0.5 - frame.x) * seen * aspect;
+  fitted.deck.copy(at);
+  fitted.cam.set(at.x + (side * seen) / 2 / HALF_FOV, y, z);
+  fitted.look.set(at.x, y, z);
+  return fitted;
+}
+
+/**
+ * What the camera frames of the deck. `at` is the point it looks at, from the
+ * middle of the deck and in its own axes (right, up, to the eye), so it stays
+ * in view whichever way the deck is turned; `shift` moves the picture from
+ * there, right and up; `height` is the room it is given, m.
+ */
+type Shot = { at: Vector3; shift: Vector3; height: number };
+export const SHOTS: Record<"whole" | "trucks" | "wheels", Shot> = {
+  // 0.82 m, its float, and a little air.
+  whole: { at: new Vector3(), shift: new Vector3(), height: 0.86 },
+  trucks: { at: new Vector3(0, 0, 0.035), shift: new Vector3(0.014, -0.043), height: 0.335 },
+  // The upper truck's.
+  wheels: { at: new Vector3(0, 0.19, 0.03), shift: new Vector3(), height: 0.36 },
+};
+
+/** The framing on screen now, on its way from shot to shot (moved by WallDeck's DeckStage). `zoom` is the visitor's, for garments too. */
+export const framing = { at: new Vector3(), shift: new Vector3(), height: SHOTS.whole.height, turn: new Quaternion(), zoom: 1 };
+
+const aim = new Vector3();
+function deckFitted(aspect: number, { at, shift, height }: Shot, zoom: number) {
+  aim.copy(at).applyQuaternion(framing.turn).add(shift);
+  aim.set(DECK.x + aim.z, DECK.y + aim.y, DECK.z - aim.x);
+  const pose = fit(aim, displayFrame.deck, aspect, height / zoom, 0.3 / zoom, 1);
+  pose.deck.copy(DECK);
+  return pose;
+}
+
+export const deckView = (aspect: number, shot: Shot = framing, zoom = framing.zoom) =>
+  displayFrame.deck.top === null ? (aspect < 1 ? DECK_VIEW.tall : DECK_VIEW.wide) : deckFitted(aspect, shot, zoom);
 
 /**
  * The same display on the other side of the shop, for a garment taken off
@@ -35,9 +99,19 @@ export const GARMENT_VIEW = {
   tall: { deck: GARMENT, cam: new Vector3(0.7, 1.5, 1.6), look: new Vector3(4.45, 1.5, 1.6) },
 };
 
-export const garmentView = (aspect: number) => (aspect < 1 ? GARMENT_VIEW.tall : GARMENT_VIEW.wide);
+/** Air round a garment, as a share of its size. */
+const GARMENT_AIR = 1.06;
 
-export type StageKind = "deck" | "garment";
+export const garmentView = (aspect: number, zoom = framing.zoom) => {
+  if (displayFrame.garment.top === null) return aspect < 1 ? GARMENT_VIEW.tall : GARMENT_VIEW.wide;
+  const { kind, size } = useGarmentViewer.getState().shown;
+  const scale = GARMENT_SCALE[size] * GARMENT_AIR;
+  const room = scale / zoom;
+  return fit(GARMENT, displayFrame.garment, aspect, GARMENT_FULL.height * room, GARMENT_WIDTH[kind] * room, -1, GARMENT_FULL.above * scale);
+};
 
 /** Pose of whichever display is up: `deck` is where the piece floats. */
 export const stageView = (kind: StageKind, aspect: number) => (kind === "garment" ? garmentView(aspect) : deckView(aspect));
+
+/** The widest a display gets: whole, and zoomed all the way out. The picture behind the piece is taken from here. */
+export const widestView = (kind: StageKind, aspect: number) => (kind === "garment" ? garmentView(aspect, ZOOM.min) : deckView(aspect, SHOTS.whole, ZOOM.min));

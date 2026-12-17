@@ -1,6 +1,6 @@
 import type { Object3D } from "three";
 import { create } from "zustand";
-import { deckSpin } from "@/stores/deckViewer";
+import { startTurning } from "@/stores/deckViewer";
 
 /**
  * The apparel wall and "looking at a garment".
@@ -11,7 +11,7 @@ import { deckSpin } from "@/stores/deckViewer";
  * of the store (stores/checkout.ts); only the Desktop Culture pair is also
  * listed on the iMac. Clicking one takes it off its peg to float in front
  * of the camera and turn — the same display as the decks on the skate wall
- * (stores/deckViewer.ts, whose `deckSpin` it shares) — with its fabric, fit
+ * (stores/deckViewer.ts, whose turn, `deckSpin`, it shares) — with its fabric, fit
  * and price laid over the scene (components/apparel/GarmentPanel). There
  * the visitor can still change size and colour before adding it to the
  * cart; the colour change shows on the garment.
@@ -20,6 +20,13 @@ import { deckSpin } from "@/stores/deckViewer";
 export type GarmentKind = "tee" | "hoodie";
 export type GarmentColor = "off-white" | "black";
 export type GarmentSize = "S" | "M" | "L" | "XL";
+/** The sizes as hung, against the model (an XL). */
+export const GARMENT_SCALE: Record<GarmentSize, number> = { S: 0.9, M: 0.935, L: 0.97, XL: 1 };
+/** Across the sleeves, and from hanger hook to hem, m (XL). */
+export const GARMENT_WIDTH: Record<GarmentKind, number> = { tee: 0.62, hoodie: 0.75 };
+export const GARMENT_HEIGHT = 0.76;
+/** The hook stands above the cloth: the whole height, and how far its middle is above the point it turns about, m (XL). */
+export const GARMENT_FULL = { height: 0.87, above: 0.065 };
 /** The collections, as the print textures are named (scripts/build-apparel-textures.mjs). */
 export type GarmentCollection = "desktop" | "arcade" | "vinyl" | "street";
 
@@ -105,10 +112,14 @@ export const useGarmentViewer = create<GarmentViewerState>((set) => ({
     const shown = ITEMS.get(id);
     if (!shown) return;
     // Face on, then the slow turn.
-    Object.assign(deckSpin, { yaw: 0, pitch: 0, spin: 0, dragging: false, auto: true });
+    startTurning(0);
     set({ item: id, shown, color: shown.color, size: shown.size });
   },
   close: () => set({ item: null }),
   setColor: (color) => set({ color }),
   setSize: (size) => set({ size }),
 }));
+
+// Screenshot / test aid, like `window.__checkout`: always in dev, `?debug=1` in production.
+if (typeof window !== "undefined" && (process.env.NODE_ENV !== "production" || new URLSearchParams(window.location.search).has("debug")))
+  Object.assign(window, { __garment: useGarmentViewer });

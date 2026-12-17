@@ -11,7 +11,8 @@ import { BackSide, BufferGeometry, Color, FrontSide, MeshStandardMaterial, SRGBC
  * Some of those meshes hold more than one part, so they are cut here:
  *  - Deck_Bottom is a single sheet seen from both sides: a twin of it,
  *    "Deck_Top", shows bare maple from above (under the grip), so the
- *    graphic is only underneath;
+ *    graphic is only underneath. It is raised by the thickness of the wood:
+ *    at the sheet's own height the trucks' baseplates would show through it;
  *  - Trucks becomes "TruckBase" (the baseplates, the part that takes a
  *    colour) and "TruckAxle" (hanger, axle, kingpin);
  *  - the wheels and bearings come as one mesh for all four, split into a
@@ -51,6 +52,45 @@ function mapleTop() {
 /** Where a mark is cut in the grip tape, metres along the deck from its middle (just past the outer bolts, at 0.25), and half its width. */
 const MARK_AT = 0.268;
 const MARK_HALF = 0.005;
+
+/** From the sheet with the graphic up to the top of the wood, just under the grip tape, m. */
+const PLY = 0.0078;
+const tops = new WeakMap<BufferGeometry, BufferGeometry>();
+const placeOf = (g: BufferGeometry, i: number) => new Vector3().fromBufferAttribute(g.getAttribute("position"), i);
+const keyAt = (v: Vector3) => v.toArray().map((n) => Math.round(n * 1e4)).join();
+
+/**
+ * The top of the wood, made from the sheet underneath: raised through the
+ * thickness of the deck, its outline set on the upper edge of `side` (the
+ * plies seen in profile), so colour and wood meet in one clean line.
+ */
+function raisedTop(sheet: BufferGeometry, side: BufferGeometry) {
+  const cached = tops.get(sheet);
+  if (cached) return cached;
+  const under = new Set<string>();
+  for (const i of new Set(sheet.index!.array)) under.add(keyAt(placeOf(sheet, i)));
+  // The profile runs between the two outlines: what is not on the lower one is on the upper one.
+  const upper = new Map<string, Vector3>();
+  const lower = new Set<string>();
+  for (const i of new Set(side.index!.array)) {
+    const v = placeOf(side, i);
+    if (under.has(keyAt(v))) lower.add(keyAt(v));
+    else upper.set(keyAt(v), v);
+  }
+  const rim = [...upper.values()];
+  const top = sheet.clone();
+  const at = top.getAttribute("position");
+  const normal = sheet.getAttribute("normal");
+  for (const i of new Set(sheet.index!.array)) {
+    const v = placeOf(sheet, i);
+    const raised = v.clone().addScaledVector(new Vector3().fromBufferAttribute(normal, i).normalize(), -PLY);
+    const to = lower.has(keyAt(v)) && rim.length ? rim.reduce((a, b) => (b.distanceToSquared(v) < a.distanceToSquared(v) ? b : a)) : raised;
+    at.setXYZ(i, to.x, to.y, to.z);
+  }
+  at.needsUpdate = true;
+  tops.set(sheet, top);
+  return top;
+}
 
 export type DeckPart = { mesh: Mesh; name: string; offset: Vector3 };
 
@@ -146,6 +186,8 @@ export function deckParts(root: Object3D): DeckPart[] {
         // One sheet for the whole deck: the graphic keeps its outer side,
         // and a twin shows bare maple from the other.
         const top = mesh.clone();
+        const side = meshes.find((m) => materialName(m) === "Deck_Side");
+        if (side) top.geometry = raisedTop(mesh.geometry, side.geometry);
         top.material = mapleTop();
         top.userData = { ...mesh.userData, part: "Deck_Top" };
         const art = mesh.material as MeshStandardMaterial;
@@ -202,17 +244,18 @@ export function tintPart(parts: DeckPart[], name: string, color: string, flat = 
   }
 }
 
-type MarkUniforms = { uMarkAt: { value: number }; uMarkColor: { value: Color } };
+type MarkUniforms = { uMarkAt: { value: number } };
 
 /**
- * Marks the grip tape of one instance: a strip across it, toward the nose
- * (`end` 1) or the tail (−1), drawn in `color` — the top of the deck showing
- * through the cut. `end` 0 puts the stock grip back.
+ * Marks the grip tape of one instance: a strip cut out of it, right across,
+ * toward the nose (`end` 1) or the tail (−1). It is a real gap: the top of
+ * the deck shows through, and so does whatever is behind once the grip is
+ * lifted off. `end` 0 puts the stock grip back.
  *
- * The strip is drawn by the grip's shader from the position along the
- * deck, so it follows the kick of the nose and tail.
+ * The grip's shader leaves the strip out by the position along the deck, so
+ * the cut follows the kick of the nose and tail.
  */
-export function markGrip(parts: DeckPart[], end: -1 | 0 | 1, color: string) {
+export function markGrip(parts: DeckPart[], end: -1 | 0 | 1) {
   for (const { mesh, name } of parts) {
     if (name !== "Grip") continue;
     const stock = (mesh.userData.stock as MeshStandardMaterial | undefined) ?? (mesh.material as MeshStandardMaterial);
@@ -224,7 +267,7 @@ export function markGrip(parts: DeckPart[], end: -1 | 0 | 1, color: string) {
     let marked = mesh.userData.marked as MeshStandardMaterial | undefined;
     if (!marked) {
       marked = stock.clone();
-      const uniforms: MarkUniforms = { uMarkAt: { value: 0 }, uMarkColor: { value: new Color() } };
+      const uniforms: MarkUniforms = { uMarkAt: { value: 0 } };
       marked.userData.mark = uniforms;
       marked.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms);
@@ -232,18 +275,17 @@ export function markGrip(parts: DeckPart[], end: -1 | 0 | 1, color: string) {
           .replace("#include <common>", "#include <common>\nvarying float vAlong;")
           .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAlong = position.y;");
         shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", "#include <common>\nvarying float vAlong;\nuniform float uMarkAt;\nuniform vec3 uMarkColor;")
+          .replace("#include <common>", "#include <common>\nvarying float vAlong;\nuniform float uMarkAt;")
           .replace(
             "#include <map_fragment>",
-            `#include <map_fragment>\nif (abs(vAlong - uMarkAt) < ${MARK_HALF.toFixed(4)}) diffuseColor.rgb = uMarkColor;`,
+            `if (abs(vAlong - uMarkAt) < ${MARK_HALF.toFixed(4)}) discard;\n#include <map_fragment>`,
           );
       };
-      marked.customProgramCacheKey = () => "grip-mark";
+      marked.customProgramCacheKey = () => "grip-cut";
       mesh.userData.marked = marked;
     }
     const uniforms = marked.userData.mark as MarkUniforms;
     uniforms.uMarkAt.value = end * MARK_AT;
-    uniforms.uMarkColor.value.set(color);
     mesh.material = marked;
   }
 }

@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useTurnDrag, viewCartOnImac } from "@/components/skate/displayControls";
+import { COMPACT, SIDEWAYS, useDisplayFrame, useTurnDrag, viewCartOnImac } from "@/components/skate/displayControls";
+import { DisplayControls } from "@/components/skate/TurnPad";
 import { keyOf, productById, useCheckout } from "@/stores/checkout";
+import { standUp } from "@/stores/deckViewer";
 import {
   COLOR_LABEL,
   garmentProduct,
@@ -46,6 +48,7 @@ export function GarmentPanel() {
   /** Small screens: the specs open on request instead of flanking the garment. */
   const [specsOpen, setSpecsOpen] = useState(false);
   const turnDrag = useTurnDrag();
+  const { view, head, foot } = useDisplayFrame("garment");
 
   useEffect(() => {
     if (!isOpen) return;
@@ -67,6 +70,7 @@ export function GarmentPanel() {
 
   return (
     <div
+      ref={view}
       role="dialog"
       aria-label={product.title}
       aria-hidden={!isOpen}
@@ -86,12 +90,19 @@ export function GarmentPanel() {
         </svg>
       </button>
 
-      <header className="deck-head">
+      <DisplayControls piece="garment" tabIndex={tab} onStraighten={() => standUp(0)} />
+
+      <header ref={head} className="deck-head">
         <h2 className="deck-title">{info.title}</h2>
         <p className="deck-sub">
           {COLOR_LABEL[color]} · Size {size}
         </p>
         <p className="deck-blurb">{info.blurb}</p>
+        <div className="deck-actions">
+          <button type="button" className="deck-action" data-cursor="hover" tabIndex={tab} aria-expanded={specsOpen} onClick={() => setSpecsOpen((o) => !o)}>
+            {specsOpen ? "Hide details" : "Details"}
+          </button>
+        </div>
       </header>
 
       <div className="deck-specs-wrap" data-open={specsOpen || undefined}>
@@ -99,7 +110,7 @@ export function GarmentPanel() {
         <dl className="deck-specs deck-specs-right">{specs(info.specs.slice(SPLIT))}</dl>
       </div>
 
-      <footer className="deck-foot">
+      <footer ref={foot} className="deck-foot">
         {/* Colour and size: the variant that goes into the cart. */}
         <div className="garment-options">
           <div className="garment-option" role="radiogroup" aria-label="Colour">
@@ -114,7 +125,7 @@ export function GarmentPanel() {
                 className="garment-swatch"
                 data-cursor="hover"
                 tabIndex={tab}
-                style={{ background: SWATCH[c] }}
+                style={{ backgroundColor: SWATCH[c] }}
                 onClick={() => setColor(c)}
               />
             ))}
@@ -136,12 +147,10 @@ export function GarmentPanel() {
           {inCart > 0 ? `${inCart} × ${product.shortTitle}, ${variant}, in your cart.` : `${COLOR_LABEL[color]}, size ${size}.`}
         </p>
         <div className="deck-links">
-          <button type="button" className="deck-link deck-specs-toggle" data-cursor="hover" tabIndex={tab} aria-expanded={specsOpen} onClick={() => setSpecsOpen((o) => !o)}>
-            {specsOpen ? "Hide details" : "Details"}
-          </button>
           {cartItems > 0 && (
             <button type="button" className="deck-link" data-cursor="hover" tabIndex={tab} onClick={() => viewCartOnImac(close)}>
-              View cart ({cartItems}) →
+              <span className="deck-wide">View cart</span>
+              <span className="deck-compact">Cart</span> ({cartItems}) →
             </button>
           )}
           <span className="deck-hint">
@@ -151,8 +160,9 @@ export function GarmentPanel() {
       </footer>
 
       <style>{`
-.garment-view .deck-specs-left{right:calc(50% + min(31vh,26vw))}
-.garment-view .deck-specs-right{left:calc(50% + min(31vh,26vw))}
+.garment-view .deck-specs-left{right:calc(50% + max(350px,30vh + 130px))}
+.garment-view .deck-specs-right{left:calc(50% + max(350px,30vh + 130px))}
+.garment-view .deck-side{left:calc(50% + max(210px,30vh))}
 .garment-options{display:flex;align-items:center;gap:14px;height:44px;padding:0 14px;border-radius:22px;
   border:1px solid rgba(247,247,243,.28);background:rgba(12,13,15,.55);backdrop-filter:blur(6px)}
 .garment-option{display:flex;align-items:center;gap:8px}
@@ -163,8 +173,20 @@ export function GarmentPanel() {
   color:#c9ccd0;transition:background 160ms ease,color 160ms ease}
 .garment-size:hover{color:#f7f7f3}
 .garment-size[aria-checked="true"]{background:#f7f7f3;color:#101113}
-@media (max-width: 899px), (max-aspect-ratio: 1/1){
-  .garment-view .deck-specs-wrap{bottom:232px}
+@media ${COMPACT}{
+  .garment-view .deck-title{font-size:clamp(24px,6.7vw,44px)}
+  .garment-options{height:48px;gap:6px;padding:0 6px;border-radius:24px}
+  .garment-option{gap:0}
+  .garment-swatch{width:44px;height:44px;border-radius:22px;border:8px solid transparent;background-clip:padding-box;outline-offset:-6px;box-shadow:inset 0 0 0 1px rgba(247,247,243,.45)}
+  .garment-size{min-width:42px;height:38px;border-radius:19px;font-size:13px}
+  /* It overlaps the sleeve: smaller, and the cloth shows through. */
+  .garment-view .deck-side{left:auto;right:6px}
+  .garment-view .deck-zoom{width:104px;background:rgba(12,13,15,.4);backdrop-filter:none}
+  .garment-view .deck-pad{grid-template:repeat(3,34px)/repeat(3,34px);background:rgba(12,13,15,.4);backdrop-filter:none}
+}
+@media ${SIDEWAYS}{
+  .garment-view .deck-title{font-size:26px}
+  .garment-view .deck-side{bottom:14px;right:calc(50% - 60px)}
 }
 `}</style>
     </div>
