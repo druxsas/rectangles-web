@@ -134,6 +134,7 @@ export function InterfaceSections() {
           </Specimen>
           <Specimen name="Nav pills" source="components/site-nav.tsx" surface="scene">
             <Pill>Receipt</Pill>
+            <Pill>Bag</Pill>
             <Pill>Profile</Pill>
             <Pill active>nightshift_01</Pill>
           </Specimen>

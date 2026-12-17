@@ -163,7 +163,7 @@ const FLOWS: Flow[] = [
       ["Choose and add", "Colour, size and quantity where they apply, then Add to cart."],
       ["Check out", "Cart, then Checkout: a name for pick-up, your email and your consent to send the order."],
       ["Complete the demo purchase", "No card is asked for and nothing is charged."],
-      ["Pick up your bag", "William slides the bag across the counter. Take your bag, then leave the store."],
+      ["Pick up your bag", "William slides the bag across the counter. Take your bag, then leave the store. Bag in the menu puts it out of the way, and brings it back."],
       ["Keep the receipt", "It opens by itself outside, and stays one tap away under Receipt in the menu."],
     ],
     result: "A bag in hand, a receipt per purchase, and the way out of the store unlocked.",

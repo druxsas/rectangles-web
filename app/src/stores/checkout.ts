@@ -432,6 +432,10 @@ type CheckoutState = {
   orders: Order[];
   /** The visitor took the bag off the counter: it is carried from then on and the way out opens. */
   pickedUp: boolean;
+  /** The carried bag is lowered out of the view (the nav's "Bag" button). */
+  bagAway: boolean;
+  /** The Bag button: out of the view, or back in the hand. */
+  toggleBag: () => void;
   receiptOpen: boolean;
   /** Number of the order whose receipt already came up by itself on the way out. */
   receiptShownFor: string | null;
@@ -477,6 +481,8 @@ export const useCheckout = create<CheckoutState>()(
   order: null,
   orders: [],
   pickedUp: false,
+  bagAway: false,
+  toggleBag: () => set((s) => (s.pickedUp ? { bagAway: !s.bagAway } : {})),
   receiptOpen: false,
   receiptShownFor: null,
   markReceiptShown: (number) => set({ receiptShownFor: number }),
@@ -532,7 +538,7 @@ export const useCheckout = create<CheckoutState>()(
         total: lines.reduce((n, l) => n + l.price * l.qty, 0),
       };
       // A new order means a new bag waiting on the counter.
-      return { cart: [], screen: "confirmed", purchased: true, order, orders: [...state.orders, order], pickedUp: false, receiptOpen: false };
+      return { cart: [], screen: "confirmed", purchased: true, order, orders: [...state.orders, order], pickedUp: false, bagAway: false, receiptOpen: false };
     }),
   pickUp: () => set((s) => (s.order ? { pickedUp: true } : {})),
   openReceipt: () => set((s) => (s.order ? { receiptOpen: true } : {})),
@@ -547,7 +553,7 @@ export const useCheckout = create<CheckoutState>()(
       name: "rectangles:orders",
       version: 1,
       skipHydration: true,
-      partialize: (s) => ({ orders: s.orders, order: s.order, purchased: s.purchased, pickedUp: s.pickedUp, receiptShownFor: s.receiptShownFor }),
+      partialize: (s) => ({ orders: s.orders, order: s.order, purchased: s.purchased, pickedUp: s.pickedUp, bagAway: s.bagAway, receiptShownFor: s.receiptShownFor }),
     },
   ),
 );
