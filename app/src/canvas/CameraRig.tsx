@@ -3,11 +3,12 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { MathUtils, Vector3, type PerspectiveCamera } from "three";
+import { applyStorePage, DIVE_FILL, sceneBlur, UNZOOM_SECONDS, ZOOM_SECONDS } from "@/components/store/storeMorph";
 import { setScrollLocked } from "@/components/smooth-scroll";
 import { ARROW_DEG, MAX_DEG, isInside, pointer, useLook } from "@/canvas/lookAround";
-import { SCREEN, ZOOM_SECONDS, screenFrame } from "@/scenes/store/imacPose";
+import { SCREEN, screenFrame } from "@/scenes/store/imacPose";
 import { DECK_FOV, DECK_SECONDS, stageView } from "@/scenes/store/deckPose";
-import { DOOR_CLEAR, DOOR_PASS, KEYFRAMES } from "@/scenes/store/keyframes";
+import { DOOR_CLEAR, DOOR_PASS, KEYFRAMES, type Keyframe } from "@/scenes/store/keyframes";
 import { CABINETS, useArcade } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
 import { useDeckViewer } from "@/stores/deckViewer";
@@ -160,10 +161,26 @@ function portraitFov(fov: number, aspect: number) {
   return Math.min(MAX_FOV, MathUtils.radToDeg(2 * Math.atan(half)));
 }
 
+function blurElement(el: HTMLElement, px: number) {
+  const filter = px > 0 ? `blur(${px.toFixed(1)}px)` : "";
+  if (el.style.filter !== filter) el.style.filter = filter;
+}
+
+type Pose = { position: readonly [number, number, number]; lookAt: readonly [number, number, number]; fov: number };
+
+/** A stop as this screen should frame it. */
+function framing(k: Keyframe, compact: boolean, aspect: number): Pose {
+  if (!compact || !k.phone || aspect >= 1) return { position: k.position, lookAt: k.lookAt, fov: portraitFov(k.fov, aspect) };
+  const { position, lookAt, span } = k.phone;
+  const distance = Math.hypot(position[0] - lookAt[0], position[1] - lookAt[1], position[2] - lookAt[2]);
+  return { position, lookAt, fov: Math.min(MAX_FOV, MathUtils.radToDeg(2 * Math.atan(span / 2 / distance / aspect))) };
+}
+
 /** One frame of camera motion (module-level so hook values aren't mutated in render scope). */
 function step(
   camera: PerspectiveCamera,
   aspect: number,
+  compact: boolean,
   dt: number,
   rig: RigState,
   screen: ReturnType<typeof screenFrame>,
@@ -174,11 +191,11 @@ function step(
   const f = Math.min(Math.max(stop, 0), SEGMENTS);
   const i = Math.min(Math.floor(f), SEGMENTS - 1);
   const t = ease(f - i);
-  const a = KEYFRAMES[i];
-  const b = KEYFRAMES[i + 1];
+  const a = framing(KEYFRAMES[i], compact, aspect);
+  const b = framing(KEYFRAMES[i + 1], compact, aspect);
   pathPos.set(...a.position).lerp(nextPos.set(...b.position), t);
   pathLook.set(...a.lookAt).lerp(nextLook.set(...b.lookAt), t);
-  let pathFov = portraitFov(MathUtils.lerp(a.fov, b.fov, t), aspect);
+  let pathFov = MathUtils.lerp(a.fov, b.fov, t);
 
   // --- Direct flight between stops (menu / hotspot click): straight line
   // from where the camera was to the target, skipping the stops between.
@@ -187,7 +204,7 @@ function step(
   // straight line would cut through the storefront glass).
   const travel = useTravel.getState();
   if (travel.active) {
-    const k = KEYFRAMES[travel.to];
+    const k = framing(KEYFRAMES[travel.to], compact, aspect);
     travelTargetPos.set(...k.position);
     travelTargetLook.set(...k.lookAt);
     if (!rig.traveling || rig.travelFrom !== travel.from || rig.travelTo !== travel.to) {
@@ -241,7 +258,7 @@ function step(
       pathPos.copy(travelStartPos).lerp(travelTargetPos, u);
       pathLook.copy(travelStartLook).lerp(travelTargetLook, u);
     }
-    pathFov = MathUtils.lerp(rig.travelStartFov, portraitFov(k.fov, aspect), u);
+    pathFov = MathUtils.lerp(rig.travelStartFov, k.fov, u);
     travelLastPos.copy(pathPos);
     travelLastLook.copy(pathLook);
     rig.travelLastFov = pathFov;
@@ -286,19 +303,24 @@ function step(
     setScrollLocked(rig.locked);
   }
   const target = open ? 1 : 0;
+  const zoomSeconds = open ? ZOOM_SECONDS : UNZOOM_SECONDS;
+  // A slow frame (the store page mounting) must not skip part of the way.
+  const zoomDt = Math.min(dt, 1 / 30);
   rig.blend = reducedMotion
     ? target
-    : MathUtils.clamp(rig.blend + Math.sign(target - rig.blend) * (dt / ZOOM_SECONDS), 0, 1);
+    : MathUtils.clamp(rig.blend + Math.sign(target - rig.blend) * (zoomDt / zoomSeconds), 0, 1);
   const w = ease(rig.blend);
+  // The display is centred first, so the rest of the way in is a straight line.
+  const wLook = ease(Math.min(1, rig.blend * 1.6));
 
   // Distance so the display fits SCREEN_FILL of the viewport (height or width).
   const half = Math.tan(MathUtils.degToRad(SCREEN_FOV / 2));
   const fitH = SCREEN.height / SCREEN_FILL / (2 * half);
   const fitW = SCREEN.width / SCREEN_FILL / (2 * half * aspect);
-  const dist = Math.max(fitH, fitW);
+  const dist = compact ? SCREEN.height / DIVE_FILL / (2 * half) : Math.max(fitH, fitW);
 
   outPos.copy(pathPos).lerp(nextPos.copy(screen.center).addScaledVector(screen.normal, dist), w);
-  outLook.copy(pathLook).lerp(screen.center, w);
+  outLook.copy(pathLook).lerp(screen.center, wLook);
   outUp.copy(WORLD_UP).lerp(screen.up, w).normalize();
 
   // --- Listening blend (turntable close-up)
@@ -414,11 +436,18 @@ export function CameraRig() {
   );
 
   const setDpr = useThree((s) => s.setDpr);
+  const canvas = useThree((s) => s.gl.domElement);
   const fullDpr = useQuality((s) => Math.min(s.dpr, typeof window === "undefined" ? 1 : window.devicePixelRatio));
 
   useFrame((_, dt) => {
     const r = rig.current;
-    step(camera as PerspectiveCamera, size.width / size.height, dt, r, screen, reducedMotion);
+    const compact = size.width < 768;
+    step(camera as PerspectiveCamera, size.width / size.height, compact, dt, r, screen, reducedMotion);
+
+    applyStorePage(r.blend);
+
+    // --- Blur over the swap between the display's preview and the live page
+    blurElement(canvas, reducedMotion ? 0 : sceneBlur(r.blend));
 
     // --- Adaptive resolution
     const moved = camera.position.distanceToSquared(r.lastPos) > 1e-7 || outLook.distanceToSquared(r.lastLook) > 1e-7;

@@ -1,3 +1,4 @@
+import type { Viewport } from "next";
 import { SceneCanvas } from "@/canvas/SceneCanvas";
 import { CustomCursor } from "@/components/custom-cursor";
 import { EditorialSections, ScrollProgress } from "@/components/editorial-sections";
@@ -14,6 +15,13 @@ import { ListeningPanel } from "@/components/music/ListeningPanel";
 import { ArcadePanel } from "@/components/games/ArcadePanel";
 import { GarmentPanel } from "@/components/apparel/GarmentPanel";
 import { DeckPanel } from "@/components/skate/DeckPanel";
+
+/**
+ * The walkthrough always fits the screen: zoomed in, even slightly, its fixed
+ * layers (nav, footer, loader) are cut at the edges. iOS ignores this for
+ * pinches, which globals.css covers. The styleguide still zooms.
+ */
+export const viewport: Viewport = { width: "device-width", initialScale: 1, maximumScale: 1 };
 
 /**
  * Home — immersive 3D walkthrough of the Rectangle's store.

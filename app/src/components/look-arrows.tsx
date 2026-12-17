@@ -55,9 +55,9 @@ export function LookArrows() {
       data-cursor="hover"
       aria-label={dir === "left" ? "Look left" : "Look right"}
       tabIndex={visible && enabled ? 0 : -1}
-      className="look-arrow fixed z-20 flex items-center justify-center"
+      // Clear of the caption at the bottom of the screen.
+      className="look-arrow fixed top-[46%] z-20 flex items-center justify-center"
       style={{
-        top: "62%",
         [dir]: 20,
         width: 48,
         height: 48,

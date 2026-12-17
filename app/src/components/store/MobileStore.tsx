@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { StorePage } from "@/components/store/StorePage";
-import { ZOOM_SECONDS } from "@/scenes/store/imacPose";
+import { setMorphShell, useStoreMorph } from "@/components/store/storeMorph";
+import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { useCheckout } from "@/stores/checkout";
+import { useScroll } from "@/stores/scroll";
 
 /**
  * The store on a phone.
  *
  * On a desktop the page runs on the iMac's display. A phone screen is too
- * narrow for that 1280-wide page, so there the camera still moves in on the
- * iMac, and then the store takes the whole screen in its one-column layout
- * (StorePage `compact`). "Back to the space" stays in the bar at the top.
+ * narrow for that 1280-wide page, so there the camera flies into the iMac and
+ * the store comes into focus full screen, in its one-column layout (StorePage
+ * `compact`). storeMorph.ts drives that transition. "Back to the
+ * space" stays in the bar at the top.
  */
 
 const QUERY = "(max-width: 767px)";
@@ -31,33 +34,46 @@ export function useCompactStore() {
   );
 }
 
-/** Share of the camera's move onto the iMac that plays before the page comes up. */
-const LEAD = 0.6;
+const SHOP = KEYFRAMES.findIndex((k) => k.id === "shop");
+/** Time standing in front of the iMac before the page is prepared, ms. */
+const SETTLE = 500;
+
+/**
+ * True once the visitor has stopped at the iMac. The page is built then, out
+ * of sight: building it on the tap stalled the way in.
+ */
+export function useAtShop() {
+  const near = useScroll((s) => Math.abs(s.stop - SHOP) < 0.1);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setReady(near), near ? SETTLE : 0);
+    return () => window.clearTimeout(t);
+  }, [near]);
+  return near && ready;
+}
 
 export function MobileStore() {
   const isOpen = useCheckout((s) => s.isOpen);
+  const diving = useStoreMorph((s) => s.active);
   const compact = useCompactStore();
-  const [shown, setShown] = useState(false);
+  const atShop = useAtShop();
+  const shell = useRef<HTMLDivElement>(null);
+  const mounted = compact && (isOpen || diving || atShop);
 
-  useEffect(() => {
-    if (!isOpen || !compact) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const t = window.setTimeout(() => setShown(true), reduced ? 0 : ZOOM_SECONDS * 1000 * LEAD);
-    return () => {
-      window.clearTimeout(t);
-      setShown(false);
-    };
-  }, [isOpen, compact]);
+  // Before the first paint: the page stays hidden until the camera gets to it.
+  useLayoutEffect(() => {
+    if (!mounted) return;
+    setMorphShell(shell.current);
+    return () => setMorphShell(null);
+  }, [mounted]);
 
-  if (!isOpen || !compact || !shown) return null;
+  if (!mounted) return null;
   return (
-    <div role="dialog" aria-label="Rectangle's store" className="mobile-store">
+    <div ref={shell} role="dialog" aria-label="Rectangle's store" aria-hidden={!isOpen} inert={!isOpen} className="mobile-store">
       <StorePage compact />
       <style>{`
-.mobile-store{position:fixed;inset:0;z-index:60;height:100dvh;animation:mobile-store-in 320ms cubic-bezier(.2,.7,.2,1) both}
+.mobile-store{position:fixed;inset:0;z-index:60;height:100dvh}
 .mobile-store ::-webkit-scrollbar{display:none}
-@keyframes mobile-store-in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion: reduce){.mobile-store{animation:none}}
 `}</style>
     </div>
   );
