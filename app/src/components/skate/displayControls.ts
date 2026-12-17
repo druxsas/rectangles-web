@@ -1,8 +1,9 @@
-import { useMemo, useRef, type PointerEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, type PointerEvent } from "react";
 import { scrollToSection } from "@/components/smooth-scroll";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
+import { displayFrame, type StageKind } from "@/scenes/store/deckPose";
 import { useCheckout } from "@/stores/checkout";
-import { deckSpin } from "@/stores/deckViewer";
+import { deckSpin, rollDeck } from "@/stores/deckViewer";
 import { useScroll } from "@/stores/scroll";
 
 /**
@@ -12,7 +13,8 @@ import { useScroll } from "@/stores/scroll";
 
 /** Radians per pixel dragged. */
 const TURN = 0.011;
-const MAX_PITCH = 1.1;
+const MAX_SPIN = 9;
+const speed = (radians: number, dt: number) => Math.min(MAX_SPIN, Math.max(-MAX_SPIN, radians / dt));
 const SHOP = KEYFRAMES.findIndex((k) => k.id === "shop");
 
 /**
@@ -31,7 +33,9 @@ export function useTurnDrag() {
         drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
         deckSpin.dragging = true;
         deckSpin.auto = false;
+        deckSpin.goal = null;
         deckSpin.spin = 0;
+        deckSpin.spinX = 0;
       },
       onPointerMove: (e: PointerEvent<HTMLElement>) => {
         const d = drag.current;
@@ -39,23 +43,23 @@ export function useTurnDrag() {
         const dx = e.clientX - d.x;
         const dy = e.clientY - d.y;
         const dt = Math.max(e.timeStamp - d.t, 1) / 1000;
-        deckSpin.yaw += dx * TURN;
-        deckSpin.pitch = Math.min(MAX_PITCH, Math.max(-MAX_PITCH, deckSpin.pitch + dy * TURN));
+        rollDeck(dx * TURN, dy * TURN);
         // Speed of the last move: what the piece keeps when released.
-        deckSpin.spin = Math.min(9, Math.max(-9, (dx * TURN) / dt));
+        deckSpin.spin = speed(dx * TURN, dt);
+        deckSpin.spinX = speed(dy * TURN, dt);
         drag.current = { id: d.id, x: e.clientX, y: e.clientY, t: e.timeStamp };
       },
       onPointerUp: (e: PointerEvent<HTMLElement>) => {
         if (drag.current.id !== e.pointerId) return;
         // A pause before letting go means "leave it there".
-        if (e.timeStamp - drag.current.t > 90) deckSpin.spin = 0;
+        if (e.timeStamp - drag.current.t > 90) deckSpin.spin = deckSpin.spinX = 0;
         drag.current.id = -1;
         deckSpin.dragging = false;
       },
       onPointerCancel: () => {
         drag.current.id = -1;
         deckSpin.dragging = false;
-        deckSpin.spin = 0;
+        deckSpin.spin = deckSpin.spinX = 0;
       },
     }),
     [],
@@ -76,4 +80,46 @@ export function viewCartOnImac(close: () => void) {
     });
     window.setTimeout(unsubscribe, 7000);
   }, 120);
+}
+
+/** Phones and portrait screens: the panels' tighter sizes. */
+export const COMPACT = "(max-width: 899px), (max-aspect-ratio: 1/1), (max-height: 500px)";
+/** A phone on its side: the piece on the left, the title and controls on the right. */
+export const SIDEWAYS = "(max-height: 500px) and (min-aspect-ratio: 1/1)";
+
+/**
+ * Tells the camera what room a panel's title and controls leave, so the piece fills it (scenes/store/deckPose
+ * `displayFrame`). Returns the refs for the panel, its title and its controls.
+ */
+export function useDisplayFrame(kind: StageKind) {
+  const view = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLElement>(null);
+  const foot = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const [root, above, below] = [view.current, head.current, foot.current];
+    if (!root || !above || !below) return;
+    const frame = displayFrame[kind];
+    const sideways = window.matchMedia(SIDEWAYS);
+    const measure = () => {
+      const h = root.clientHeight;
+      if (!h) return;
+      root.style.setProperty("--foot", `${h - below.offsetTop}px`);
+      root.style.setProperty("--head", `${above.offsetTop + above.offsetHeight}px`);
+      if (sideways.matches) {
+        Object.assign(frame, { top: 0.03, bottom: 0.97, x: 0.25 });
+        return;
+      }
+      frame.x = 0.5;
+      frame.top = (above.offsetTop + above.offsetHeight + 8) / h;
+      frame.bottom = (below.offsetTop - 10) / h;
+    };
+    const observer = new ResizeObserver(measure);
+    for (const el of [root, above, below]) observer.observe(el);
+    measure();
+    return () => {
+      observer.disconnect();
+      frame.top = null;
+    };
+  }, [kind]);
+  return { view, head, foot };
 }

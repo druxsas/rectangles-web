@@ -124,9 +124,9 @@ const FLOWS: Flow[] = [
     anchor: "skate",
     intro: "Every complete on the wall is the same board with a different graphic. Taken off the wall it can be changed part by part, kept, shared and bought.",
     steps: [
-      ["Pick a deck", "Click a complete on the wall. It floats in front of you; drag anywhere to turn it."],
+      ["Pick a deck", "Click a complete on the wall. It floats in front of you; drag anywhere to turn it any way round, or use the arrows beside it."],
       ["Take it apart", "Exploded view separates deck, grip, trucks, wheels and hardware."],
-      ["Make it yours", "Step through the graphics, then choose truck finish, wheel colour, the colour of the top and a grip mark at the nose or the tail."],
+      ["Make it yours", "Step through the graphics, then choose truck finish, wheel colour, the colour of the top and a grip mark at the nose or the tail. Each part is a tab, and the deck turns to show the one being changed. Beside it: built or exploded, zoom, and the turn pad."],
       ["Name and save", "Type a name and press Save setup. Close without saving and the store asks first."],
       ["Share it", "Share gives a link that shows your setup on the wall to whoever opens it."],
       ["Add to cart", "The price pill under the deck. It goes in as the Complete, with your choices listed."],

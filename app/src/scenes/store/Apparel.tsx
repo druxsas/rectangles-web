@@ -19,7 +19,7 @@ import { isInside } from "@/canvas/lookAround";
 import { BackHalo } from "@/scenes/store/BackHalo";
 import { PERF_PER_METRE, perforatedTexture } from "@/scenes/store/perforated";
 import { busy, useDisplayMotion } from "@/scenes/store/WallDeck";
-import { rackGarments, RACK, useGarmentViewer, type GarmentCollection, type GarmentColor, type GarmentKind, type GarmentSize, type RackItem } from "@/stores/garmentViewer";
+import { GARMENT_HEIGHT, GARMENT_SCALE, GARMENT_WIDTH, rackGarments, RACK, useGarmentViewer, type GarmentCollection, type GarmentColor, type GarmentKind, type RackItem } from "@/stores/garmentViewer";
 import { useScroll } from "@/stores/scroll";
 
 /**
@@ -51,12 +51,8 @@ const GAP = 0.84;
 const PEG = 0.19;
 const HANG = 0.14;
 
-/** Garments are cut a little bigger with each size. */
-const SCALE: Record<GarmentSize, number> = { S: 0.9, M: 0.935, L: 0.97, XL: 1 };
 /** From the hook down to the middle of the hanging garment, m (it turns about that point on display). */
 const MIDDLE = 0.5;
-/** Width of each garment on its hanger, m (its click target). */
-const WIDTH: Record<GarmentKind, number> = { tee: 0.62, hoodie: 0.75 };
 
 /** Plain cloth away from the prints (the same colours the textures are made with) and the hoodie's drawstrings. */
 /**
@@ -140,7 +136,7 @@ function Garment({ item, home }: { item: RackItem; home: [number, number, number
   const selected = useGarmentViewer((s) => s.item === item.id);
   // On display the visitor can try the other colour.
   const chosen = useGarmentViewer((s) => (s.item === item.id ? s.color : item.color));
-  const scale = SCALE[item.size];
+  const scale = GARMENT_SCALE[item.size];
   // The piece turns about its middle, so that is what flies to the display.
   const centre = useMemo<[number, number, number]>(() => [home[0], home[1] - MIDDLE * scale, home[2]], [home, scale]);
   const setHovered = useDisplayMotion(outer, turn, centre, "garment", () => useGarmentViewer.getState().item === item.id);
@@ -189,7 +185,7 @@ function Garment({ item, home }: { item: RackItem; home: [number, number, number
             setHovered(false);
           }}
         >
-          <boxGeometry args={[WIDTH[item.kind] * scale, 0.76 * scale, 0.14]} />
+          <boxGeometry args={[GARMENT_WIDTH[item.kind] * scale, GARMENT_HEIGHT * scale, 0.14]} />
         </mesh>
       </group>
     </group>
