@@ -1,29 +1,28 @@
 # Rectangle's — Web
 
-Fictional portfolio project. Immersive web experience that walks the visitor through the Rectangle's store — skate, music, video games, and retro computing.
+An independent culture store you walk into: skate, music, video games and retro computing. Scroll from the street to the counter, take a board off the wall and rebuild it, play the arcade cabinets, put a record on, and buy from the iMac.
 
-**Concept direction:** Daniel Rolón · **Version:** 0.1 (MVP)
+Fictional portfolio project by **Daniel Rolón** · [rectangles-web.vercel.app](https://rectangles-web.vercel.app)
+
+![The storefront at night](app/public/og/facade.jpg)
 
 ## Structure
 
 ```
 .
-├── app/            Next.js 16 · React 19 · R3F · Tailwind v4
-├── Brandbook/      Brand guidelines PDF + Markdown transcription
-└── tokens/         Design tokens (source of truth)
+├── app/            The site (see app/README.md)
+├── assets-src/     Source models and textures, before optimising
+├── Brandbook/      Brand guidelines: PDF and Markdown
+├── tokens/         Design tokens, the source of truth for colour, type and spacing
+├── BACKLOG.md      Ideas agreed on but not built
+└── CREDITS.md      Third-party models, textures and fonts
 ```
 
 ## Stack
 
-- **Next.js 16** (App Router, Turbopack, Cache Components)
-- **React Three Fiber + drei + postprocessing** — 3D scene
-- **GSAP + Lenis** — scroll choreography
-- **Zustand** — shared state
-- **Howler** — positional audio
-- **Tailwind CSS v4** — styles + brand tokens
-- **Vercel** — deployment
+Next.js 16 (App Router, Turbopack, Cache Components) · React 19 · React Three Fiber, drei and postprocessing · Lenis and GSAP · Zustand · Tailwind CSS v4 with Style Dictionary tokens · Neon Postgres · Resend · Vercel (hosting and BotID)
 
-## Development
+## Run it
 
 ```bash
 cd app
@@ -31,12 +30,4 @@ pnpm install
 pnpm dev
 ```
 
-## Roadmap
-
-- [x] Base setup (Next.js, stack, tokens, global canvas)
-- [ ] Low-poly 3D store (MVP phase)
-- [ ] Scroll choreography (7 narrative cameras from the storyboard)
-- [ ] Night Shift mini-game on the arcade screen
-- [ ] Positional audio per zone
-- [ ] Demo checkout on the iMac G3
-- [ ] Phase 2 — detailed Blender modeling
+No keys are needed: without them the checkout goes through and nothing is stored or sent.

@@ -1,0 +1,138 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * Everything that can be checked without a graphics card: what the server
+ * answers, what search engines and social networks read, and the online
+ * store in a browser with no WebGL (components/store/FlatStore).
+ */
+
+const HOST = "http://localhost:3100";
+const ORDER = { name: "Alex", email: "alex@example.com", consent: true, website: "", elapsedMs: 9000, lines: [{ productId: "sessions-01", qty: 1 }] };
+
+test.describe("orders API", () => {
+  for (const [what, origin] of [["another site", "https://example.com"], ["an opaque origin", "null"], ["a malformed origin", "nonsense"]])
+    test(`refuses ${what}`, async ({ request }) => {
+      const res = await request.post("/api/orders", { data: ORDER, headers: { origin } });
+      expect(res.status()).toBe(403);
+    });
+
+  test("refuses what is not an order", async ({ request }) => {
+    const headers = { origin: HOST };
+    expect((await request.post("/api/orders", { data: "hello", headers: { ...headers, "content-type": "application/json" } })).status()).toBe(400);
+    expect((await request.post("/api/orders", { data: { ...ORDER, lines: [] }, headers })).status()).toBe(400);
+    expect((await request.post("/api/orders", { data: { ...ORDER, email: "nope" }, headers })).status()).toBe(400);
+    expect((await request.post("/api/orders", { data: { ...ORDER, name: "x".repeat(9000) }, headers })).status()).toBe(400);
+  });
+
+  test("a bot that fills in the hidden field is told what a person is", async ({ request }) => {
+    const res = await request.post("/api/orders", { data: { ...ORDER, website: "https://spam.example" }, headers: { origin: HOST } });
+    expect(res.status()).toBe(200);
+    expect(Object.keys(await res.json()).sort()).toEqual(["claim", "number", "ok"]);
+  });
+
+  test("says so when it cannot store the order (and proves these tests reach no database)", async ({ request }) => {
+    expect((await request.post("/api/orders", { data: ORDER, headers: { origin: HOST } })).status()).toBe(503);
+  });
+});
+
+test("pages are locked down, and versioned files are kept for good", async ({ request }) => {
+  const home = (await request.get("/")).headers();
+  expect(home["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(home["x-content-type-options"]).toBe("nosniff");
+  expect(home["x-powered-by"]).toBeUndefined();
+  expect((await request.get("/models/opt/rug.glb?v=1")).headers()["cache-control"]).toContain("immutable");
+  expect((await request.get("/models/opt/rug.glb")).headers()["cache-control"]).not.toContain("immutable");
+});
+
+test("search engines and social networks find what they need", async ({ page, request }) => {
+  expect(await (await request.get("/robots.txt")).text()).toContain("/sitemap.xml");
+  expect((await request.get("/sitemap.xml")).ok()).toBe(true);
+  expect((await request.get("/og/facade.jpg")).ok()).toBe(true);
+  await page.goto("/");
+  await expect(page.locator("h1")).toHaveCount(1);
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /^https:\/\/.+\/og\/facade\.jpg$/);
+});
+
+test.describe("a shared setup", () => {
+  const code = (setup: unknown) => Buffer.from(JSON.stringify(setup)).toString("base64url");
+  const mine = code(["01-classic-ivory", "08-blue-label", "gold", "red", "Night Rider", "", ""]);
+
+  test("has its own title and picture", async ({ request }) => {
+    const html = await (await request.get(`/s/${mine}`)).text();
+    expect(html).toContain("Night Rider");
+    const picture = await request.get(`/s/${mine}/opengraph-image`);
+    expect(picture.headers()["content-type"]).toBe("image/png");
+    const other = await request.get(`/s/${code(["01-classic-ivory", "08-blue-label", "gold", "green", "Night Rider", "", ""])}/opengraph-image`);
+    expect((await picture.body()).equals(await other.body())).toBe(false);
+  });
+
+  test("a made-up code still gets a picture, and leads to the store", async ({ page, request }) => {
+    for (const bad of ["zzz", code(["../../secret", "x", "y", "z"]), code({ a: 1 })])
+      expect((await request.get(`/s/${bad}/opengraph-image`)).ok(), bad).toBe(true);
+    await flat(page);
+    await page.goto("/s/zzz");
+    await page.waitForURL(`${HOST}/`);
+  });
+
+  test("leads to the store with the setup", async ({ page }) => {
+    await flat(page);
+    const arrived = page.waitForRequest((r) => new URL(r.url()).searchParams.get("setup") === mine);
+    await page.goto(`/s/${mine}`);
+    await arrived;
+  });
+});
+
+/** A browser that cannot draw in 3D. */
+async function flat(page: Page) {
+  await page.addInitScript(() => {
+    sessionStorage.setItem("rectangles:intro-done", "1");
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      return kind.startsWith("webgl") ? null : (real as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+    } as typeof real;
+  });
+}
+
+test.describe("without WebGL", () => {
+  test.beforeEach(async ({ page }) => {
+    await flat(page);
+    // Vercel's bot check only exists on Vercel: here it lets everyone through.
+    await page.route("**/a-4-a/c.js*", (route) => route.fulfill({ contentType: "text/javascript", body: "window.V_C.push(() => ({ b: 1 }))" }));
+    await page.goto("/");
+    await page.getByRole("button", { name: "Browse the store" }).click();
+  });
+
+  const fill = async (page: Page) => {
+    const store = page.getByRole("dialog", { name: "Rectangle's store" });
+    await store.getByRole("button", { name: /^Add .+ to cart$/ }).first().click();
+    await store.getByRole("button", { name: /Cart/ }).first().click();
+    await store.getByRole("button", { name: /checkout/i }).first().click();
+    await store.getByPlaceholder("Alex").fill("Alex");
+    await store.getByPlaceholder("you@example.com").fill("alex@example.com");
+    await store.getByRole("checkbox").check();
+    return store;
+  };
+
+  for (const [device, width, height] of [["a computer", 1280, 720], ["a phone", 390, 844]] as const)
+    test(`the store still sells on ${device}: browse, bag, check out`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      let sent: { name: string; email: string; lines: unknown[] } | undefined;
+      await page.route("**/api/orders", (route) => {
+        sent = route.request().postDataJSON();
+        return route.fulfill({ json: { ok: true, number: "RCT-TEST1", claim: "c".repeat(32) } });
+      });
+      const store = await fill(page);
+      await store.locator('button[type="submit"]').click();
+      await expect(store.getByText("RCT-TEST1")).toBeVisible();
+      expect(sent).toMatchObject({ name: "Alex", email: "alex@example.com" });
+      expect(sent!.lines).toHaveLength(1);
+    });
+
+  test("an order that fails says so and keeps the bag", async ({ page }) => {
+    await page.route("**/api/orders", (route) => route.fulfill({ status: 429, json: { error: "rate_limited" } }));
+    const store = await fill(page);
+    await store.locator('button[type="submit"]').click();
+    await expect(page.getByText("Too many orders from here")).toBeVisible();
+    await expect(store.getByPlaceholder("Alex")).toHaveValue("Alex");
+  });
+});
