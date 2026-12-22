@@ -24,9 +24,9 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "server", testMatch: "server.spec.ts" },
+    { name: "server", testMatch: ["server.spec.ts", "games.spec.ts"] },
     { name: "site", testMatch: "site.spec.ts" },
-    { name: "store", testIgnore: ["server.spec.ts", "site.spec.ts"] },
+    { name: "store", testIgnore: ["server.spec.ts", "games.spec.ts", "site.spec.ts"] },
   ],
   webServer: {
     command: `pnpm exec next start -p ${PORT}`,
