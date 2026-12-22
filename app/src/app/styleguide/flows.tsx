@@ -164,7 +164,7 @@ const FLOWS: Flow[] = [
     intro: "The iMac behind the counter runs the online store. On a computer the page is on its display; on a phone it opens full screen.",
     steps: [
       ["Click the iMac", "The camera moves in to the screen. Back to the space, or Esc, returns you to the shop floor."],
-      ["Find something", "Browse Selected finds or filter by collection, then open a product."],
+      ["Find something", "Browse Selected finds, filter by collection, or press the magnifier: the search completes what you type with what the shop has, and Enter goes straight to it."],
       ["Choose and add", "Colour, size and quantity where they apply, then Add to cart."],
       ["Check out", "Cart, then Checkout: a name for pick-up, your email and your consent to send the order."],
       ["Complete the demo purchase", "No card is asked for and nothing is charged."],

@@ -128,6 +128,47 @@ test.describe("without WebGL", () => {
       expect(sent!.lines).toHaveLength(1);
     });
 
+  test("the search completes what is typed and only leads to what there is", async ({ page }) => {
+    const store = page.getByRole("dialog", { name: "Rectangle's store" });
+    const open = store.getByRole("button", { name: "Search the store" });
+    const field = store.getByRole("combobox", { name: "Search the store" });
+    const options = store.getByRole("option");
+
+    await open.click();
+    await expect(field).toBeFocused();
+    await field.pressSequentially("ses");
+    await expect(options).toHaveCount(2);
+    await field.press("Tab");
+    await expect(field).toHaveValue("sessions — Vol. 01");
+    await expect(options).toHaveCount(1);
+
+    // A typo still gets there, and Enter opens it.
+    await field.fill("hoodei");
+    await expect(options.first()).toContainText("Desktop Culture Hoodie");
+    await field.press("Enter");
+    await expect(store.getByRole("heading", { level: 1, name: "Desktop Culture Hoodie" })).toBeVisible();
+    await expect(open).toBeFocused();
+
+    // A word nobody sells gets what there is; the arrows choose from it.
+    await open.click();
+    await field.fill("surfboard");
+    await expect(store.getByRole("status")).toContainText("We don’t have surfboard");
+    await field.press("ArrowDown");
+    await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+    await field.press("Enter");
+    await expect(store.getByRole("heading", { name: "Skateboards" })).toBeInViewport();
+    await expect(store.getByRole("button", { name: /^View (?!product)/ })).toHaveCount(2);
+
+    // Esc clears it, then closes it; the store stays open.
+    await open.click();
+    await field.fill("tee");
+    await field.press("Escape");
+    await expect(field).toHaveValue("");
+    await field.press("Escape");
+    await expect(field).toHaveCount(0);
+    await expect(store).toBeVisible();
+  });
+
   test("an order that fails says so and keeps the bag", async ({ page }) => {
     await page.route("**/api/orders", (route) => route.fulfill({ status: 429, json: { error: "rate_limited" } }));
     const store = await fill(page);

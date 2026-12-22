@@ -211,6 +211,25 @@ export function InterfaceSections() {
               </span>
             ))}
           </Specimen>
+          <Specimen name="Search" source="components/store/StoreSearch.tsx" surface="store">
+            <div style={{ width: "100%", maxWidth: 300, textAlign: "left", fontFamily: "var(--font-sans)", fontSize: 16, color: INK }}>
+              <div style={{ display: "flex", alignItems: "center", height: 46, padding: "0 14px", background: "#fff", border: `2px solid ${INK}`, borderRadius: 2, fontWeight: 500 }}>
+                ses<span style={{ color: "#6b7177" }}>sions — Vol. 01</span>
+              </div>
+              <div style={{ marginTop: 4, background: "#fbfbf9", border: "1px solid #d6d8d5" }}>
+                {["01", "02"].map((n, i) => (
+                  <div key={n} style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 12px", background: i ? undefined : "#e9e8e3", boxShadow: i ? undefined : `inset 3px 0 0 ${COBALT}` }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={i ? "/shop/p/sessions-02-card.jpg" : "/shop/card-sessions.jpg"} alt="" loading="lazy" style={{ width: 54, height: 34, objectFit: "cover" }} />
+                    <span style={{ flex: 1, fontSize: 15 }}>
+                      Ses<strong>sions — Vol. {n}</strong>
+                    </span>
+                    <strong style={{ fontSize: 15 }}>$25</strong>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Specimen>
           <Specimen name="Phone bar" source="components/store/StorePage.tsx" surface="store">
             <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", maxWidth: 300, height: 48, padding: "0 16px", background: INK, color: "#fff", fontFamily: "var(--font-sans)", fontWeight: 600, fontSize: 15 }}>
               <span>← Back to the space</span>
@@ -241,6 +260,7 @@ export function InterfaceSections() {
           <ul className="mt-3 space-y-1.5 text-body-sm text-fg-secondary list-disc pl-5 max-w-2xl">
             <li>Corners stay at 2 px in the store and the caption actions; only pills and round controls are fully rounded.</li>
             <li>Cobalt marks one thing per view: the primary action over the scene, or the selected option in the store.</li>
+            <li>Search only suggests what the shop has. A typo gets the closest match; an unknown word gets the list of what there is, never an empty page.</li>
             <li>Touch targets are at least 44 px on phones; form fields use 16 px type so the page never zooms on focus.</li>
           </ul>
         </div>
