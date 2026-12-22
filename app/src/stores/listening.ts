@@ -33,6 +33,21 @@ export const setController = (c: SpotifyController | null) => {
 };
 export const togglePlayback = () => controller?.togglePlay();
 
+/** Paused by the sound button, not by the visitor's own pause: the sound button starts it again. */
+let held = false;
+/** Silence for the playlist. Spotify's player has no mute for other pages to use, so it is paused. */
+export function holdPlayback() {
+  if (!useListening.getState().playing) return;
+  controller?.pause();
+  held = true;
+  // Its own word on it takes a moment to come.
+  useListening.setState({ playing: false });
+}
+export function releasePlayback() {
+  if (held) controller?.resume();
+  held = false;
+}
+
 export const useListening = create<ListeningState>((set) => ({
   isOpen: false,
   started: false,
@@ -40,7 +55,10 @@ export const useListening = create<ListeningState>((set) => ({
   ready: false,
   open: () => set({ isOpen: true, started: true }),
   close: () => set({ isOpen: false }),
-  setPlayback: (playing) => set({ playing }),
+  setPlayback: (playing) => {
+    if (playing) held = false;
+    set({ playing });
+  },
   setReady: (ready) => set({ ready }),
 }));
 

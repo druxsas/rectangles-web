@@ -3,7 +3,9 @@
  * turned into sound (games/audio.ts), vibration (games/haptics.ts) and light
  * on the cabinet (`glow`, read by scenes/store/ArcadeArt.tsx).
  *
- * Only the cabinet being played is heard: the other one idles on its title.
+ * Only the cabinet being played is heard like that. With nobody playing, the
+ * games idle on their titles and demos: what happens in them can be
+ * overheard from the shop floor (components/shop-sound.tsx).
  */
 export type Cue =
   // Menus and match flow
@@ -21,6 +23,11 @@ export function onCue(fn: Listener) {
   listeners.add(fn);
   return () => void listeners.delete(fn);
 }
+/** What the cabinets do on their own. */
+let overheard: Listener | null = null;
+export function overhear(fn: Listener | null) {
+  overheard = fn;
+}
 export function setCues(active: boolean) {
   on = active;
   if (!active) glow.power = 0;
@@ -34,7 +41,7 @@ const LIGHT: Partial<Record<Cue, [power: number, color: string]>> = {
 };
 
 export function cue(name: Cue) {
-  if (!on) return;
+  if (!on) return overheard?.(name);
   const light = LIGHT[name];
   if (light && light[0] > glow.power) {
     glow.power = light[0];

@@ -451,6 +451,12 @@ function MusicZone() {
         <meshStandardMaterial color="#1c120c" roughness={0.6} />
       </mesh>
       <RecordCrate position={[wallX - 0.47, 0.48, cz - 1.2]} rotation={[0, -Math.PI / 2 - 0.12, 0]} />
+      {/* Somebody's own board, left against the back wall past the records: tail on the floor, nose on the wall */}
+      <group position={[4.75, 0, -HALF_D + 0.23]} rotation={[0, 0.14, 0]}>
+        <group rotation={[-Math.PI / 2 - 0.22, 0, 0]} position={[0, 0.02, 0]}>
+          <Deck art="11-sticker-composition" position={[0, 0, 0.4]} />
+        </group>
+      </group>
       {/* Warm accent grazing the speakers */}
       {high && <pointLight position={[wallX - 1.4, 2.4, cz]} color={COL.warm} intensity={2.2} distance={4} decay={1.6} />}
     </group>

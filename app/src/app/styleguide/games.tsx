@@ -290,8 +290,12 @@ function ControlsSection() {
           rows={[
             ["Source", "Made by code as it plays: no audio files"],
             ["Music", "One tune per game; silent while the shop's playlist is on"],
-            ["Mute", "One button, remembered in the browser"],
+            ["Mute", "One button, remembered in the browser; the one in the menu also pauses the playlist and picks it up again"],
             ["Only one heard", "The cabinet being played"],
+            ["From the shop floor", "Both cabinets, very low, by distance and side"],
+            ["Under the playlist", "No game music; hits and other effects stay, at less than half"],
+            ["The door", "Air as it swings, by how fast it moves, and a soft close"],
+            ["When it starts", "At the first tap, click or key: browsers keep a page silent until then"],
           ]}
         />
         <SpecTable
