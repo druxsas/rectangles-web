@@ -12,6 +12,7 @@ import { SceneSkeleton } from "@/components/scene-skeleton";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { Store } from "@/scenes/store/Store";
 import { useSceneLoad } from "@/stores/sceneLoad";
+import { useArcade } from "@/stores/arcade";
 import { useScroll } from "@/stores/scroll";
 
 /**
@@ -97,6 +98,8 @@ export function SceneCanvas() {
   const tier = useQuality((s) => s.tier);
   const dpr = useQuality((s) => s.dpr);
   const high = tier === "high";
+  // A game filling a phone's screen hides the store: nothing to draw, battery saved.
+  const covered = useArcade((s) => s.fullscreen);
   // Nothing is drawn until the shaders and textures are on the GPU.
   const [warm, setWarm] = useState(false);
   const onWarm = useCallback(() => setWarm(true), []);
@@ -121,7 +124,7 @@ export function SceneCanvas() {
     <div data-walkthrough className="fixed inset-0 z-0">
       <SceneBoundary onFail={onFail}>
       <Canvas
-        frameloop={warm ? "always" : "never"}
+        frameloop={warm && !covered ? "always" : "never"}
         dpr={[1, dpr]}
         gl={{ antialias: false, alpha: false, powerPreference: "high-performance", stencil: false }}
         // PCF. "soft" looks the same: three dropped it and swaps in PCF during

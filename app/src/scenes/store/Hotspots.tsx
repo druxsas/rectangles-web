@@ -8,7 +8,7 @@ import { IMAC, SCREEN } from "@/scenes/store/imacPose";
 import { WALL_DECKS } from "@/scenes/store/DeckArt";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { BAG_OFFER } from "@/scenes/store/PurchaseBag";
-import { useArcade, type CabinetId } from "@/stores/arcade";
+import { CABINETS, useArcade, type CabinetId } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
 import { useDeckViewer } from "@/stores/deckViewer";
 import { RACK, useGarmentViewer } from "@/stores/garmentViewer";
@@ -95,6 +95,28 @@ function useIsDesktop() {
   return desktop;
 }
 
+/** On a phone: one invitation per cabinet, over its lower front, clear of the screen and the artwork. */
+function CabinetChips() {
+  const open = useArcade((s) => s.open);
+  return ([0, 1] as const).map((cabinet) => (
+    <Html key={cabinet} position={[-5.3, 0.86, CABINETS[cabinet].z]} center zIndexRange={[15, 0]}>
+      <button type="button" className="play-chip" onClick={() => open(cabinet)} aria-label={`Play ${CABINETS[cabinet].title}`}>
+        <PlayIcon />
+        <span>
+          <span className="max-[345px]:hidden">Tap to </span>play
+        </span>
+      </button>
+      <style>{HOVER_CSS}</style>
+    </Html>
+  ));
+}
+
+const PlayIcon = () => (
+  <svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor" aria-hidden>
+    <path d="M3 1l8 5-8 5z" />
+  </svg>
+);
+
 /** "Pick a board": opens the first piece of the wall, whose arrows go through the rest. */
 function WallChip({ spot, text }: { spot: Spot; text?: string }) {
   return (
@@ -134,6 +156,7 @@ export function Hotspots() {
   if (!desktop) {
     const wall = SPOTS.find((s) => s.tap && s.stop === KEYFRAMES[section]?.id);
     if (wall) return <WallChip spot={wall} text={wall.tap} />;
+    if (KEYFRAMES[section]?.id === "games") return <CabinetChips />;
     if (section !== musicIndex) return null;
     return (
       <Html position={[5.6, 1.12, -1.0]} center zIndexRange={[15, 0]}>
@@ -143,9 +166,7 @@ export function Hotspots() {
           onClick={openPlaylist}
           aria-label={musicOn ? "Open the player" : "Play the shop playlist"}
         >
-          <svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor" aria-hidden>
-            <path d="M3 1l8 5-8 5z" />
-          </svg>
+          <PlayIcon />
           {musicOn ? "Tap to open player" : "Tap to play"}
         </button>
         <style>{HOVER_CSS}</style>

@@ -22,9 +22,11 @@ export type Controls = {
    * and cleared by whoever consumes them.
    */
   tapped: boolean[];
+  /** The special move in one touch, latched like `tapped` (touch controls only). */
+  special: boolean;
 };
 
-const blank = (): Controls => ({ x: 0, y: 0, buttons: [false, false, false, false, false, false], start: false, tapped: Array(7).fill(false) });
+const blank = (): Controls => ({ x: 0, y: 0, buttons: [false, false, false, false, false, false], start: false, tapped: Array(7).fill(false), special: false });
 export const live: [Controls, Controls] = [blank(), blank()];
 export function resetLive() {
   live[0] = blank();

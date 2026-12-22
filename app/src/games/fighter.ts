@@ -1,29 +1,57 @@
-import { H, PAL, W, hash, rect, shadowText, text, type Ctx, type Game, type Pad } from "@/games/engine";
+import { cue } from "@/games/cues";
+import { H, PAL, W, createBits, createMenu, hash, rect, shade, shadowText, text, textWidth, type Ctx, type Game, type Pad } from "@/games/engine";
+import { POSES, ROOFS, drawBoard, drawFigure, lerpPose, type Look, type Pose, type PoseId } from "@/games/fighterArt";
 import { reportResult } from "@/games/results";
 
 /**
  * ROOFTOP RUMBLE — a one-on-one fighter in the 16-bit console mould: two
  * fighters on a single screen, high and low punches, kicks and blocks, crouch,
- * jump, a projectile on down → forward + high punch, best of three
- * rounds against the clock. One player fights the CPU; two share the cabinet.
+ * jump, and one special move each on down → forward + high punch, best of three
+ * rounds against the clock. One player fights the CPU (three skills, or a
+ * practice with no clock); two share the cabinet.
  * Win the match by knockout and the loser is left dizzy on their feet: walk
  * up and press any button to throw them off the roof (see `finish`).
  *
- * Built to grow: fighters are rows in ROSTER, attacks rows in MOVES, and the
- * figures are posed skeletons drawn from POSES — a new character is a
- * palette and some numbers, a new move one more row.
+ * Built to grow: fighters are rows in ROSTER, attacks rows in MOVES, rooftops
+ * rows in ROOFS; how they are drawn is in fighterArt.ts.
  */
 
 // ----------------------------------------------------------------
 // Data
 // ----------------------------------------------------------------
-type Fighter = { name: string; body: string; trim: string; skin: string; hair: string; speed: number; power: number };
+type Special = "throwFire" | "rise" | "rush" | "board";
+type Fighter = { name: string; special: Special; call: string; speed: number; power: number; look: Look };
 const ROSTER: Fighter[] = [
-  { name: "KOBA", body: PAL.cobalt, trim: PAL.ivory, skin: "#e2b48c", hair: "#1b1c1e", speed: 1.0, power: 1.0 },
-  { name: "IVY", body: "#e9e6df", trim: PAL.red, skin: "#c98f6a", hair: "#7a2f24", speed: 1.08, power: 0.94 },
+  { name: "KOBA", special: "throwFire", call: "COBALT WAVE", speed: 1, power: 1, look: { top: "#2f6bff", alt: "#8a3ffc", shirt: PAL.ivory, pants: "#2b2f3d", trim: "#1746c4", skin: "#e2b48c", hair: "#1b1c1e", head: "cap", build: 1, sleeves: true } },
+  { name: "IVY", special: "rise", call: "RISING KICK", speed: 1.14, power: 0.92, look: { top: "#f2efe7", alt: "#ffb3c7", shirt: "#d8d3c6", pants: "#c23a40", trim: "#e5484d", skin: "#c98f6a", hair: "#8a3425", head: "tail", build: 0.88, sleeves: false } },
+  { name: "BRICK", special: "rush", call: "SHOULDER RUSH", speed: 0.84, power: 1.18, look: { top: "#a8743f", alt: "#5d6b7a", shirt: "#2b2f3d", pants: "#3d4a66", trim: "#f08a3c", skin: "#8d5a3c", hair: "#1d1512", head: "beanie", build: 1.28, sleeves: false } },
+  { name: "OLLIE", special: "board", call: "LOOSE BOARD", speed: 1.06, power: 0.96, look: { top: "#2f9e6b", alt: "#d9b13b", shirt: "#1f6e4a", pants: "#c9b68c", trim: "#f0c541", skin: "#f0c8a4", hair: "#d9a441", head: "hood", build: 0.96, sleeves: true } },
 ];
 
-type MoveId = "highPunch" | "lowPunch" | "highKick" | "lowKick" | "air" | "throwFire";
+/** The CPU: how often it guards a swing, attacks when close and uses its special, and how hard it hits. */
+const SKILLS = [
+  { name: "PRACTICE", guard: 0, attack: 0, special: 0, power: 0 },
+  { name: "EASY", guard: 0.25, attack: 0.05, special: 0.005, power: 0.75 },
+  { name: "NORMAL", guard: 0.5, attack: 0.11, special: 0.012, power: 1 },
+  { name: "HARD", guard: 0.72, attack: 0.18, special: 0.024, power: 1.12 },
+];
+const PRACTICE = 0;
+
+const menu = createMenu(
+  [
+    { label: "FIGHTER", values: ROSTER.map((f) => f.name) },
+    { label: "RIVAL", values: ROSTER.map((f) => f.name) },
+    { label: "SKILL", values: SKILLS.map((s) => s.name), hidden: () => !cpu },
+    { label: "ROOFTOP", values: ROOFS.map((r) => r.name) },
+  ],
+  54,
+);
+menu.picks = [0, 1, 2, 0];
+const roof = () => ROOFS[menu.picks[3]];
+const skill = () => SKILLS[menu.picks[2]];
+const practising = () => cpu && menu.picks[2] === PRACTICE;
+
+type MoveId = "highPunch" | "lowPunch" | "highKick" | "lowKick" | "air" | Special;
 type Move = { startup: number; active: number; recovery: number; dmg: number; reach: number; push: number; pose: PoseId; low?: boolean; knockdown?: boolean };
 const MOVES: Record<MoveId, Move> = {
   highPunch: { startup: 5, active: 3, recovery: 10, dmg: 9, reach: 34, push: 2.6, pose: "punch" },
@@ -32,6 +60,11 @@ const MOVES: Record<MoveId, Move> = {
   lowKick: { startup: 6, active: 4, recovery: 13, dmg: 10, reach: 40, push: 2.4, pose: "sweep", low: true },
   air: { startup: 3, active: 12, recovery: 2, dmg: 10, reach: 32, push: 3, pose: "airKick" },
   throwFire: { startup: 12, active: 1, recovery: 22, dmg: 0, reach: 0, push: 0, pose: "fire" },
+  // Off the ground and through anyone in the air; open to punishment on the way down.
+  rise: { startup: 5, active: 16, recovery: 16, dmg: 15, reach: 30, push: 2.6, pose: "rise", knockdown: true },
+  rush: { startup: 12, active: 18, recovery: 20, dmg: 15, reach: 24, push: 4, pose: "rush", knockdown: true },
+  // The board rolls along the floor: jump it or block low.
+  board: { startup: 10, active: 1, recovery: 26, dmg: 0, reach: 0, push: 0, pose: "push" },
 };
 /**
  * The six buttons, top row then bottom row: punch / block / kick, high on
@@ -49,45 +82,13 @@ const MAX_HP = 100;
 const ROUND_TIME = 60;
 
 // ----------------------------------------------------------------
-// Poses — joint angles in radians, 0 = pointing down, positive = forward.
-// [upper, lower] for each limb; `lean` tilts the torso; `drop` lowers the hips.
-// ----------------------------------------------------------------
-type Pose = { lean: number; drop: number; armF: [number, number]; armB: [number, number]; legF: [number, number]; legB: [number, number] };
-type PoseId = "punchLow" | "blockLow" | "idle" | "idle2" | "walk1" | "walk2" | "crouch" | "jump" | "punch" | "punchHeavy" | "kick" | "kickHigh" | "sweep" | "airKick" | "fire" | "hit" | "block" | "down" | "win";
-const POSES: Record<PoseId, Pose> = {
-  idle: { lean: 0.08, drop: 3, armF: [0.9, 2.2], armB: [0.5, 2.0], legF: [0.35, -0.25], legB: [-0.35, -0.2] },
-  idle2: { lean: 0.1, drop: 5, armF: [0.95, 2.3], armB: [0.55, 2.1], legF: [0.42, -0.35], legB: [-0.4, -0.25] },
-  walk1: { lean: 0.1, drop: 3, armF: [0.8, 2.1], armB: [0.6, 2.0], legF: [0.6, -0.1], legB: [-0.55, -0.6] },
-  walk2: { lean: 0.1, drop: 3, armF: [0.9, 2.2], armB: [0.5, 2.0], legF: [-0.3, -0.5], legB: [0.4, -0.1] },
-  crouch: { lean: 0.25, drop: 20, armF: [1.0, 2.3], armB: [0.6, 2.2], legF: [1.3, -1.5], legB: [-0.2, -1.7] },
-  jump: { lean: 0.05, drop: 6, armF: [0.4, 1.4], armB: [-0.3, 1.0], legF: [0.9, -1.4], legB: [0.3, -1.6] },
-  punch: { lean: 0.22, drop: 4, armF: [1.5, 1.55], armB: [0.2, 2.2], legF: [0.5, -0.3], legB: [-0.5, -0.2] },
-  punchLow: { lean: 0.3, drop: 20, armF: [1.45, 1.5], armB: [0.3, 2.2], legF: [1.3, -1.5], legB: [-0.2, -1.7] },
-  blockLow: { lean: 0.2, drop: 20, armF: [1.3, 2.9], armB: [1.1, 2.8], legF: [1.3, -1.5], legB: [-0.2, -1.7] },
-  punchHeavy: { lean: 0.38, drop: 6, armF: [1.62, 1.6], armB: [-0.4, 1.6], legF: [0.7, -0.5], legB: [-0.7, -0.1] },
-  kick: { lean: -0.18, drop: 2, armF: [0.6, 2.0], armB: [-0.5, 1.2], legF: [1.35, 1.3], legB: [-0.15, -0.15] },
-  kickHigh: { lean: -0.32, drop: 0, armF: [0.3, 1.6], armB: [-0.8, 0.9], legF: [1.85, 1.8], legB: [-0.1, -0.1] },
-  sweep: { lean: 0.3, drop: 22, armF: [0.7, 2.0], armB: [-0.6, 1.0], legF: [1.5, 1.45], legB: [-0.3, -1.8] },
-  airKick: { lean: 0.15, drop: 4, armF: [0.5, 1.8], armB: [-0.6, 1.0], legF: [1.2, 1.15], legB: [0.5, -1.6] },
-  fire: { lean: 0.3, drop: 8, armF: [1.5, 1.5], armB: [1.35, 1.45], legF: [0.75, -0.55], legB: [-0.7, -0.1] },
-  hit: { lean: -0.4, drop: 4, armF: [-0.3, 0.9], armB: [-0.6, 0.6], legF: [0.2, -0.3], legB: [-0.5, -0.1] },
-  block: { lean: -0.05, drop: 6, armF: [1.3, 2.9], armB: [1.1, 2.8], legF: [0.35, -0.4], legB: [-0.4, -0.2] },
-  down: { lean: -1.5, drop: 36, armF: [-1.2, -1.0], armB: [-1.8, -1.5], legF: [1.5, 1.4], legB: [1.2, 1.0] },
-  win: { lean: -0.05, drop: 0, armF: [2.9, 3.0], armB: [0.3, 1.2], legF: [0.2, -0.1], legB: [-0.25, -0.1] },
-};
-
-function lerpPose(a: Pose, b: Pose, t: number): Pose {
-  const l = (x: number, y: number) => x + (y - x) * t;
-  const l2 = (p: [number, number], q: [number, number]): [number, number] => [l(p[0], q[0]), l(p[1], q[1])];
-  return { lean: l(a.lean, b.lean), drop: l(a.drop, b.drop), armF: l2(a.armF, b.armF), armB: l2(a.armB, b.armB), legF: l2(a.legF, b.legF), legB: l2(a.legB, b.legB) };
-}
-
-// ----------------------------------------------------------------
 // State
 // ----------------------------------------------------------------
 type Action = "stand" | "walk" | "crouch" | "jump" | "attack" | "hit" | "block" | "down" | "win" | "dizzy" | "thrown";
 type Body = {
+  /** Which player (0 left, 1 right) and which fighter (row of ROSTER). */
   who: number;
+  id: number;
   x: number;
   y: number;
   vx: number;
@@ -106,14 +107,22 @@ type Body = {
   motion: number[];
   pose: Pose;
   flash: number;
+  /** A press made while busy, kept a few steps so it still comes out. */
+  queue: { press: number; special: boolean; left: number };
+  /** Hits in a row on the same opponent, and steps left to show it. */
+  combo: number;
+  comboT: number;
+  /** Health as the bar shows it, catching up with `hp`. */
+  trail: number;
 };
-type Shot = { x: number; y: number; vx: number; owner: number; life: number };
+type Shot = { x: number; y: number; vx: number; owner: number; life: number; board: boolean };
 
 const newBody = (who: number, x: number, face: 1 | -1): Body => ({
-  who, x, y: FLOOR, vx: 0, vy: 0, face, hp: MAX_HP, action: "stand", t: 0, move: null, landed: false, stun: 0, guard: "high", wins: 0, motion: [], pose: POSES.idle, flash: 0,
+  who, id: menu.picks[who], x, y: FLOOR, vx: 0, vy: 0, face, hp: MAX_HP, action: "stand", t: 0, move: null, landed: false, stun: 0, guard: "high", wins: 0, motion: [], pose: POSES.idle, flash: 0, queue: { press: -1, special: false, left: 0 }, combo: 0, comboT: 0, trail: MAX_HP,
 });
 
-let phase: "title" | "intro" | "fight" | "ko" | "finish" | "match" = "title";
+const bits = createBits();
+let phase: "title" | "menu" | "intro" | "fight" | "ko" | "finish" | "match" = "title";
 /**
  * The finisher, after a match-winning knockout: the loser stands dizzy while
  * the winner walks up and shoves them (`shove`), they fly off the edge
@@ -130,6 +139,9 @@ let bodies: [Body, Body] = [newBody(0, 80, 1), newBody(1, 176, -1)];
 let shots: Shot[] = [];
 let sparks: { x: number; y: number; t: number; block: boolean }[] = [];
 let shake = 0;
+/** Steps the picture holds on a hit, and steps left of slow motion after a knockout. */
+let freeze = 0;
+let slow = 0;
 let cpu = true;
 let banner = "";
 let aiPlan = { until: 0, dir: 0, crouch: false };
@@ -141,9 +153,13 @@ function startRound(keepWins: boolean) {
   bodies[1].wins = wins[1];
   shots = [];
   sparks = [];
+  bits.clear();
+  freeze = 0;
+  slow = 0;
   clock = ROUND_TIME * 60;
   phase = "intro";
   phaseT = 0;
+  cue("round");
 }
 
 // ----------------------------------------------------------------
@@ -159,6 +175,22 @@ function beginMove(b: Body, id: MoveId) {
   b.move = id;
   b.t = 0;
   b.landed = false;
+  if (id !== "throwFire" && id !== "board") cue(id === "rise" || id === "rush" ? id : "swing");
+}
+
+/** Dust kicked up from the floor at x. */
+function dust(x: number, n: number, spread = 1) {
+  for (let i = 0; i < n; i++) {
+    const r = Math.random() * 2 - 1;
+    bits.add({ x: x + r * 8, y: FLOOR + 1, vx: r * spread, vy: -Math.random() * 0.7, g: 0, life: 10 + Math.random() * 12, size: 2 + Math.random() * 2, color: shade(roof().rim, 0.55) });
+  }
+}
+
+/** Remember a press; called every step, also while the picture holds. */
+function remember(b: Body, pad: Pad) {
+  const press = pad.pressed.findIndex(Boolean);
+  if (press >= 0 || pad.special) b.queue = { press, special: pad.special, left: 9 };
+  else if (b.queue.left > 0 && --b.queue.left === 0) b.queue = { press: -1, special: false, left: 0 };
 }
 
 /** Down → forward within the last few steps (the projectile motion). */
@@ -181,10 +213,13 @@ function control(b: Body, pad: Pad) {
   if (frame % 24 === 0 && b.motion.length > 1) b.motion.shift();
 
   if (busy(b)) return;
-  const press = pad.pressed.findIndex(Boolean);
+  const { press, special } = b.queue;
 
   if (!grounded(b)) {
-    if (press >= 0 && BUTTON_MOVE[press] && b.action === "jump") beginMove(b, "air");
+    if (press >= 0 && BUTTON_MOVE[press] && b.action === "jump") {
+      b.queue.press = -1;
+      beginMove(b, "air");
+    }
     return;
   }
   // Blocks are held: high stops high attacks, low stops low ones.
@@ -195,18 +230,23 @@ function control(b: Body, pad: Pad) {
     return;
   }
   const move = press >= 0 ? BUTTON_MOVE[press] : null;
-  if (move) {
-    if (move === "highPunch" && quarterCircle(b) && !shots.some((s) => s.owner === b.who)) {
+  if (move || special) {
+    b.queue = { press: -1, special: false, left: 0 };
+    const own = ROSTER[b.id].special;
+    // One wave or board of each fighter's at a time.
+    if ((special || (move === "highPunch" && quarterCircle(b))) && !shots.some((s) => s.owner === b.who)) {
       b.motion.length = 0;
-      return beginMove(b, "throwFire");
+      return beginMove(b, own);
     }
-    return beginMove(b, move);
+    return beginMove(b, move ?? "highPunch");
   }
   if (pad.y > 0) {
     b.action = "jump";
     b.vy = JUMP;
-    b.vx = pad.x * WALK * 1.25 * ROSTER[b.who].speed;
+    b.vx = pad.x * WALK * 1.25 * ROSTER[b.id].speed;
     b.y = FLOOR - 0.01;
+    dust(b.x, 4);
+    cue("jump");
     return;
   }
   if (pad.y < 0) {
@@ -214,13 +254,16 @@ function control(b: Body, pad: Pad) {
     b.vx = 0;
     return;
   }
-  b.vx = pad.x * WALK * ROSTER[b.who].speed * (fwd < 0 ? 0.8 : 1);
+  b.vx = pad.x * WALK * ROSTER[b.id].speed * (fwd < 0 ? 0.8 : 1);
   b.action = pad.x ? "walk" : "stand";
 }
 
 /** A CPU opponent that reads distance and reacts, with deliberate gaps so it can be beaten. */
 function think(b: Body, other: Body): Pad {
-  const pad: Pad = { x: 0, y: 0, held: Array(6).fill(false), pressed: Array(6).fill(false), start: false, startPressed: false };
+  const pad: Pad = { x: 0, y: 0, held: Array(6).fill(false), pressed: Array(6).fill(false), start: false, startPressed: false, special: false };
+  if (practising()) return pad;
+  const { guard, attack, special } = skill();
+  const own = ROSTER[b.id].special;
   const dist = Math.abs(other.x - b.x);
   const r = hash(frame * 3.1 + b.who * 17);
   if (frame >= aiPlan.until) {
@@ -229,18 +272,22 @@ function think(b: Body, other: Body): Pad {
   }
   pad.x = aiPlan.dir * b.face;
   if (aiPlan.crouch) pad.y = -1;
-  // Guards about half the swings it sees, and usually (not always) at the right height.
-  const threat = other.action === "attack" && other.move && dist < 60 ? MOVES[other.move] : shots.some((s) => s.owner !== b.who && Math.abs(s.x - b.x) < 50) ? MOVES.throwFire : null;
-  if (threat && hash(Math.floor(frame / 20) + b.who) < 0.5) {
-    const right = hash(Math.floor(frame / 20) * 7.3) < 0.7;
+  // Sees a shot coming from further off than a swing, and guards it more often: throwing them all day is no plan.
+  const shot = shots.find((s) => s.owner !== b.who && Math.abs(s.x - b.x) < 58);
+  const swing = other.action === "attack" && other.move && dist < 60 ? MOVES[other.move] : null;
+  const threat = shot ? { low: shot.board } : swing;
+  // One decision per shot (by when it was thrown), or per third of a second of swinging
+  const moment = shot ? Math.floor((frame + shot.life) / 3) : Math.floor(frame / 20);
+  if (threat && hash(moment + b.who) < guard + (shot ? 0.22 : 0)) {
+    const right = hash(moment * 7.3) < 0.55 + guard * 0.35 + (shot ? 0.2 : 0);
     pad.held[!!threat.low === right ? BLOCK_LOW : BLOCK_HIGH] = true;
   }
   if (!busy(b) && grounded(b)) {
-    if (dist < 44 && r < 0.11) pad.pressed[[0, 2, 3, 5][Math.floor(hash(frame) * 4)]] = true;
-    else if (dist > 110 && r < 0.012 && !shots.some((s) => s.owner === b.who)) {
-      b.motion = [2, 3, 6];
-      pad.pressed[0] = true;
-    } else if (dist < 90 && dist > 50 && r > 0.985) pad.y = 1;
+    // Each special has its moment: waves and boards from afar, the rush from mid-range, the rising kick under a jump.
+    const when = own === "rush" ? dist > 58 && dist < 120 : own === "rise" ? dist < 46 && !grounded(other) : dist > 105;
+    if (when && r < special * (own === "rise" ? 9 : 1) && !shots.some((s) => s.owner === b.who)) pad.special = true;
+    else if (dist < 44 && r < attack) pad.pressed[[0, 2, 3, 5][Math.floor(hash(frame) * 4)]] = true;
+    else if (dist < 90 && dist > 50 && r > 0.985) pad.y = 1;
   } else if (!grounded(b) && dist < 50 && r < 0.2) pad.pressed[5] = true;
   return pad;
 }
@@ -254,9 +301,23 @@ function hurt(victim: Body, attacker: Body, dmg: number, push: number, low: bool
     victim.stun = 10;
     victim.vx = dir * push * 0.6;
     sparks.push({ ...at, t: 0, block: true });
+    freeze = 3;
+    for (let i = 0; i < 5; i++) bits.add({ ...at, vx: -dir * (0.5 + Math.random() * 1.6), vy: Math.random() * 2.4 - 1.6, g: 0.1, life: 12, size: 1, color: "#9fd0ff" });
+    cue("block");
     return;
   }
-  victim.hp = Math.max(0, victim.hp - Math.round(dmg * ROSTER[attacker.who].power));
+  // A run of hits ends on the floor, so a corner is not a trap.
+  attacker.combo = victim.action === "hit" ? attacker.combo + 1 : 1;
+  attacker.comboT = 60;
+  if (attacker.combo >= 4) knockdown = true;
+  const byCpu = cpu && attacker.who === 1;
+  victim.hp = Math.max(0, victim.hp - Math.max(1, Math.round(dmg * ROSTER[attacker.id].power * (byCpu ? skill().power : 1))));
+  if (practising()) victim.hp = Math.max(1, victim.hp);
+  const heavy = dmg >= 12 || knockdown;
+  freeze = victim.hp <= 0 ? 14 : heavy ? 7 : 4;
+  for (let i = 0; i < (heavy ? 12 : 7); i++)
+    bits.add({ ...at, vx: dir * (0.4 + Math.random() * 3), vy: Math.random() * 4 - 2.8, g: 0.14, life: 14 + Math.random() * 10, size: 1 + Math.random() * 2, color: ["#ffffff", "#f0c541", "#ff8a4c"][i % 3] });
+  cue(heavy ? "heavy" : "hit");
   victim.flash = 6;
   victim.move = null;
   victim.t = 0;
@@ -278,6 +339,9 @@ function hurt(victim: Body, attacker: Body, dmg: number, push: number, low: bool
 function simulate(b: Body, other: Body) {
   b.t++;
   if (b.flash) b.flash--;
+  if (b.comboT) b.comboT--;
+  if (b.trail > b.hp) b.trail = Math.max(b.hp, b.trail - (b.action === "hit" || b.action === "down" ? 0.15 : 0.9));
+  else b.trail = b.hp;
   if (b.action === "thrown") {
     // Off the roof: a flat arc with no floor and no walls to stop it.
     b.x += b.vx;
@@ -288,18 +352,31 @@ function simulate(b: Body, other: Body) {
   if (b.action === "attack" && b.move) {
     const m = MOVES[b.move];
     const total = m.startup + m.active + m.recovery;
-    if (grounded(b)) b.vx *= 0.7;
-    if (b.move === "throwFire" && b.t === m.startup) shots.push({ x: b.x + b.face * 22, y: b.y - 40, vx: b.face * 3.1, owner: b.who, life: 120 });
-    const live = b.t > m.startup && b.t <= m.startup + m.active;
-    if (live && !b.landed && m.reach) {
+    const striking = b.t > m.startup && b.t <= m.startup + m.active;
+    if (b.move === "rush" && striking) {
+      b.vx = b.landed ? b.vx * 0.8 : b.face * 4.3;
+      if (b.t % 3 === 0) dust(b.x - b.face * 8, 2, 0.6);
+    } else if (grounded(b)) b.vx *= 0.7;
+    if (b.move === "rise" && b.t === m.startup) {
+      b.vy = -6.4;
+      b.vx = b.face * 1.5;
+      b.y = FLOOR - 0.01;
+      dust(b.x, 6);
+    }
+    if ((b.move === "throwFire" || b.move === "board") && b.t === m.startup) {
+      const board = b.move === "board";
+      shots.push({ x: b.x + b.face * 22, y: board ? FLOOR : b.y - 40, vx: b.face * (board ? 3.6 : 3.1), owner: b.who, life: 120, board });
+      cue(board ? "board" : "wave");
+    }
+    if (striking && !b.landed && m.reach) {
       const gap = (other.x - b.x) * b.face;
-      const height = b.move === "air" ? Math.abs(other.y - b.y) < 46 : m.low ? grounded(other) : other.y > FLOOR - 30 || b.move === "highKick";
+      const height = b.move === "air" || b.move === "rise" ? Math.abs(other.y - b.y) < 46 : m.low ? grounded(other) : other.y > FLOOR - 30 || b.move === "highKick";
       if (gap > -6 && gap < m.reach && height && other.action !== "down" && other.action !== "dizzy" && other.action !== "thrown") {
         b.landed = true;
         hurt(other, b, m.dmg, m.push, !!m.low, !!m.knockdown, { x: b.x + b.face * (m.reach - 6), y: b.y - (m.low ? 12 : b.move === "highKick" ? 52 : 38) });
       }
     }
-    if (b.t >= total && (b.move !== "air" || grounded(b))) {
+    if (b.t >= total && ((b.move !== "air" && b.move !== "rise") || grounded(b))) {
       b.action = grounded(b) ? "stand" : "jump";
       b.move = null;
     }
@@ -323,7 +400,10 @@ function simulate(b: Body, other: Body) {
     if (b.y >= FLOOR) {
       b.y = FLOOR;
       b.vy = 0;
-      if (b.action === "jump" || (b.action === "attack" && b.move === "air")) {
+      dust(b.x, b.action === "down" ? 9 : 5, b.action === "down" ? 1.6 : 1);
+      cue("land");
+      if (b.action === "down") shake = Math.max(shake, 3);
+      if (b.action === "jump" || (b.action === "attack" && (b.move === "air" || (b.move === "rise" && b.t > MOVES.rise.startup + 4)))) {
         b.action = "stand";
         b.move = null;
         b.vx = 0;
@@ -376,30 +456,60 @@ function poseOf(b: Body): Pose {
 
 function step(pads: [Pad, Pad], players: 1 | 2) {
   frame++;
+  if (phase === "fight") {
+    remember(bodies[0], pads[0]);
+    if (!cpu) remember(bodies[1], pads[1]);
+  }
+  // Hold on a hit, then crawl after a knockout: only every third step moves.
+  if (freeze > 0) {
+    freeze--;
+    return;
+  }
+  if (slow > 0 && --slow % 3) return;
   phaseT++;
+  bits.step();
   if (shake > 0) shake -= 0.5;
   sparks = sparks.filter((s) => ++s.t < 12);
 
   if (phase === "title") {
     if (pads[0].startPressed || pads[1].startPressed) {
       cpu = players === 1;
+      phase = "menu";
+      cue("confirm");
+    }
+    return;
+  }
+  if (phase === "menu") {
+    cpu = players === 1;
+    if (menu.step(pads[0]) || (!cpu && pads[1].startPressed)) {
       round = 1;
+      cue("confirm");
       startRound(false);
     }
     return;
   }
   if (phase === "match") {
     // The verdict is in: a fight against the CPU counts for the player's record.
-    if (phaseT === 1 && cpu) reportResult({ game: "rumble", won: bodies[0].wins > bodies[1].wins });
-    if (phaseT > 60 && (pads[0].startPressed || pads[1].startPressed || phaseT > 480)) phase = "title";
+    if (phaseT === 1) {
+      const won = bodies[0].wins > bodies[1].wins;
+      if (cpu) reportResult({ game: "rumble", won });
+      cue(won || !cpu ? "win" : "lose");
+    }
+    if (phaseT > 60 && (pads.some((p) => p.startPressed || p.pressed.some(Boolean)))) phase = "menu";
+    else if (phaseT > 900) phase = "title";
     return;
   }
 
   const [a, b] = bodies;
   if (phase === "fight") {
     control(a, pads[0]);
-    control(b, cpu ? think(b, a) : pads[1]);
-    if (clock > 0) clock--;
+    const rival = cpu ? think(b, a) : pads[1];
+    if (cpu) remember(b, rival);
+    control(b, rival);
+    if (practising()) {
+      // Nobody loses: whoever is left alone gets their breath back.
+      for (const body of bodies) if (!busy(body) && body.hp < MAX_HP) body.hp = Math.min(MAX_HP, body.hp + 0.5);
+    } else if (clock > 0) clock--;
   }
   simulate(a, b);
   simulate(b, a);
@@ -409,13 +519,18 @@ function step(pads: [Pad, Pad], players: 1 | 2) {
     s.x += s.vx;
     s.life--;
     const target = bodies[1 - s.owner];
-    if (Math.abs(s.x - target.x) < 13 && target.y - 62 < s.y && target.action !== "down" && (target.action !== "crouch" || s.y > target.y - 34)) {
-      hurt(target, bodies[s.owner], 11, 3, false, false, { x: s.x, y: s.y });
+    if (s.board && s.life % 5 === 0) dust(s.x, 1, 0.4);
+    // A wave passes over a crouch and under a jump; a board only under a jump.
+    const ducked = target.action === "crouch" && s.y <= target.y - 34;
+    const meets = s.board ? target.y > FLOOR - 12 : !ducked && target.y - 62 < s.y && target.y > s.y - 2;
+    if (Math.abs(s.x - target.x) < 13 && meets && target.action !== "down" && target.action !== "thrown") {
+      hurt(target, bodies[s.owner], 11, 3, s.board, s.board, { x: s.x, y: s.board ? s.y - 6 : s.y });
       s.life = 0;
     }
   }
   shots = shots.filter((s) => s.life > 0 && s.x > -10 && s.x < W + 10);
 
+  if (phase === "intro" && phaseT === 60) cue("go");
   if (phase === "intro" && phaseT > 100) {
     phase = "fight";
     phaseT = 0;
@@ -423,7 +538,11 @@ function step(pads: [Pad, Pad], players: 1 | 2) {
   if (phase === "fight" && (a.hp <= 0 || b.hp <= 0 || clock <= 0)) {
     phaseT = 0;
     const winner = a.hp === b.hp ? null : a.hp > b.hp ? a : b;
-    banner = a.hp <= 0 || b.hp <= 0 ? "K.O." : winner ? "TIME UP" : "DRAW";
+    if (a.hp <= 0 || b.hp <= 0) {
+      slow = 66;
+      cue("ko");
+    }
+    banner = a.hp <= 0 || b.hp <= 0 ? (winner?.hp === MAX_HP ? "PERFECT" : "K.O.") : winner ? "TIME UP" : "DRAW";
     if (winner) winner.wins++;
     const loser = winner ? bodies[1 - winner.who] : null;
     if (winner && loser && loser.hp <= 0 && winner.wins >= 2) {
@@ -487,6 +606,8 @@ function stepFinish(f: NonNullable<typeof finish>, pads: [Pad, Pad]) {
       l.y = FLOOR - 0.01;
       shake = 6;
       sparks.push({ x: l.x, y: l.y - 38, t: 0, block: false });
+      freeze = 10;
+      cue("heavy");
       f.stage = "fly";
       f.t = 0;
     }
@@ -494,6 +615,7 @@ function stepFinish(f: NonNullable<typeof finish>, pads: [Pad, Pad]) {
     if (l.x < -30 || l.x > W + 30 || f.t > 70) {
       f.stage = "fall";
       f.t = 0;
+      cue("falling");
       w.action = "win";
       w.vx = 0;
     }
@@ -503,7 +625,10 @@ function stepFinish(f: NonNullable<typeof finish>, pads: [Pad, Pad]) {
       f.t = 0;
     }
   } else {
-    if (f.t === LAND_AT) shake = 6;
+    if (f.t === LAND_AT) {
+      shake = 6;
+      cue("clang");
+    }
     if (f.t > 170) {
       finish = null;
       phase = "match";
@@ -517,147 +642,53 @@ const LAND_AT = 20;
 // ----------------------------------------------------------------
 // Drawing
 // ----------------------------------------------------------------
-/** A thick pixel limb from (x, y) along `angle`, returning its far end. */
-function limb(ctx: Ctx, x: number, y: number, angle: number, len: number, width: number, color: string, face: number): [number, number] {
-  const dx = Math.sin(angle) * face;
-  const dy = Math.cos(angle);
-  ctx.fillStyle = color;
-  for (let i = 0; i <= len; i++) ctx.fillRect(Math.round(x + dx * i - width / 2), Math.round(y + dy * i - width / 2), width, width);
-  return [x + dx * len, y + dy * len];
-}
-
 function drawFighter(ctx: Ctx, b: Body, shadow = true) {
-  const f = ROSTER[b.who];
-  const p = b.pose;
-  const white = b.flash > 3;
-  const col = (c: string) => (white ? "#ffffff" : c);
-  const hipX = b.x;
-  const hipY = b.y - 30 + p.drop;
-  // Shadow on the floor
-  if (shadow && b.action !== "thrown") rect(ctx, b.x - 13, FLOOR + 1, 26, 3, "rgba(0,0,0,0.45)");
+  const { look } = ROSTER[b.id];
+  const alt = b.who === 1 && bodies[0].id === b.id;
   const lying = b.action === "down" && grounded(b);
-  const sx = hipX + Math.sin(p.lean) * 22 * b.face;
-  const sy = hipY - Math.cos(p.lean) * 22;
-
-  const leg = (a: [number, number], shade: string) => {
-    const [kx, ky] = limb(ctx, hipX, hipY, a[0], 14, 7, shade, b.face);
-    const [fx, fy] = limb(ctx, kx, ky, a[1], 14, 6, shade, b.face);
-    rect(ctx, fx - 4 + b.face * 2, fy - 2, 8, 4, col(PAL.ink));
-  };
-  const arm = (a: [number, number], shade: string) => {
-    const [ex, ey] = limb(ctx, sx, sy + 3, a[0], 10, 5, shade, b.face);
-    const [hx, hy] = limb(ctx, ex, ey, a[1], 10, 5, col(f.skin), b.face);
-    rect(ctx, hx - 3, hy - 3, 6, 6, col(f.trim));
-  };
-  const dark = col(shadeOf(f.body));
-  // Back limbs first, in the darker tone, so the figure reads in depth.
-  leg(p.legB, dark);
-  arm(p.armB, dark);
-  // Torso: outline, body, belt
-  limb(ctx, hipX, hipY, Math.PI - p.lean, 22, 14, col(PAL.ink), b.face);
-  limb(ctx, hipX, hipY, Math.PI - p.lean, 22, 12, col(f.body), b.face);
-  rect(ctx, hipX - 7, hipY - 2, 14, 3, col(f.trim));
-  leg(p.legF, col(f.body));
-  // Head
-  const hx = sx + Math.sin(p.lean) * 9 * b.face;
-  const hy = sy - Math.cos(p.lean) * 9 - (lying ? 0 : 2);
-  rect(ctx, hx - 6, hy - 6, 12, 12, col(PAL.ink));
-  rect(ctx, hx - 5, hy - 5, 10, 10, col(f.skin));
-  rect(ctx, hx - 5, hy - 6, 10, 4, col(f.hair));
-  rect(ctx, hx - 5 - b.face, hy - 3, 3, 5, col(f.hair));
-  if (!lying) rect(ctx, hx + b.face * 2, hy - 1, 2, 2, col(PAL.ink));
-  rect(ctx, hx - 6, hy - 2, 12, 2, col(f.trim));
-  arm(p.armF, col(f.body));
-}
-
-function shadeOf(hex: string) {
-  const n = parseInt(hex.slice(1), 16);
-  const c = (v: number) => Math.round(v * 0.62);
-  return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
-}
-
-function drawStage(ctx: Ctx) {
-  // Night sky, in bands like a 16-bit gradient
-  const bands = ["#070812", "#0a0c1c", "#0e1128", "#131736", "#1a1f45", "#232a58"];
-  bands.forEach((c, i) => rect(ctx, 0, i * 20, W, 20, c));
-  for (let i = 0; i < 40; i++) {
-    const tw = Math.sin(frame * 0.05 + i) > 0.6 ? "#ffffff" : "#8f9ad0";
-    rect(ctx, hash(i) * W, hash(i + 50) * 100, 1, 1, tw);
+  if (shadow && b.action !== "thrown") {
+    // Smaller the higher they are
+    const w = Math.max(10, (lying ? 52 : 30 * look.build) - (FLOOR - b.y) * 0.3);
+    rect(ctx, b.x - w / 2, FLOOR + 1, w, 3, "rgba(0,0,0,0.4)");
+    rect(ctx, b.x - w / 2 + 3, FLOOR, w - 6, 5, "rgba(0,0,0,0.3)");
   }
-  // Moon
-  ctx.fillStyle = "#e9e6df";
-  ctx.beginPath();
-  ctx.arc(206, 34, 15, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#0e1128";
-  ctx.beginPath();
-  ctx.arc(200, 30, 13, 0, Math.PI * 2);
-  ctx.fill();
-  // Far skyline, then near blocks with lit windows
-  for (let i = 0; i < 16; i++) {
-    const h = 26 + hash(i + 7) * 46;
-    rect(ctx, i * 17 - 4, 120 - h, 15, h + 20, "#10142b");
-  }
-  for (let i = 0; i < 9; i++) {
-    const h = 44 + hash(i + 31) * 58;
-    const x = i * 31 - 8;
-    rect(ctx, x, 140 - h, 27, h + 12, "#070812");
-    for (let wy = 0; wy < h - 8; wy += 7)
-      for (let wx = 3; wx < 24; wx += 6) {
-        // Most windows stay as they are; one in four goes on and off now and then, each on its own clock.
-        const id = i * 97 + wy * 13 + wx;
-        const tick = hash(id + 2) < 0.25 ? Math.floor((frame + hash(id + 3) * 900) / (200 + hash(id + 4) * 500)) : 0;
-        const on = hash(id + tick * 0.37) > 0.62;
-        if (on) rect(ctx, x + wx, 144 - h + wy, 3, 4, hash(i + wy + wx) > 0.8 ? PAL.cobalt : "#f0c987");
-      }
-  }
-  // Rooftop furniture against the sky: water tank, antenna, air-con unit
-  rect(ctx, 22, 112, 2, 38, "#05060c");
-  rect(ctx, 46, 112, 2, 38, "#05060c");
-  rect(ctx, 22, 128, 26, 2, "#05060c");
-  rect(ctx, 16, 92, 38, 22, "#0c0e18");
-  rect(ctx, 16, 92, 38, 3, "#1c1f2a");
-  rect(ctx, 20, 86, 30, 6, "#0c0e18");
-  rect(ctx, 226, 96, 1, 54, "#05060c");
-  rect(ctx, 220, 104, 13, 1, "#05060c");
-  rect(ctx, 222, 112, 9, 1, "#05060c");
-  if (Math.floor(frame / 30) % 2) rect(ctx, 225, 94, 3, 3, PAL.red);
-  rect(ctx, 188, 134, 30, 16, "#151824");
-  rect(ctx, 191, 137, 24, 2, "#2a2e3c");
-  rect(ctx, 191, 141, 24, 2, "#2a2e3c");
-  rect(ctx, 191, 145, 24, 2, "#2a2e3c");
-  // Rooftop: parapet and tiled floor in perspective
-  rect(ctx, 0, 150, W, 8, "#1c1f2a");
-  rect(ctx, 0, 158, W, 3, "#343846");
-  rect(ctx, 0, 161, W, H - 161, "#22252f");
-  for (let i = 0; i < 6; i++) {
-    const y = 161 + i * i * 2.4 + i * 4;
-    rect(ctx, 0, y, W, 1, "#2f3340");
-  }
-  for (let i = -8; i <= 8; i++) {
-    ctx.strokeStyle = "#2f3340";
-    ctx.beginPath();
-    ctx.moveTo(128 + i * 14, 161);
-    ctx.lineTo(128 + i * 44, H);
-    ctx.stroke();
-  }
+  const fin = { alt, frame, rim: roof().rim, lying };
+  // The specials that travel leave themselves behind
+  if (b.action === "attack" && (b.move === "rush" || b.move === "rise") && b.t > MOVES[b.move].startup)
+    for (const k of [3, 1.5]) drawFigure(ctx, look, b.pose, b.face, b.x - b.vx * k * 1.6, b.y - b.vy * k, { ...fin, ghost: look.trim });
+  const hurting = b.action === "hit" || b.action === "down" || b.action === "dizzy" || b.action === "thrown";
+  // A shiver while the picture holds on a hit
+  const jolt = freeze > 0 && b.flash ? (freeze % 2 ? 1 : -1) : 0;
+  drawFigure(ctx, look, b.pose, b.face, b.x + jolt, b.y, { ...fin, flash: b.flash > 3, hurt: hurting });
 }
 
 function drawHud(ctx: Ctx) {
   const [a, b] = bodies;
-  const bar = (x: number, hp: number, flip: boolean) => {
+  const bar = (x: number, { hp, trail }: Body, flip: boolean) => {
     rect(ctx, x - 1, 13, 98, 9, PAL.ink);
     rect(ctx, x, 14, 96, 7, "#5b1418");
     const w = Math.round((hp / MAX_HP) * 96);
+    const lost = Math.round((trail / MAX_HP) * 96);
+    rect(ctx, flip ? x + 96 - lost : x, 14, lost, 7, PAL.ivory);
     rect(ctx, flip ? x + 96 - w : x, 14, w, 7, hp > 30 ? "#f0c541" : PAL.red);
     rect(ctx, flip ? x + 96 - w : x, 14, w, 2, "#fff3b0");
   };
-  bar(8, a.hp, true);
-  bar(W - 104, b.hp, false);
-  shadowText(ctx, ROSTER[0].name, 8, 5, PAL.ivory);
-  shadowText(ctx, cpu ? `${ROSTER[1].name} CPU` : ROSTER[1].name, W - 8, 5, PAL.ivory, 1, 1);
+  bar(8, a, true);
+  bar(W - 104, b, false);
+  shadowText(ctx, ROSTER[a.id].name, 8, 5, PAL.ivory);
+  shadowText(ctx, cpu ? `${ROSTER[b.id].name} CPU` : ROSTER[b.id].name, W - 8, 5, PAL.ivory, 1, 1);
   rect(ctx, 114, 9, 28, 17, PAL.ink);
-  shadowText(ctx, String(Math.ceil(clock / 60)).padStart(2, "0"), 128, 12, clock < 600 ? PAL.red : PAL.ivory, 2, 0.5);
+  shadowText(ctx, practising() ? "--" : String(Math.ceil(clock / 60)).padStart(2, "0"), 128, 12, clock < 600 ? PAL.red : PAL.ivory, 2, 0.5);
+  for (const f of bodies) {
+    if (!f.comboT || f.combo < 2) continue;
+    const left = f.who === 0;
+    shadowText(ctx, `${f.combo} HITS`, left ? 8 : W - 8, 40, "#f0c541", 2, left ? 0 : 1);
+  }
+  if (practising()) {
+    const tips = [`DOWN, FORWARD + HIGH PUNCH: ${ROSTER[a.id].call}`, "A BLOCK ONLY STOPS ITS OWN HEIGHT", "WIN BY K.O. TO THROW THEM OFF THE ROOF"];
+    text(ctx, tips[Math.floor(frame / 260) % tips.length], 128, H - 9, PAL.ivory, 1, 0.5);
+    return;
+  }
   for (let i = 0; i < 2; i++) {
     rect(ctx, 92 - i * 9, 25, 6, 6, a.wins > i ? PAL.cobalt : "#2a2d38");
     rect(ctx, W - 98 + i * 9, 25, 6, 6, b.wins > i ? PAL.cobalt : "#2a2d38");
@@ -721,7 +752,7 @@ function drawFall(ctx: Ctx, f: NonNullable<typeof finish>) {
   rect(ctx, 150, ground - 3, 8, 5, "#05060c");
   if (hit) {
     // A boot sticking out, stars going round, and the call
-    rect(ctx, 132, top - 12 + squash, 6, 10, shadeOf(ROSTER[f.loser.who].body));
+    rect(ctx, 132, top - 12 + squash, 6, 10, ROSTER[f.loser.id].look.pants);
     rect(ctx, 130, top - 15 + squash, 10, 4, PAL.ink);
     for (let i = 0; i < 4; i++) {
       const a = f.t * 0.12 + (i * Math.PI) / 2;
@@ -747,33 +778,67 @@ function draw(ctx: Ctx) {
     ctx.restore();
     return;
   }
-  drawStage(ctx);
+  roof().draw(ctx, frame);
   if (phase === "title") {
     ctx.restore();
-    rect(ctx, 0, 0, W, H, "rgba(5,6,12,0.55)");
-    shadowText(ctx, "ROOFTOP", 128, 36, PAL.ivory, 8, 0.5, PAL.cobaltDark);
-    shadowText(ctx, "RUMBLE", 128, 84, PAL.cobalt, 8, 0.5, "#05060c");
-    text(ctx, "WIN IT. THEN THROW THEM OFF.", 128, 136, PAL.ivory, 1, 0.5);
+    // The roster takes turns squaring up under the title
+    const turn = Math.floor(frame / 300);
+    const breathe = Math.floor(frame / 22) % 2 ? POSES.idle : POSES.idle2;
+    const fin = { frame, rim: roof().rim };
+    drawFigure(ctx, ROSTER[turn % 4].look, breathe, 1, 34, FLOOR, fin);
+    drawFigure(ctx, ROSTER[(turn + 1 + (Math.floor(turn / 4) % 3)) % 4].look, breathe, -1, W - 34, FLOOR, fin);
+    rect(ctx, 0, 0, W, 132, "rgba(5,6,12,0.35)");
+    shadowText(ctx, "ROOFTOP", 128, 26, PAL.ivory, 8, 0.5, PAL.cobaltDark);
+    shadowText(ctx, "RUMBLE", 128, 72, PAL.cobalt, 8, 0.5, "#05060c");
+    text(ctx, "WIN IT. THEN THROW THEM OFF.", 128, 120, PAL.ivory, 1, 0.5);
     if (Math.floor(frame / 30) % 2) shadowText(ctx, "PRESS START", 128, 150, PAL.ivory, 2, 0.5);
-    text(ctx, "1P VS CPU  -  2P VERSUS", 128, H - 24, "#8f9ad0", 1, 0.5);
-    text(ctx, "RECTANGLE'S ARCADE", 128, H - 12, "#5a628a", 1, 0.5);
+    text(ctx, "RECTANGLE'S ARCADE", 128, H - 9, "#8f9ad0", 1, 0.5);
+    return;
+  }
+  if (phase === "menu") {
+    ctx.restore();
+    const breathe = Math.floor(frame / 22) % 2 ? POSES.idle : POSES.idle2;
+    const [me, them] = [ROSTER[menu.picks[0]], ROSTER[menu.picks[1]]];
+    rect(ctx, 0, 0, W, 130, "rgba(5,6,12,0.72)");
+    shadowText(ctx, "PICK YOUR FIGHT", 128, 14, PAL.ivory, 3, 0.5, PAL.cobaltDark);
+    menu.draw(ctx);
+    drawFigure(ctx, me.look, breathe, 1, 44, FLOOR, { frame, rim: roof().rim });
+    drawFigure(ctx, them.look, breathe, -1, W - 44, FLOOR, { frame, rim: roof().rim, alt: me === them });
+    shadowText(ctx, "VS", 128, 140, PAL.red, 4, 0.5);
+    for (const [f, y] of [[me, 172], [them, 181]] as const) {
+      const w = textWidth(f.call);
+      rect(ctx, 126 - w / 2, y - 2, w + 4, 10, "rgba(5,6,12,0.7)");
+      text(ctx, f.call, 128, y, f === me ? "#7fb0ff" : "#ff9a9e", 1, 0.5);
+    }
+    if (Math.floor(frame / 30) % 2) shadowText(ctx, "PRESS START", 128, H - 14, PAL.ivory, 1, 0.5);
     return;
   }
   // The fighter who acted last is drawn in front.
   const order = bodies[0].action === "attack" ? [bodies[1], bodies[0]] : [bodies[0], bodies[1]];
   for (const b of order) drawFighter(ctx, b);
   for (const s of shots) {
+    if (s.board) {
+      drawBoard(ctx, s.x, s.y, Math.sign(s.vx), frame);
+      continue;
+    }
+    const dir = Math.sign(s.vx);
+    for (let i = 1; i < 5; i++) {
+      const r = 6 - i;
+      rect(ctx, s.x - dir * i * 7, s.y - r + Math.sin(frame * 0.6 + i) * 2, 6, r * 2, i % 2 ? PAL.cobalt : PAL.cobaltDark);
+    }
+    rect(ctx, s.x - 5, s.y - 8, 10, 16, PAL.cobalt);
     const flick = frame % 4 < 2;
     rect(ctx, s.x - 7, s.y - 5, 14, 10, flick ? PAL.cobalt : "#7fb0ff");
     rect(ctx, s.x - 4, s.y - 3, 8, 6, PAL.ivory);
-    rect(ctx, s.x - Math.sign(s.vx) * 12, s.y - 2, 6, 4, PAL.cobaltDark);
   }
   for (const s of sparks) {
     const r = 3 + s.t;
     const c = s.block ? "#9fd0ff" : s.t < 5 ? "#ffffff" : "#f0c541";
     rect(ctx, s.x - r, s.y - 1, r * 2, 2, c);
     rect(ctx, s.x - 1, s.y - r, 2, r * 2, c);
+    for (const k of [-1, 1]) for (let i = 2; i < r; i += 2) for (const m of [-1, 1]) rect(ctx, s.x + k * i * 0.7, s.y + m * i * 0.7, 2, 2, c);
   }
+  bits.draw(ctx);
   ctx.restore();
   drawHud(ctx);
 
@@ -781,7 +846,7 @@ function draw(ctx: Ctx) {
     if (phaseT < 60) shadowText(ctx, round >= 3 ? "LAST ROUND" : `ROUND ${round}`, 128, 84, PAL.ivory, round >= 3 ? 4 : 5, 0.5, PAL.cobaltDark);
     else shadowText(ctx, "FIGHT!", 128, 80, PAL.cobalt, 7, 0.5, "#05060c");
   } else if (phase === "ko") {
-    if (phaseT < 70) shadowText(ctx, banner, 128, 78, PAL.red, banner.length > 4 ? 5 : 8, 0.5, "#05060c");
+    if (phaseT < 70) shadowText(ctx, banner, 128, 78, PAL.red, banner.length > 4 ? 6 : 8, 0.5, "#05060c");
     else {
       const [a, b] = bodies;
       const w = a.hp === b.hp ? null : a.hp > b.hp ? a : b;
@@ -808,7 +873,7 @@ function draw(ctx: Ctx) {
     rect(ctx, 0, 0, W, H, "rgba(5,6,12,0.6)");
     const w = bodies[0].wins > bodies[1].wins ? 0 : 1;
     // One player: it's about you. Two players: say who.
-    const [big, small] = cpu ? (w === 0 ? ["YOU WIN!", "THE ROOFTOP IS YOURS"] : ["YOU LOSE", `${ROSTER[1].name} KEEPS THE ROOFTOP`]) : [`PLAYER ${w + 1}`, "WINS THE FIGHT"];
+    const [big, small] = cpu ? (w === 0 ? ["YOU WIN!", "THE ROOFTOP IS YOURS"] : ["YOU LOSE", `${ROSTER[bodies[1].id].name} KEEPS THE ROOFTOP`]) : [`PLAYER ${w + 1}`, "WINS THE FIGHT"];
     shadowText(ctx, big, 128, 62, w === 0 || !cpu ? PAL.cobalt : PAL.red, 7, 0.5, "#05060c");
     shadowText(ctx, small, 128, 112, PAL.ivory, 2, 0.5);
     if (Math.floor(frame / 30) % 2) text(ctx, "PRESS START", 128, 160, PAL.ivory, 2, 0.5);
@@ -818,7 +883,7 @@ function draw(ctx: Ctx) {
 export const fighter: Game = {
   title: "Rooftop Rumble",
   controls: {
-    stick: "Blocks are held, and only stop attacks at their own height. Down, then forward + high punch throws a fireball. Win the fight by K.O., then get close and press any button to throw them off the roof.",
+    stick: "Blocks are held, and only stop attacks at their own height. Down, then forward + high punch is each fighter's special move. Win the fight by K.O., then get close and press any button to throw them off the roof.",
     stickShort: "Move, jump, crouch",
     buttons: ["High punch", "High block", "High kick", "Low punch", "Low block", "Low kick"],
   },
@@ -826,8 +891,12 @@ export const fighter: Game = {
     phase = "title";
     phaseT = 0;
     shake = 0;
+    freeze = 0;
+    slow = 0;
     finish = null;
   },
+  stage: () => (phase === "title" || phase === "menu" ? phase : phase === "match" ? "over" : "play"),
+  menu,
   step,
   draw,
 };

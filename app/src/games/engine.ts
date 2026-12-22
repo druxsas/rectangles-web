@@ -1,4 +1,5 @@
 import type { Controls } from "@/components/games/arcadeInput";
+import { cue } from "@/games/cues";
 
 /**
  * Tiny engine for the cabinet games.
@@ -25,7 +26,12 @@ export type Pad = {
   pressed: boolean[];
   start: boolean;
   startPressed: boolean;
+  /** A special move asked for with one button (touch controls); with a stick it takes a motion. */
+  special: boolean;
 };
+
+/** Where a game is: its title, choosing what to play, playing (can be paused), or showing how it went. */
+export type Stage = "title" | "menu" | "play" | "over";
 
 export type Game = {
   title: string;
@@ -33,19 +39,60 @@ export type Game = {
   controls: { stick: string; stickShort: string; buttons: string[] };
   /** Back to the title screen. */
   reset(): void;
+  stage(): Stage;
+  /** The choices on screen while `stage()` is "menu". */
+  menu: Menu;
   /** Advance one 1/60 s step. `players` is how many humans are playing. */
   step(pads: [Pad, Pad], players: 1 | 2): void;
   /** Draw the current frame. */
   draw(ctx: Ctx): void;
+  /** The player's engine, for its sound: speed 0–1, or null when there is none running. */
+  engine?(): { speed: number; boost: boolean } | null;
 };
 
-const blankPad = (): Pad => ({ x: 0, y: 0, held: Array(6).fill(false), pressed: Array(6).fill(false), start: false, startPressed: false });
+const blankPad = (): Pad => ({ x: 0, y: 0, held: Array(6).fill(false), pressed: Array(6).fill(false), start: false, startPressed: false, special: false });
 
 /** Turns the raw live controls into per-step pads with edges, at a fixed timestep. */
 export function createRunner(game: Game) {
   const pads: [Pad, Pad] = [blankPad(), blankPad()];
   let acc = 0;
+  let paused = false;
+  const pauseMenu = createMenu([{ label: "RESUME" }, { label: "QUIT" }], 92);
+  const setPaused = (value: boolean) => {
+    if (paused === value || (value && game.stage() !== "play")) return;
+    paused = value;
+    pauseMenu.row = 0;
+    cue("pause");
+  };
+  const pick = () => {
+    if (pauseMenu.row === 1) game.reset();
+    setPaused(false);
+  };
   return {
+    get paused() {
+      return paused;
+    },
+    pause: () => setPaused(true),
+    /** Someone has walked away: back to the title. */
+    reset() {
+      paused = false;
+      game.reset();
+    },
+    /** A finger on the picture, in its own pixels. */
+    tap(x: number, y: number, live: Controls) {
+      if (paused) {
+        if (pauseMenu.tap(x, y)) pick();
+      } else if (game.stage() === "menu") {
+        if (game.menu.tap(x, y)) live.tapped[6] = true;
+      } else if (game.stage() !== "play") live.tapped[6] = true;
+    },
+    draw(ctx: Ctx) {
+      game.draw(ctx);
+      if (!paused) return;
+      rect(ctx, 0, 0, W, H, "rgba(5,6,12,0.72)");
+      shadowText(ctx, "PAUSED", 128, 44, PAL.cobalt, 6, 0.5, "#05060c");
+      pauseMenu.draw(ctx);
+    },
     /** Feed real time; runs as many fixed steps as fit (capped, so a stalled tab doesn't fast-forward). */
     advance(dt: number, live: [Controls, Controls], players: 1 | 2) {
       acc = Math.min(acc + dt, STEP * 5);
@@ -62,7 +109,18 @@ export function createRunner(game: Game) {
           }
           pad.startPressed = src.tapped[6] || (src.start && !pad.start);
           pad.start = src.start;
+          pad.special = src.special;
+          src.special = false;
           src.tapped.fill(false);
+        }
+        if (paused) {
+          if (pads[0].startPressed || pads[1].startPressed) setPaused(false);
+          else if (pauseMenu.step(pads[0])) pick();
+          continue;
+        }
+        if (game.stage() === "play" && (pads[0].startPressed || pads[1].startPressed)) {
+          setPaused(true);
+          continue;
         }
         game.step(pads, players);
       }
@@ -76,6 +134,152 @@ export function createRunner(game: Game) {
         game.step(none, 1);
       }
     },
+  };
+}
+
+// ----------------------------------------------------------------
+// Menus
+// ----------------------------------------------------------------
+export type MenuRow = {
+  label: string;
+  /** What it can be; a row without values is just picked. */
+  values?: string[];
+  /** Left out of the menu for now. */
+  hidden?: () => boolean;
+};
+
+/**
+ * A list of choices: up and down pick a row, left and right change it, any
+ * button or Start goes on. Fingers tap the rows themselves.
+ */
+export function createMenu(rows: MenuRow[], top: number, gap = 18) {
+  const last: { x: number; y: number } = { x: 0, y: 0 };
+  const menu = {
+    row: 0,
+    /** Index of the value chosen in each row. */
+    picks: rows.map(() => 0),
+    shown: () => rows.map((r, i) => i).filter((i) => !rows[i].hidden?.()),
+    change(i: number, by: number) {
+      const n = rows[i].values?.length ?? 0;
+      if (n < 2) return;
+      menu.picks[i] = (menu.picks[i] + by + n) % n;
+      cue("move");
+    },
+    /** True when the choice is made. */
+    step(pad: Pad) {
+      const shown = menu.shown();
+      if (!shown.includes(menu.row)) menu.row = shown[0];
+      const [dx, dy] = [pad.x !== last.x ? pad.x : 0, pad.y !== last.y ? pad.y : 0];
+      last.x = pad.x;
+      last.y = pad.y;
+      if (dy) {
+        const k = shown.indexOf(menu.row);
+        menu.row = shown[(k - dy + shown.length) % shown.length];
+        cue("move");
+      } else if (dx) menu.change(menu.row, dx);
+      return pad.startPressed || pad.pressed.some(Boolean);
+    },
+    tap(x: number, y: number) {
+      const shown = menu.shown();
+      const k = Math.floor((y - top + gap / 2 - 5) / gap);
+      if (k < 0) return false;
+      // Under the last row: go.
+      if (k >= shown.length) return true;
+      menu.row = shown[k];
+      if (!rows[menu.row].values) return true;
+      menu.change(menu.row, x < 150 ? -1 : 1);
+      return false;
+    },
+    draw(ctx: Ctx) {
+      menu.shown().forEach((i, k) => {
+        const y = top + k * gap;
+        const on = i === menu.row;
+        const { label, values } = rows[i];
+        if (on) rect(ctx, 20, y - 5, 216, 15, "rgba(22,93,250,0.45)");
+        if (!values) return text(ctx, label, 128, y - 1, on ? PAL.ivory : "#8f9ad0", 1, 0.5);
+        text(ctx, label, 28, y - 1, on ? PAL.ivory : "#8f9ad0");
+        text(ctx, values[menu.picks[i]], 163, y - 1, on ? PAL.ivory : "#c5cbea", 1, 0.5);
+        if (values.length > 1) {
+          text(ctx, "<", 104, y - 1, on ? "#7fb0ff" : "#5a628a");
+          text(ctx, ">", 222, y - 1, on ? "#7fb0ff" : "#5a628a");
+        }
+      });
+    },
+  };
+  return menu;
+}
+export type Menu = ReturnType<typeof createMenu>;
+
+/** A drawing surface of its own, made on first use (there is no document on the server). */
+export function surface(w: number, h: number) {
+  let made: Ctx | null = null;
+  return () => {
+    if (!made) {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      made = c.getContext("2d")!;
+      made.imageSmoothingEnabled = false;
+    }
+    return made;
+  };
+}
+
+/** `hex` made darker (under 1) or lighter (over 1). */
+const shades = new Map<string, string>();
+export function shade(hex: string, by: number) {
+  const key = hex + by;
+  let made = shades.get(key);
+  if (!made) {
+    const n = parseInt(hex.slice(1), 16);
+    // Back to hex, so a shade can be shaded again.
+    const c = (v: number) => Math.round(by <= 1 ? v * by : v + (255 - v) * (by - 1)).toString(16).padStart(2, "0");
+    made = `#${c(n >> 16)}${c((n >> 8) & 255)}${c(n & 255)}`;
+    shades.set(key, made);
+  }
+  return made;
+}
+
+/** 4 × 4 ordered dither: how 16-bit art blends two colours without a third. */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/** A vertical gradient through `stops`, dithered. Slow: for layers drawn once onto a `surface`. */
+export function gradient(ctx: Ctx, y: number, h: number, stops: string[]) {
+  const w = ctx.canvas.width;
+  const rgb = stops.map((c) => parseInt(c.slice(1), 16));
+  const img = ctx.createImageData(w, h);
+  for (let j = 0; j < h; j++) {
+    const at = (j / h) * (stops.length - 1);
+    const k = Math.floor(at);
+    for (let i = 0; i < w; i++) {
+      const c = rgb[at - k > (BAYER[(j % 4) * 4 + (i % 4)] + 0.5) / 16 ? k + 1 : k];
+      img.data.set([c >> 16, (c >> 8) & 255, c & 255, 255], (j * w + i) * 4);
+    }
+  }
+  ctx.putImageData(img, 0, y);
+}
+
+/** Bits that fly off things: dust, shards, smoke, sparks. */
+export type Bit = { x: number; y: number; vx: number; vy: number; g: number; life: number; size: number; color: string };
+export function createBits(max = 140) {
+  let bits: Bit[] = [];
+  return {
+    add: (b: Bit) => void (bits.length < max && bits.push(b)),
+    step() {
+      for (const b of bits) {
+        b.x += b.vx;
+        b.y += b.vy;
+        b.vy += b.g;
+        b.life--;
+      }
+      bits = bits.filter((b) => b.life > 0);
+    },
+    draw(ctx: Ctx) {
+      for (const b of bits) {
+        const s = b.life < 6 ? Math.max(1, b.size - 1) : b.size;
+        rect(ctx, b.x - s / 2, b.y - s / 2, s, s, b.color);
+      }
+    },
+    clear: () => void (bits = []),
   };
 }
 

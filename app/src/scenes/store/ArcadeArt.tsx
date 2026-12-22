@@ -3,8 +3,9 @@
 import { useTexture } from "@/scenes/store/useTexture";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
-import { CanvasTexture, MathUtils, Matrix4, MeshPhysicalMaterial, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3, type Group, type Texture } from "three";
+import { AdditiveBlending, CanvasTexture, MathUtils, Matrix4, type MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3, type Group, type Texture } from "three";
 import { controlLabels, live } from "@/components/games/arcadeInput";
+import { glow } from "@/games/cues";
 import { displayFont } from "@/scenes/store/brandCanvas";
 import { useArcade, type CabinetId } from "@/stores/arcade";
 import { PERF_PER_METRE, perforatedTexture } from "@/scenes/store/perforated";
@@ -318,6 +319,45 @@ function Controls({ position, quaternion, cabinet }: { position: Vector3; quater
  */
 const SCREEN = { width: 0.474, height: 0.401, up: 0.003 };
 
+/**
+ * A picture tube: the image bulges a little, with scan lines, a soft bleed
+ * from the bright parts and darker corners. The lines fade out from afar,
+ * where they would only shimmer.
+ */
+function tube(shader: { fragmentShader: string }) {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <map_fragment>",
+    `vec2 c = vMapUv * 2.0 - 1.0;
+     c *= 1.0 + 0.03 * c.yx * c.yx;
+     vec2 q = c * 0.5 + 0.5;
+     vec2 px = vec2(1.0 / 256.0, 1.0 / 216.0);
+     vec3 pic = texture2D(map, q).rgb;
+     vec3 halo = (texture2D(map, q + vec2(px.x * 2.0, 0.0)).rgb + texture2D(map, q - vec2(px.x * 2.0, 0.0)).rgb + texture2D(map, q + vec2(0.0, px.y * 2.0)).rgb + texture2D(map, q - vec2(0.0, px.y * 2.0)).rgb) * 0.25;
+     float near = 1.0 - smoothstep(0.25, 0.6, fwidth(q.y) * 216.0);
+     float line = 1.0 - near * 0.26 * (0.5 + 0.5 * cos(q.y * 216.0 * 6.28318));
+     float corner = 1.0 - 0.34 * smoothstep(0.55, 1.45, dot(c, c));
+     // Lifts the night scenes, which the shop's own contrast would swallow.
+     pic = pow(pic, vec3(0.74));
+     float inside = step(abs(c.x), 1.0) * step(abs(c.y), 1.0);
+     diffuseColor.rgb *= (pic * line * 1.08 + halo * halo * 0.3) * corner * inside;`,
+  );
+}
+
+/** Soft round light, for the screen's glow on the controls. */
+function glowTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d")!;
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, "rgba(255,255,255,1)");
+  r.addColorStop(0.5, "rgba(255,255,255,.35)");
+  r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  return new CanvasTexture(c);
+}
+const MARQUEE_GLOW = 0.1;
+
 export function ArcadeArt({ set, cabinet, screen }: { set: ArcadeArtSet; cabinet: CabinetId; screen: Texture }) {
   const [marquee, bezel, side, sideMirror] = useTexture(
     [src(set, "marquee"), src(set, "bezel"), src(set, "side"), src(set, "side-mirror")],
@@ -328,19 +368,31 @@ export function ArcadeArt({ set, cabinet, screen }: { set: ArcadeArtSet; cabinet
     return { kick: { ...frontPanel(KICK), map: perf(KICK) }, strip: { ...frontPanel(STRIP), map: perf(STRIP) }, deck: frontPanel(DECK) };
   }, []);
   const m = useMemo(() => frontPanel(MARQUEE), []);
+  const halo = useMemo(() => glowTexture(), []);
+  const spill = useRef<MeshBasicMaterial>(null);
+  const sign = useRef<MeshStandardMaterial>(null);
+  // What happens in the game lights up the controls and the sign above (games/cues.ts).
+  useFrame((_, dt) => {
+    if (!spill.current || !sign.current) return;
+    const on = useArcade.getState().cabinet === cabinet;
+    if (on) glow.power = Math.max(0, glow.power - dt * (glow.power > 1 ? 1.2 : 3));
+    spill.current.color.set(glow.color);
+    spill.current.opacity = MathUtils.damp(spill.current.opacity, on ? 0.1 + Math.min(1, glow.power) * 0.5 : 0.04, 14, dt);
+    sign.current.emissiveIntensity = MathUtils.damp(sign.current.emissiveIntensity, on ? 0.3 + glow.power * 0.5 : MARQUEE_GLOW, 10, dt);
+  });
   const b = useMemo(() => frontPanel(BEZEL), []);
   return (
     <group>
       {/* Marquee: a backlit translite, so it carries a little light of its own */}
       <mesh position={m.position} quaternion={m.quaternion}>
         <planeGeometry args={[MARQUEE.width, MARQUEE.height]} />
-        <meshStandardMaterial map={marquee} color={FRONT_TINT} emissiveMap={marquee} emissive="#ffffff" emissiveIntensity={0.1} roughness={0.5} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-4} />
+        <meshStandardMaterial ref={sign} map={marquee} color={FRONT_TINT} emissiveMap={marquee} emissive="#ffffff" emissiveIntensity={MARQUEE_GLOW} roughness={0.5} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-4} />
       </mesh>
       {/* The game's picture, just behind the bezel art */}
       <group position={b.position} quaternion={b.quaternion}>
         <mesh position={[0, SCREEN.up, -LIFT * 0.5]}>
           <planeGeometry args={[SCREEN.width, SCREEN.height]} />
-          <meshBasicMaterial map={screen} color="#d6d6d6" toneMapped={false} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-2} />
+          <meshBasicMaterial map={screen} onBeforeCompile={tube} color="#d6d6d6" toneMapped={false} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-2} />
         </mesh>
       </group>
       {/* Bezel: the art's transparent window leaves the screen showing */}
@@ -365,6 +417,10 @@ export function ArcadeArt({ set, cabinet, screen }: { set: ArcadeArtSet; cabinet
       <mesh position={steel.deck.position} quaternion={steel.deck.quaternion}>
         <planeGeometry args={[DECK.width, DECK.height]} />
         <meshStandardMaterial color="#6f747a" roughness={0.78} metalness={0.35} envMapIntensity={0.45} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-4} />
+      </mesh>
+      <mesh position={steel.deck.position} quaternion={steel.deck.quaternion}>
+        <planeGeometry args={[DECK.width, DECK.height]} />
+        <meshBasicMaterial ref={spill} map={halo} transparent opacity={0.04} blending={AdditiveBlending} depthWrite={false} toneMapped={false} polygonOffset polygonOffsetFactor={-3} polygonOffsetUnits={-6} />
       </mesh>
       <Controls position={steel.deck.position} quaternion={steel.deck.quaternion} cabinet={cabinet} />
       {/* Flanks: cut to the cabinet's silhouette by the art's alpha */}

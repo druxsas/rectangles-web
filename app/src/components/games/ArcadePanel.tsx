@@ -2,9 +2,12 @@
 
 import { useDialogFocus } from "@/components/dialogFocus";
 import overlay from "@/lib/overlay.json";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { controlLabels, keyLayout, listPads, live, padFor, readPad, resetLive, PAD_LABELS } from "@/components/games/arcadeInput";
+import { MuteIcon } from "@/components/games/ArcadePlay";
+import { useArcadeSound, useMute } from "@/components/games/useArcadeSound";
 import { GAMES } from "@/games";
+import { machine } from "@/games/machine";
 import { CABINETS, useArcade, type CabinetId, type InputKind } from "@/stores/arcade";
 
 /**
@@ -20,7 +23,7 @@ const display = "var(--font-display), Anton, Impact, sans-serif";
 const COBALT = "#165dfa";
 
 /** Feeds `live` from the keyboard and the controllers while a cabinet is open. */
-function useArcadeInput(active: boolean) {
+export function useArcadeInput(active: boolean) {
   const close = useArcade((s) => s.close);
   useEffect(() => {
     if (!active) return;
@@ -209,7 +212,14 @@ export function ArcadePanel() {
   const close = useArcade((s) => s.close);
   const setPlayers = useArcade((s) => s.setPlayers);
   const isOpen = cabinet !== null;
+  const stage = useArcade((s) => s.stage);
+  const { muted, toggle, label } = useMute();
   useArcadeInput(isOpen);
+  useArcadeSound(false);
+  // Out of the way once a game is under way, so nothing covers the screen; asking for it back holds the game.
+  const [wanted, setWanted] = useState(false);
+  if (wanted && stage === "title") setWanted(false);
+  const slim = isOpen && stage !== "title" && !wanted;
   const panel = useRef<HTMLElement>(null);
   useDialogFocus(panel, isOpen);
 
@@ -233,6 +243,7 @@ export function ArcadePanel() {
       role="dialog"
       aria-label="Arcade setup"
       aria-hidden={!isOpen}
+      data-slim={slim || undefined}
       className="arcade-panel fixed z-50 flex flex-col outline-none"
       style={{
         opacity: isOpen ? 1 : 0,
@@ -245,15 +256,46 @@ export function ArcadePanel() {
       }}
     >
       <div className="arcade-row">
-        <span className="font-mono text-mono-sm uppercase" style={{ color: "#8e9196" }}>
+        <span className="arcade-where font-mono text-mono-sm uppercase" style={{ color: "#8e9196" }}>
           <span style={{ color: overlay.text.cobalt }}>03</span> · Games · Cabinet {String(shown + 1).padStart(2, "0")}
         </span>
+        <span className="arcade-tools">
+          {stage !== "title" && (
+            <button
+              type="button"
+              className="arcade-seg arcade-toggle"
+              aria-expanded={!slim}
+              onClick={(e) => {
+                if (slim && cabinet !== null) machine(cabinet).runner.pause();
+                setWanted(slim);
+                // Enter and Space belong to the game again.
+                e.currentTarget.blur();
+              }}
+            >
+              {slim ? "Controls" : "Hide"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              toggle();
+              e.currentTarget.blur();
+            }}
+            tabIndex={isOpen ? 0 : -1}
+            aria-pressed={muted}
+            aria-label={label}
+            className="arcade-close"
+          >
+            <MuteIcon muted={muted} />
+          </button>
         <button type="button" onClick={close} tabIndex={isOpen ? 0 : -1} aria-label="Leave the cabinet and go back to the space" className="arcade-close">
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
             <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
           </svg>
         </button>
+        </span>
       </div>
+      <div className="arcade-body">
 
       <div>
         <h2 style={{ fontFamily: display, fontSize: 34, lineHeight: 0.95, textTransform: "uppercase", margin: 0 }}>{CABINETS[shown].title}</h2>
@@ -297,10 +339,17 @@ export function ArcadePanel() {
           Esc to leave
         </span>
       </div>
+      </div>
 
       <style>{`
 .arcade-panel{top:84px;right:24px;bottom:24px;width:min(450px,calc(100vw - 48px));overflow-y:auto;gap:16px;padding:18px;
   background:rgba(12,13,15,.94);border:1px solid rgba(247,247,243,.14);backdrop-filter:blur(10px);color:#f7f7f3}
+.arcade-body{display:flex;flex-direction:column;gap:16px;flex:1}
+.arcade-tools{display:flex;align-items:center;gap:8px;margin-left:auto}
+.arcade-panel:focus-visible{outline:none}
+.arcade-toggle{height:32px;border:1.5px solid rgba(247,247,243,.5);border-radius:16px;color:#f7f7f3}
+.arcade-panel[data-slim]{bottom:auto;width:auto;padding:8px 10px;border-radius:28px;overflow:visible}
+.arcade-panel[data-slim] .arcade-body,.arcade-panel[data-slim] .arcade-where{display:none}
 .arcade-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .arcade-close{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:16px;border:1.5px solid rgba(247,247,243,.5)}
 .arcade-label{font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#b9bcc0}

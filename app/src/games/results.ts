@@ -6,7 +6,7 @@
 
 export type GameResult =
   | { game: "rumble"; won: boolean }
-  /** `steps` is the finish time in 1/60 s steps, null when the race was not finished. */
+  /** `steps` is the finish time in 1/60 s steps; null when the race was not finished, or not on the circuit the times are kept for. */
   | { game: "drive"; place: number; steps: number | null };
 
 let listener: ((result: GameResult) => void) | null = null;

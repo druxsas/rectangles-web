@@ -36,7 +36,9 @@ import {
   WilliamHQ,
 } from "@/scenes/store/models";
 import { useShellTextures, type PbrSet } from "@/scenes/store/useShellTextures";
+import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { CABINETS, useArcade, type CabinetId } from "@/stores/arcade";
+import { useScroll } from "@/stores/scroll";
 import { useCheckout } from "@/stores/checkout";
 import { useQuality } from "@/canvas/quality";
 
@@ -461,8 +463,9 @@ function MusicZone() {
 /** Artwork set of each cabinet (stores/arcade.ts CABINETS): 01 by the window, 02 further in. */
 const CABINET_ART: ArcadeArtSet[] = ["01", "02"];
 
-/** Playing needs a keyboard or a controller: touch-first devices keep the walkthrough only. */
-const canPlay = () => typeof window !== "undefined" && !window.matchMedia("(pointer: coarse)").matches;
+const GAMES_STOP = KEYFRAMES.findIndex((k) => k.id === "games");
+/** With a finger only from the Games stop: elsewhere a tap in passing would start a game nobody asked for. */
+const canPlay = () => !window.matchMedia("(pointer: coarse)").matches || Math.abs(useScroll.getState().stop - GAMES_STOP) < 0.3;
 
 /** One cabinet: the model, its artwork and controls, and its game on the screen. Click it to play. */
 function Cabinet({ index, x }: { index: CabinetId; x: number }) {
@@ -497,7 +500,7 @@ function GamesZone() {
   const x = -HALF_W + 0.42;
   return (
     <group>
-      {/* Two cabinets, each running its own game (desktop: playing needs a keyboard or a controller) */}
+      {/* Two cabinets, each running its own game (keyboard, controller or touch: components/games) */}
       <Cabinet index={0} x={x} />
       <Cabinet index={1} x={x} />
       <pointLight position={[x + 1.0, 1.35, 2.1]} color={COL.cobalt} intensity={1.8} distance={3} decay={1.6} />

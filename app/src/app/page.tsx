@@ -12,7 +12,7 @@ import { ProfilePanel } from "@/components/profile/ProfilePanel";
 import { ShoppingMode } from "@/components/store/ShoppingMode";
 import { MobileStore } from "@/components/store/MobileStore";
 import { ListeningPanel } from "@/components/music/ListeningPanel";
-import { ArcadePanel } from "@/components/games/ArcadePanel";
+import { Arcade } from "@/components/games/Arcade";
 import { GarmentPanel } from "@/components/apparel/GarmentPanel";
 import { DeckPanel } from "@/components/skate/DeckPanel";
 
@@ -40,7 +40,7 @@ export default function Home() {
       <ShoppingMode />
       <MobileStore />
       <ListeningPanel />
-      <ArcadePanel />
+      <Arcade />
       <DeckPanel />
       <GarmentPanel />
       <LookArrows />
