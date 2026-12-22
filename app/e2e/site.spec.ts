@@ -136,3 +136,24 @@ test.describe("without WebGL", () => {
     await expect(store.getByPlaceholder("Alex")).toHaveValue("Alex");
   });
 });
+
+test("the styleguide shows the cabinet games, drawn by the games themselves", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/styleguide");
+  for (const [id, pictures] of [["rooftop-rumble", 16], ["night-drive", 10]] as const) {
+    const art = page.locator(`#${id} canvas`);
+    await expect(art).toHaveCount(pictures);
+    // Every one has something on it
+    const blank = await art.evaluateAll((all) =>
+      all.filter((c) => {
+        const { width, height } = c as HTMLCanvasElement;
+        const { data } = (c as HTMLCanvasElement).getContext("2d")!.getImageData(0, 0, width, height);
+        return new Set(new Uint32Array(data.buffer)).size < 6;
+      }).map((c) => c.getAttribute("aria-label")),
+    );
+    expect(blank).toEqual([]);
+  }
+  await expect(page.locator("#game-controls")).toBeVisible();
+  expect(errors).toEqual([]);
+});

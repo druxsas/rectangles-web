@@ -35,7 +35,7 @@ let built = -1;
 
 /** [segments easing in, held, easing out, curve, climb]. The curves of a lap add up to a turn to the right, so it closes into a loop. */
 type Section = [enter: number, hold: number, leave: number, curve: number, hill: number];
-const CIRCUITS: { name: string; sections: Section[] }[] = [
+export const CIRCUITS: { name: string; sections: Section[] }[] = [
   {
     // A long straight, two right-handers, an S-bend, a sweeper over a crest, a chicane and a tight last corner.
     name: "CITY LOOP",
@@ -54,17 +54,17 @@ const CIRCUITS: { name: string; sections: Section[] }[] = [
   },
 ];
 /** The circuit whose times are kept as records: the two are not the same length. */
-const RANKED = 0;
+export const RANKED = 0;
 
 /** What a player can drive. `top`, `accel` and `grip` are next to the first one; the body is the same row of SHELLS. */
-const CARS = [
+export const CARS = [
   { name: "COMET", note: "DOES IT ALL", color: PAL.cobalt, alt: "#3fc6d8", top: 1, accel: 1, grip: 1 },
   { name: "WEDGE", note: "FASTEST, SLIDES WIDE", color: "#f0803c", alt: "#ff9fbd", top: 1.025, accel: 0.88, grip: 0.92 },
   { name: "PEPPER", note: "GRIPS AND GOES", color: "#e9e6df", alt: "#8f9ad0", top: 0.992, accel: 1.15, grip: 1.16 },
   { name: "BRUTE", note: "STRONG, HARD TO HOLD", color: "#9a5cff", alt: "#c08a5a", top: 1.012, accel: 1.2, grip: 0.85 },
 ];
 /** Shots of nitro in a race, and steps each one lasts. */
-const NITROS = 3;
+export const NITROS = 3;
 const BOOST = 80;
 /** Who is choosing: the second player's car is only asked for when there is one. */
 let choosing = 1;
@@ -196,7 +196,7 @@ type Car = {
   braking: boolean;
 };
 /** `block`: how much they get in the way of whoever is behind; `weave`: how much they wander; `brave`: how little they lift in corners. */
-const RIVALS = [
+export const RIVALS = [
   { name: "VIPER", shell: 1, color: "#e5484d", top: 0.9, x: -0.6, block: 0.75, weave: 0.1, brave: 0.4 },
   { name: "DUKE", shell: 3, color: "#f0c541", top: 0.88, x: 0.6, block: 0.1, weave: 0.35, brave: 1 },
   { name: "MOSS", shell: 2, color: "#3fbf7f", top: 0.84, x: 0, block: 0.35, weave: 0.2, brave: 0.7 },
@@ -712,6 +712,26 @@ function draw(ctx: Ctx) {
       });
     if (Math.floor(frame / 30) % 2) text(ctx, "PRESS START", 128, H - 26, PAL.ivory, 2, 0.5);
   }
+}
+
+/** For the styleguide: a moment of a race on a circuit, with whatever race is on left as it was. */
+export function drawPostcard(ctx: Ctx, circuit: number, rain: boolean, car: number) {
+  const was = { built, phase, cars, raceT, humans, sky: menu.picks[1] };
+  const me = makeCar("PLAYER 1", car, CARS[car].color, 0, 0.1, SEG * 14, 1);
+  me.speed = MAX * 0.96;
+  me.nitro = 1;
+  me.boost = BOOST * 0.6;
+  cars = [me, ...RIVALS.map((r, i) => makeCar(r.name, r.shell, r.color, -1, r.x, SEG * (18 + i * 5), 1))];
+  phase = "race";
+  raceT = 2210;
+  humans = 1;
+  menu.picks[1] = rain ? 1 : 0;
+  buildTrack(circuit);
+  drawView(ctx, me, 0, H);
+  drawHud(ctx, me, 0, H);
+  ({ phase, cars, raceT, humans } = was);
+  menu.picks[1] = was.sky;
+  if (was.built >= 0) buildTrack(was.built);
 }
 
 /** For the tests. */

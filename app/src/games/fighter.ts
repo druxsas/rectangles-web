@@ -20,9 +20,9 @@ import { reportResult } from "@/games/results";
 // ----------------------------------------------------------------
 // Data
 // ----------------------------------------------------------------
-type Special = "throwFire" | "rise" | "rush" | "board";
+export type Special = "throwFire" | "rise" | "rush" | "board";
 type Fighter = { name: string; special: Special; call: string; speed: number; power: number; look: Look };
-const ROSTER: Fighter[] = [
+export const ROSTER: Fighter[] = [
   { name: "KOBA", special: "throwFire", call: "COBALT WAVE", speed: 1, power: 1, look: { top: "#2f6bff", alt: "#8a3ffc", shirt: PAL.ivory, pants: "#2b2f3d", trim: "#1746c4", skin: "#e2b48c", hair: "#1b1c1e", head: "cap", build: 1, sleeves: true } },
   { name: "IVY", special: "rise", call: "RISING KICK", speed: 1.14, power: 0.92, look: { top: "#f2efe7", alt: "#ffb3c7", shirt: "#d8d3c6", pants: "#c23a40", trim: "#e5484d", skin: "#c98f6a", hair: "#8a3425", head: "tail", build: 0.88, sleeves: false } },
   { name: "BRICK", special: "rush", call: "SHOULDER RUSH", speed: 0.84, power: 1.18, look: { top: "#a8743f", alt: "#5d6b7a", shirt: "#2b2f3d", pants: "#3d4a66", trim: "#f08a3c", skin: "#8d5a3c", hair: "#1d1512", head: "beanie", build: 1.28, sleeves: false } },
@@ -30,7 +30,7 @@ const ROSTER: Fighter[] = [
 ];
 
 /** The CPU: how often it guards a swing, attacks when close and uses its special, and how hard it hits. */
-const SKILLS = [
+export const SKILLS = [
   { name: "PRACTICE", guard: 0, attack: 0, special: 0, power: 0 },
   { name: "EASY", guard: 0.25, attack: 0.05, special: 0.005, power: 0.75 },
   { name: "NORMAL", guard: 0.5, attack: 0.11, special: 0.012, power: 1 },
@@ -61,9 +61,9 @@ const cue = (name: Cue) => {
   if (!demo) send(name);
 };
 
-type MoveId = "highPunch" | "lowPunch" | "uppercut" | "highKick" | "lowKick" | "crouchKick" | "spinHigh" | "spinLow" | "air" | Special;
+export type MoveId = "highPunch" | "lowPunch" | "uppercut" | "highKick" | "lowKick" | "crouchKick" | "spinHigh" | "spinLow" | "air" | Special;
 type Move = { startup: number; active: number; recovery: number; dmg: number; reach: number; push: number; pose: PoseId; low?: boolean; knockdown?: boolean; /** Sends them up in the air. */ launch?: boolean };
-const MOVES: Record<MoveId, Move> = {
+export const MOVES: Record<MoveId, Move> = {
   highPunch: { startup: 5, active: 3, recovery: 10, dmg: 9, reach: 34, push: 2.6, pose: "punch" },
   lowPunch: { startup: 4, active: 3, recovery: 9, dmg: 7, reach: 31, push: 2, pose: "punchLow", low: true },
   // Either punch from a crouch: slow to recover, but it lifts them off their feet, and catches jumpers.
@@ -99,8 +99,8 @@ const OVERHEAD: (MoveId | null)[] = ["highKick", "spinHigh"];
  * The bar fills by itself, faster for whoever is fighting.
  */
 const STAMINA = 100;
-const SPECIAL_COST = 50;
-const SPECIALS = 3;
+export const SPECIAL_COST = 50;
+export const SPECIALS = 3;
 const BREATH = 0.09;
 
 const FLOOR = H - 16;
@@ -448,7 +448,22 @@ function hurt(victim: Body, attacker: Body, dmg: number, push: number, low: bool
 
 const isLow = (b: Body) => b.action === "crouch" || (b.action === "attack" && CROUCHED.includes(b.move));
 /** Mid-spin: turned away from the rival, leg coming round. */
-const spinning = (b: Body) => b.action === "attack" && (b.move === "spinHigh" || b.move === "spinLow") && b.t > 4 && b.t <= MOVES[b.move].startup;
+const turning = (id: MoveId, t: number) => (id === "spinHigh" || id === "spinLow") && t > 4 && t <= MOVES[id].startup;
+const spinning = (b: Body) => b.action === "attack" && b.move !== null && turning(b.move, b.t);
+
+/** A move `t` steps in: wind up from standing or crouching, hold the strike, then recover. */
+function poseAt(id: MoveId, t: number): Pose {
+  const m = MOVES[id];
+  if (id === "spinHigh" || id === "spinLow") {
+    const low = id === "spinLow";
+    if (t <= 4) return low ? POSES.crouch : POSES.coil;
+    if (t <= m.startup) return low ? POSES.lowTurn : POSES.spinTurn;
+  }
+  if (t <= m.startup) return lerpPose(CROUCHED.includes(id) || id === "uppercut" ? POSES.crouch : POSES.idle, POSES[m.pose], t / m.startup);
+  const hold = m.launch ? 10 : 2;
+  if (t <= m.startup + m.active + hold) return POSES[m.pose];
+  return lerpPose(POSES[m.pose], CROUCHED.includes(id) ? POSES.crouch : POSES.idle, Math.min(1, (t - m.startup - m.active - hold) / Math.max(1, m.recovery - hold)));
+}
 
 function simulate(b: Body, other: Body) {
   b.t++;
@@ -548,19 +563,8 @@ function poseOf(b: Body): Pose {
       return POSES.crouch;
     case "jump":
       return POSES.jump;
-    case "attack": {
-      const m = MOVES[b.move!];
-      if (b.move === "spinHigh" || b.move === "spinLow") {
-        const low = b.move === "spinLow";
-        if (b.t <= 4) return low ? POSES.crouch : POSES.coil;
-        if (b.t <= m.startup) return low ? POSES.lowTurn : POSES.spinTurn;
-      }
-      // Wind up from idle, hold the strike, then recover.
-      if (b.t <= m.startup) return lerpPose(CROUCHED.includes(b.move) || b.move === "uppercut" ? POSES.crouch : POSES.idle, POSES[m.pose], b.t / m.startup);
-      const hold = m.launch ? 10 : 2;
-      if (b.t <= m.startup + m.active + hold) return POSES[m.pose];
-      return lerpPose(POSES[m.pose], CROUCHED.includes(b.move) ? POSES.crouch : POSES.idle, Math.min(1, (b.t - m.startup - m.active - hold) / Math.max(1, m.recovery - hold)));
-    }
+    case "attack":
+      return poseAt(b.move!, b.t);
     case "hit":
       return POSES.hit;
     case "block":
@@ -1182,6 +1186,30 @@ function drawGame(ctx: Ctx) {
     shadowText(ctx, small, 128, 112, PAL.ivory, 2, 0.5);
     if (Math.floor(frame / 30) % 2) text(ctx, "PRESS START", 128, 160, PAL.ivory, 2, 0.5);
   }
+}
+
+// For the styleguide: the same drawing, away from any fight.
+/** One fighter doing one move over and over, or squaring up (`move` null). */
+export function drawMove(ctx: Ctx, id: number, move: MoveId | null, x: number, y: number, clock: number) {
+  const { look } = ROSTER[id];
+  const total = move ? MOVES[move].startup + MOVES[move].active + MOVES[move].recovery : 0;
+  const t = move ? Math.max(0, (clock % (total + 40)) - 20) : 0;
+  const acting = move !== null && t > 0 && t <= total;
+  const pose = acting ? poseAt(move, t) : Math.floor(clock / 22) % 2 ? POSES.idle : POSES.idle2;
+  const turned = acting && turning(move, t);
+  // The rising kick leaves the floor
+  const up = acting && move === "rise" && t > MOVES.rise.startup ? Math.sin(Math.min(1, (t - MOVES.rise.startup) / 28) * Math.PI) * 26 : 0;
+  rect(ctx, x - 15, y + 1, 30, 3, "rgba(0,0,0,0.45)");
+  drawFigure(ctx, look, pose, turned ? -1 : 1, x, y - up, { frame: clock, rim: ROOFS[0].rim, turned });
+}
+/** What waits below a rooftop, `t` steps after going over the edge. */
+export function drawFinisher(ctx: Ctx, roofIndex: number, loser: number, t: number) {
+  const was = demo;
+  demo = { ids: [0, loser], roof: roofIndex };
+  const f = { winner: newBody(0, 80, 1), loser: newBody(1, 176, -1), stage: t < 110 ? ("fall" as const) : ("land" as const), t: t < 110 ? t : t - 110 };
+  f.loser.action = "thrown";
+  (roof().below === "water" ? drawDunk : drawFall)(ctx, f);
+  demo = was;
 }
 
 /** For the tests. */
