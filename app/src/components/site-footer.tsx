@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { isInside } from "@/canvas/lookAround";
 import { useScroll } from "@/stores/scroll";
+import overlay from "@/lib/overlay.json";
 import { SITE_COPYRIGHT, SITE_VERSION } from "@/lib/version";
 
 /**
@@ -23,7 +24,7 @@ export function SiteFooter() {
       className="fixed bottom-0 left-0 right-0 z-30 px-6 md:px-12 py-3 md:py-6 font-mono text-mono-sm uppercase tracking-wide flex items-center justify-between gap-4"
       style={{
         background: "rgba(10,11,13,0.72)",
-        color: "#565c62",
+        color: overlay.text.muted,
         backdropFilter: "blur(4px)",
         opacity: outside ? 1 : 0,
         transform: outside ? "none" : "translateY(12px)",

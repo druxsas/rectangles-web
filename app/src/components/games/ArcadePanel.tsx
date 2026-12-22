@@ -1,5 +1,7 @@
 "use client";
 
+import { useDialogFocus } from "@/components/dialogFocus";
+import overlay from "@/lib/overlay.json";
 import { useEffect, useRef } from "react";
 import { controlLabels, keyLayout, listPads, live, padFor, readPad, resetLive, PAD_LABELS } from "@/components/games/arcadeInput";
 import { GAMES } from "@/games";
@@ -208,6 +210,8 @@ export function ArcadePanel() {
   const setPlayers = useArcade((s) => s.setPlayers);
   const isOpen = cabinet !== null;
   useArcadeInput(isOpen);
+  const panel = useRef<HTMLElement>(null);
+  useDialogFocus(panel, isOpen);
 
   // Remember the last cabinet so the window can fade out with its content.
   const last = useRef<CabinetId>(0);
@@ -224,10 +228,12 @@ export function ArcadePanel() {
 
   return (
     <aside
+      ref={panel}
+      tabIndex={-1}
       role="dialog"
       aria-label="Arcade setup"
       aria-hidden={!isOpen}
-      className="arcade-panel fixed z-50 flex flex-col"
+      className="arcade-panel fixed z-50 flex flex-col outline-none"
       style={{
         opacity: isOpen ? 1 : 0,
         transform: isOpen ? "none" : "translateY(14px)",
@@ -240,7 +246,7 @@ export function ArcadePanel() {
     >
       <div className="arcade-row">
         <span className="font-mono text-mono-sm uppercase" style={{ color: "#8e9196" }}>
-          <span style={{ color: COBALT }}>03</span> · Games · Cabinet {String(shown + 1).padStart(2, "0")}
+          <span style={{ color: overlay.text.cobalt }}>03</span> · Games · Cabinet {String(shown + 1).padStart(2, "0")}
         </span>
         <button type="button" onClick={close} tabIndex={isOpen ? 0 : -1} aria-label="Leave the cabinet and go back to the space" className="arcade-close">
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>

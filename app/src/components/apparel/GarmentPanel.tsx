@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useDialogFocus } from "@/components/dialogFocus";
 import { COMPACT, SIDEWAYS, useDisplayFrame, useTurnDrag, viewCartOnImac } from "@/components/skate/displayControls";
 import { DisplayControls } from "@/components/skate/TurnPad";
 import { keyOf, productById, useCheckout } from "@/stores/checkout";
@@ -49,6 +50,7 @@ export function GarmentPanel() {
   const [specsOpen, setSpecsOpen] = useState(false);
   const turnDrag = useTurnDrag();
   const { view, head, foot } = useDisplayFrame("garment");
+  useDialogFocus(view, isOpen);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -72,9 +74,10 @@ export function GarmentPanel() {
     <div
       ref={view}
       role="dialog"
+      tabIndex={-1}
       aria-label={product.title}
       aria-hidden={!isOpen}
-      className="deck-view garment-view fixed inset-0 z-50"
+      className="deck-view garment-view fixed inset-0 z-50 outline-none"
       style={{
         opacity: isOpen ? 1 : 0,
         visibility: isOpen ? "visible" : "hidden",

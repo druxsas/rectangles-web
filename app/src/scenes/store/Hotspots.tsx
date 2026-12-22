@@ -5,12 +5,13 @@ import { useEffect, useState } from "react";
 import { isInside } from "@/canvas/lookAround";
 import { scrollToSection } from "@/components/smooth-scroll";
 import { IMAC, SCREEN } from "@/scenes/store/imacPose";
+import { WALL_DECKS } from "@/scenes/store/DeckArt";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { BAG_OFFER } from "@/scenes/store/PurchaseBag";
 import { useArcade, type CabinetId } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
 import { useDeckViewer } from "@/stores/deckViewer";
-import { useGarmentViewer } from "@/stores/garmentViewer";
+import { RACK, useGarmentViewer } from "@/stores/garmentViewer";
 import { useListening } from "@/stores/listening";
 import { useScroll } from "@/stores/scroll";
 
@@ -31,6 +32,11 @@ type Spot = {
   title?: string;
   /** Shown (always, not just on hover) when the ring is an action at its own stop. */
   action?: string;
+  /** What the ring does at its own stop, when it is not opening the playlist, a cabinet or the bag. */
+  run?: () => void;
+  /** On a wall the invitation is a chip on the top edge of its frame, in these words for a finger. */
+  tap?: string;
+  chipAt?: [number, number, number];
   /** Arcade cabinet this ring starts (Games stop only). */
   cabinet?: CabinetId;
 };
@@ -48,9 +54,9 @@ const SPOTS: Spot[] = [
   { stop: "games", label: "Play at cabinet 01", action: "Play", cabinet: 0, at: [-5.84, 1.91, 2.55] },
   { stop: "games", label: "Play at cabinet 02", action: "Play", cabinet: 1, at: [-5.84, 1.91, 1.7] },
   // Above the lightbox's frame (its top edge is at 2.87 m), not over a deck.
-  { stop: "skate", label: "Skate wall", at: [-5.75, 3.0, -2.0] },
+  { stop: "skate", label: "Take a board off the wall", action: "Pick a board", tap: "Tap a board", chipAt: [-5.75, 2.87, -2.0], run: () => useDeckViewer.getState().open(WALL_DECKS[0][0]), at: [-5.75, 3.0, -2.0] },
   { stop: "music", label: "Play the shop playlist", action: "Click to play", at: [5.6, 1.0, -1.0] },
-  { stop: "apparel", label: "Apparel", at: [5.8, 2.95, 1.6] },
+  { stop: "apparel", label: "Take a garment off the wall", action: "Pick a piece", tap: "Tap a piece", chipAt: [5.8, 2.84, 1.6], run: () => useGarmentViewer.getState().open(RACK[0][0].id), at: [5.8, 2.95, 1.6] },
   { stop: "shop", label: "Open the store", at: [IMAC.position[0], IMAC.position[1] + SCREEN.offset[1] + 0.02, IMAC.position[2]] },
   // Over the bag the vendor left at the front of the counter: walk up to it, then take it.
   { stop: "handoff", label: "Take your bag", action: "Take your bag", at: [BAG_OFFER.pos.x, BAG_OFFER.pos.y + 0.6, BAG_OFFER.pos.z] },
@@ -89,6 +95,18 @@ function useIsDesktop() {
   return desktop;
 }
 
+/** "Pick a board": opens the first piece of the wall, whose arrows go through the rest. */
+function WallChip({ spot, text }: { spot: Spot; text?: string }) {
+  return (
+    <Html position={spot.chipAt} center zIndexRange={[15, 0]}>
+      <button type="button" data-cursor="hover" className="play-chip" style={{ padding: "9px 14px" }} onClick={spot.run} aria-label={spot.label}>
+        {text}
+      </button>
+      <style>{HOVER_CSS}</style>
+    </Html>
+  );
+}
+
 export function Hotspots() {
   const desktop = useIsDesktop();
   const shopping = useCheckout((s) => s.isOpen);
@@ -109,12 +127,13 @@ export function Hotspots() {
   const viewingDeck = useDeckViewer((s) => s.art !== null) || viewingGarment;
   const musicIndex = KEYFRAMES.findIndex((k) => k.id === "music");
 
-
   if (shopping || listening || playing || viewingDeck) return null;
 
   // Touch devices keep the scroll-only walkthrough, with one exception: at
-  // the music stop a chip on the turntable says it can be tapped.
+  // each stop with something to pick, a chip says it can be tapped.
   if (!desktop) {
+    const wall = SPOTS.find((s) => s.tap && s.stop === KEYFRAMES[section]?.id);
+    if (wall) return <WallChip spot={wall} text={wall.tap} />;
     if (section !== musicIndex) return null;
     return (
       <Html position={[5.6, 1.12, -1.0]} center zIndexRange={[15, 0]}>
@@ -149,6 +168,7 @@ export function Hotspots() {
         if (spot.cabinet !== undefined && !here) return null;
         const acting = here && !!spot.action;
         const pausing = acting && spot.stop === "music" && musicOn;
+        if (acting && spot.chipAt) return <WallChip key={spot.stop} spot={spot} text={spot.action} />;
         // The bag is only there to take between the demo checkout and the pick-up.
         if (spot.stop === "handoff" && !bagWaiting) return null;
         return (
@@ -176,6 +196,7 @@ export function Hotspots() {
               onClick={() => {
                 if (acting && spot.cabinet !== undefined) openCabinet(spot.cabinet);
                 else if (acting && spot.stop === "handoff") pickUp();
+                else if (acting && spot.run) spot.run();
                 else if (acting) openPlaylist();
                 else if (here) open();
                 else scrollToSection(index);

@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialogFocus } from "@/components/dialogFocus";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { scrollToSection } from "@/components/smooth-scroll";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
@@ -489,7 +490,7 @@ function DeleteSetting() {
   const [problem, setProblem] = useState<string | null>(null);
   return (
     <Setting title="Delete profile">
-      <p className="profile-small">Removes your handle, your records and your place in the ranking for good. Orders already sent to the studio are kept by the studio.</p>
+      <p className="profile-small">Removes your handle, your records and your place in the ranking for good. Your name and email are erased from your orders; the studio keeps the email it got about each one.</p>
       {confirming ? (
         <div className="profile-inline" style={{ justifyContent: "flex-start" }}>
           <button
@@ -592,6 +593,7 @@ export function ProfilePanel() {
   const pendingGames = useProfile((s) => s.pending.rumble.wins + s.pending.rumble.losses + s.pending.drive.races);
   const close = useProfile((s) => s.closePanel);
   const root = useRef<HTMLDivElement>(null);
+  useDialogFocus(root, open, true);
 
   // Bring back this browser's records, find out who is signed in, and take the
   // sign-in link from the email (`?login=<token>`), which opens the panel.
@@ -628,7 +630,7 @@ export function ProfilePanel() {
   }, [open, close]);
 
   return (
-    <div ref={root} role="dialog" aria-label="Profile" aria-hidden={!open} className="profile" data-open={open || undefined} data-lenis-prevent>
+    <div ref={root} tabIndex={-1} role="dialog" aria-label="Profile" aria-hidden={!open} className="profile" data-open={open || undefined} data-lenis-prevent>
       <div className="profile-scrim" onClick={close} aria-hidden />
       <div className="profile-panel" data-lenis-prevent>
         <button type="button" onClick={close} tabIndex={open ? 0 : -1} aria-label="Close the profile" className="profile-close" data-cursor="hover">
@@ -652,7 +654,7 @@ export function ProfilePanel() {
       </div>
 
       <style>{`
-.profile{position:fixed;inset:0;z-index:46;display:flex;align-items:center;justify-content:center;padding:64px 16px 24px;pointer-events:none;visibility:hidden;transition:visibility 0s 300ms}
+.profile{outline:none;position:fixed;inset:0;z-index:46;display:flex;align-items:center;justify-content:center;padding:64px 16px 24px;pointer-events:none;visibility:hidden;transition:visibility 0s 300ms}
 .profile[data-open]{visibility:visible;pointer-events:auto;transition:visibility 0s}
 .profile-scrim{position:absolute;inset:0;background:rgba(6,7,8,.62);backdrop-filter:blur(3px);opacity:0;transition:opacity 260ms ease}
 .profile[data-open] .profile-scrim{opacity:1}
@@ -680,7 +682,7 @@ export function ProfilePanel() {
 .profile-field{display:flex;flex-direction:column;gap:6px}
 .profile-field span{font-family:var(--font-mono),ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:${MUTED}}
 .profile-field input{height:48px;padding:0 14px;background:rgba(247,247,243,.06);border:1px solid rgba(247,247,243,.3);border-radius:2px;color:${PAPER};font-size:16px;font-family:inherit;outline:none;transition:border-color 160ms ease}
-.profile-field input::placeholder{color:#565c62}
+.profile-field input::placeholder{color:#8e9196}
 .profile-field input:focus{border-color:${COBALT};box-shadow:0 0 0 1px ${COBALT}}
 .profile-field input.profile-code{font-family:var(--font-mono),ui-monospace,monospace;font-size:26px;letter-spacing:.42em;text-align:center;height:60px;padding-left:.42em}
 .profile-primary{height:48px;border-radius:2px;background:${COBALT};color:#fff;font-family:var(--font-mono),ui-monospace,monospace;font-size:13px;letter-spacing:.08em;text-transform:uppercase;transition:opacity 160ms ease}
@@ -698,7 +700,7 @@ export function ProfilePanel() {
 .profile-card{padding:16px 18px;background:rgba(247,247,243,.05);border:1px solid rgba(247,247,243,.1);border-radius:2px}
 .profile-figure{margin:6px 0 10px;font-family:var(--font-display),Anton,Impact,sans-serif;font-size:46px;line-height:1;display:flex;align-items:baseline;gap:4px}
 .profile-figure span{font-size:22px;color:${COBALT};margin-right:6px}
-.profile-figure i{font-style:normal;color:#565c62;margin-right:8px;font-size:28px}
+.profile-figure i{font-style:normal;color:#8e9196;margin-right:8px;font-size:28px}
 .profile-facts{display:flex;gap:28px;margin:0}
 .profile-facts dt{font-family:var(--font-mono),ui-monospace,monospace;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:${MUTED}}
 .profile-facts dd{margin:2px 0 0;font-family:var(--font-mono),ui-monospace,monospace;font-size:16px}
@@ -713,7 +715,7 @@ export function ProfilePanel() {
 .profile-order-line{margin:3px 0 0;font-size:13.5px;color:#c8cacf}
 .profile-board{list-style:none;margin:10px 0 0;padding:0;font-family:var(--font-mono),ui-monospace,monospace;font-size:13px}
 .profile-board li{display:grid;grid-template-columns:26px 1fr auto;gap:8px;padding:5px 6px;margin:0 -6px}
-.profile-board li span:first-child{color:#565c62}
+.profile-board li span:first-child{color:#8e9196}
 .profile-board li:first-child span:first-child{color:${COBALT}}
 .profile-board li[data-me]{background:rgba(22,93,250,.2)}
 .profile-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 28px 18px;border-top:1px solid rgba(247,247,243,.14)}

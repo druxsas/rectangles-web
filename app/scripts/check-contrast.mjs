@@ -174,6 +174,18 @@ for (const [theme, colors] of Object.entries(themes)) {
   }
 }
 
+// What is laid over the 3D scene (src/lib/overlay.json): every text colour on every ground.
+const overlay = loadJson(resolve(__dirname, "..", "src", "lib", "overlay.json"));
+console.log(`\n${YELLOW}▸ OVER THE SCENE${RESET}`);
+for (const [name, fg] of Object.entries(overlay.text))
+  for (const [ground, bg] of Object.entries(overlay.grounds)) {
+    total++;
+    const ratio = contrastRatio(fg, bg);
+    const pass = ratio >= 4.5;
+    if (!pass) failed++;
+    console.log(`  ${pass ? `${GREEN}PASS` : `${RED}FAIL`}${RESET}  ${`${name} on ${ground}`.padEnd(32)} ${DIM}${fg} on ${bg} = ${ratio.toFixed(2)}:1 (min 4.5)${RESET}`);
+  }
+
 console.log(
   `\n${failed === 0 ? GREEN : RED}${failed === 0 ? "✓" : "✗"} ${total - failed}/${total} passed${RESET}\n`,
 );

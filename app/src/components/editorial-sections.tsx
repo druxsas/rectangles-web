@@ -2,8 +2,12 @@
 
 import type { ReactNode } from "react";
 import { scrollToSection } from "@/components/smooth-scroll";
+import overlay from "@/lib/overlay.json";
+import { WALL_DECKS } from "@/scenes/store/DeckArt";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
-import { useCheckout } from "@/stores/checkout";
+import { productById, useCheckout } from "@/stores/checkout";
+import { DECK_INFO, useDeckViewer } from "@/stores/deckViewer";
+import { COLOR_LABEL, garmentProduct, RACK, useGarmentViewer } from "@/stores/garmentViewer";
 import { useProfile } from "@/stores/profile";
 import { useSceneLoad } from "@/stores/sceneLoad";
 import { useReachableStops, useScroll } from "@/stores/scroll";
@@ -26,8 +30,8 @@ import { useTravel } from "@/stores/travel";
  */
 
 const PAPER = "#f7f7f3";
-const MUTED = "#a9acb1";
 const COBALT = "#165dfa";
+const { caption: MUTED, cobalt: COBALT_TEXT } = overlay.text;
 
 const ENTRANCE = KEYFRAMES.findIndex((k) => k.id === "entrance");
 const EXIT = KEYFRAMES.findIndex((k) => k.id === "exit");
@@ -51,6 +55,60 @@ function CaptionButton({ children, onClick, primary, enabled }: { children: Reac
     >
       {children}
     </button>
+  );
+}
+
+/** On the street: what to do first. Scrolling does the same. */
+function EnterCue({ enabled }: { enabled: boolean }) {
+  const ready = useSceneLoad((s) => s.ready);
+  return (
+    <div className="mt-5 transition-opacity duration-500" style={{ opacity: ready ? 1 : 0, pointerEvents: ready && enabled ? "auto" : "none" }}>
+      <CaptionButton primary onClick={() => scrollToSection(ENTRANCE)} enabled={ready && enabled}>
+        Scroll to enter
+        <svg className="enter-arrow inline-block ml-2.5 -mt-0.5" width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M6 1v11M1.5 8 6 12.5 10.5 8" />
+        </svg>
+      </CaptionButton>
+      <style>{`.enter-arrow{animation:enter-arrow 1.6s ease-in-out infinite}
+@keyframes enter-arrow{0%,100%{transform:translateY(-1px)}50%{transform:translateY(3px)}}
+@media (prefers-reduced-motion: reduce){.enter-arrow{animation:none}}`}</style>
+    </div>
+  );
+}
+
+/**
+ * The pieces on a wall, for the keyboard and screen readers: with the mouse
+ * they are picked in the scene itself, where Tab cannot go. Each button
+ * shows only while it has the focus.
+ */
+function WallList({ id, enabled }: { id: string; enabled: boolean }) {
+  const pieces =
+    id === "skate"
+      ? WALL_DECKS.flat().map((art) => ({ key: art as string, label: DECK_INFO[art].title, open: () => useDeckViewer.getState().open(art) }))
+      : id === "apparel"
+        ? RACK.flat().map((g) => ({
+            key: g.id,
+            label: `${productById(garmentProduct(g.collection, g.kind))?.title}, ${COLOR_LABEL[g.color]}`,
+            open: () => useGarmentViewer.getState().open(g.id),
+          }))
+        : null;
+  if (!pieces) return null;
+  return (
+    <ul aria-label={id === "skate" ? "Boards on the wall" : "Garments on the wall"} hidden={!enabled}>
+      {pieces.map((p) => (
+        <li key={p.key}>
+          <button
+            type="button"
+            onClick={p.open}
+            tabIndex={enabled ? 0 : -1}
+            className="sr-only focus-visible:not-sr-only focus-visible:inline-block focus-visible:mt-5 focus-visible:px-5 focus-visible:py-3 font-mono text-mono-sm uppercase tracking-wide pointer-events-auto"
+            style={{ background: COBALT, color: PAPER, borderRadius: 22 }}
+          >
+            Look at {p.label}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -119,7 +177,7 @@ function Caption({ id, title, body, index, total, opacity, shift, active }: { id
       style={{ opacity, transform: `translateY(${shift}px)` }}
     >
       <p className="font-mono text-mono-sm uppercase tracking-wide" style={{ color: MUTED }}>
-        {String(index + 1).padStart(2, "0")} / {String(total).padStart(2, "0")} · <span style={{ color: COBALT }}>{id}</span>
+        {String(index + 1).padStart(2, "0")} / {String(total).padStart(2, "0")} · <span style={{ color: COBALT_TEXT }}>{id}</span>
       </p>
       <h2
         className="font-display font-black uppercase leading-[0.9] tracking-tight text-5xl md:text-7xl mt-2"
@@ -130,6 +188,8 @@ function Caption({ id, title, body, index, total, opacity, shift, active }: { id
       <p className="mt-3 text-body-md max-w-md" style={{ color: "#dcdedf" }}>
         {purchase?.body ?? body}
       </p>
+      {id === "facade" && <EnterCue enabled={active} />}
+      <WallList id={id} enabled={active} />
       {purchase && (
         <div className="mt-5 flex flex-wrap gap-3" style={{ pointerEvents: active ? "auto" : "none", visibility: opacity < 0.02 ? "hidden" : "visible" }}>
           {purchase.actions}
