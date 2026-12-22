@@ -972,14 +972,14 @@ function CheckoutScreen() {
           lines: cart.map((c) => ({ productId: c.productId, variant: c.variant, qty: c.qty })),
         }),
       });
-      const data: { ok?: boolean; number?: string; error?: string } = await res.json().catch(() => ({}));
+      const data: { ok?: boolean; number?: string; claim?: string; error?: string } = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
         setError(SEND_ERROR[data.error ?? ""] ?? "Your order could not be sent. Try again in a moment.");
         return;
       }
       // Saves typing it again if they create a profile afterwards (memory only).
       useProfile.getState().setEmailHint(email.trim());
-      complete(name, data.number);
+      complete(name, data.number, data.claim);
     } catch {
       setError("Your order could not be sent. Check your connection and try again.");
     } finally {
@@ -1022,7 +1022,7 @@ function CheckoutScreen() {
           <label className="flex items-start gap-3" style={{ fontWeight: 400, fontSize: 15, lineHeight: 1.45 }} data-cursor="hover">
             <input required type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1, accentColor: C.cobalt, flexShrink: 0 }} />
             <span>
-              Send my name, email and this order to the studio behind Rectangle&apos;s. They are stored privately, used only to reply to me, and never published or shared.
+              Send my name, email and this order to the studio behind Rectangle&apos;s. They are stored privately for up to a year, used only to reply to me, and never published or shared.
             </span>
           </label>
           <div style={{ border: `1px dashed ${C.muted}`, padding: 16, fontWeight: 400, color: C.muted, lineHeight: 1.5 }}>

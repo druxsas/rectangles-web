@@ -128,14 +128,14 @@ export const useProfile = create<ProfileState>()(
           await handOver();
         },
 
-        // The receipts of this browser's purchases go along: they show the visitor has bought here,
+        // The claim keys of this browser's purchases go along: they show the visitor has bought here,
         // whatever address the order was placed under, and end up on the profile.
         requestCode: async (email, website) => {
-          const orders = useCheckout
+          const claims = useCheckout
             .getState()
             .orders.slice(-10)
-            .map((o) => o.number);
-          return (await call("/api/profile/login", "POST", { email, website, orders })).error ?? null;
+            .flatMap((o) => o.claim ?? []);
+          return (await call("/api/profile/login", "POST", { email, website, claims })).error ?? null;
         },
 
         verify: async (proof) => {

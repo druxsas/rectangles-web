@@ -1,3 +1,5 @@
+import { deployedUrl } from "@/lib/site";
+
 /** Small helpers shared by the JSON route handlers. */
 
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -29,8 +31,10 @@ export async function readJson(request: Request, maxBytes = 4 * 1024): Promise<R
 
 export const clientIp = (request: Request) => (request.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
 
-/** The site's own address as the visitor reached it, for links in emails. */
+/** The site's own address, for links in emails. Only a local server goes by the request (lib/site.ts). */
 export function siteOrigin(request: Request) {
+  const deployed = deployedUrl();
+  if (deployed) return deployed;
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
   const proto = request.headers.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
   return `${proto}://${host}`;
