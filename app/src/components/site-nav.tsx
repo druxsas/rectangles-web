@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { scrollToSection } from "@/components/smooth-scroll";
 import overlay from "@/lib/overlay.json";
+import { SoundButton } from "@/components/shop-sound";
 import { SITE_VERSION } from "@/lib/version";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { useCheckout } from "@/stores/checkout";
@@ -79,7 +80,7 @@ export function SiteNav() {
     <nav aria-label="Primary" className="fixed top-0 left-0 right-0 z-40 pointer-events-none">
       <div
         // Phones: a fading overlay. Desktop: the same background as the site footer.
-        className="relative z-10 flex items-center justify-between px-4 min-[390px]:px-6 md:px-10 py-4 bg-linear-to-b from-[rgba(10,11,13,0.72)] to-[rgba(10,11,13,0)] md:to-[rgba(10,11,13,0.72)] backdrop-blur-sm md:backdrop-blur-[4px]"
+        className="relative z-10 flex items-center justify-between px-4 min-[390px]:px-6 md:px-10 lg:px-5 xl:px-10 py-4 bg-linear-to-b from-[rgba(10,11,13,0.72)] to-[rgba(10,11,13,0)] md:to-[rgba(10,11,13,0.72)] backdrop-blur-sm md:backdrop-blur-[4px]"
       >
         {/* Logo */}
         <a
@@ -121,6 +122,7 @@ export function SiteNav() {
           {/* After a demo purchase: the receipt, from anywhere in the shop */}
           {hasOrder && <CarryButton label="Receipt" out={receiptOut} onClick={toggleReceipt} />}
           {bagInHand && <CarryButton label="Bag" out={!bagAway} onClick={toggleBag} />}
+          <SoundButton size={30} className="hidden lg:flex" />
           {/* Always there: a visitor with a profile signs in from here on any device. */}
                       <button
               type="button"
@@ -212,7 +214,8 @@ export function SiteNav() {
             );
           })}
         </ol>
-        {/* Phones: the profile lives here, the strip above has no room for it */}
+        {/* Phones: the profile and the sound live here, the strip above has no room for them */}
+        <div className="flex items-center gap-3 mt-8">
                   <button
             type="button"
             tabIndex={open ? 0 : -1}
@@ -220,7 +223,7 @@ export function SiteNav() {
               setOpen(false);
               openProfile();
             }}
-            className="self-start mt-8 font-mono text-mono-sm uppercase tracking-wide"
+            className="font-mono text-mono-sm uppercase tracking-wide"
             style={{
               height: 40,
               padding: "0 16px",
@@ -232,6 +235,8 @@ export function SiteNav() {
           >
             {handle ? `Profile · ${handle}` : hasOrder || signedIn ? "Profile" : "Sign in"}
           </button>
+          <SoundButton size={44} tabIndex={open ? 0 : -1} />
+        </div>
         <p className="font-mono text-mono-sm uppercase mt-10" style={{ color: overlay.text.muted }}>
           Rectangle&apos;s · {SITE_VERSION}
         </p>

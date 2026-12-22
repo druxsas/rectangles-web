@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { live, padFor } from "@/components/games/arcadeInput";
-import { play, playMusic, setEngine, setMuted, sleep, unlock } from "@/games/audio";
+import { duckEffects, play, playMusic, setEngine, setMuted, sleep, unlock } from "@/games/audio";
 import { onCue, setCues } from "@/games/cues";
 import { feel } from "@/games/haptics";
 import { machine } from "@/games/machine";
@@ -12,7 +12,7 @@ import { useListening } from "@/stores/listening";
 /**
  * Sound and vibration of the cabinet being played. The game's tune starts
  * once it is past its title, and stays quiet while the shop's playlist is
- * on: then only the effects are heard.
+ * on: then only the effects are heard, lower.
  */
 export function useArcadeSound(touch: boolean) {
   const cabinet = useArcade((s) => s.cabinet);
@@ -34,7 +34,9 @@ export function useArcadeSound(touch: boolean) {
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const quiet = useArcade.getState().muted || runner.paused;
-      const tune = !quiet && game.stage() !== "title" && !useListening.getState().playing;
+      const record = useListening.getState().playing;
+      duckEffects(record);
+      const tune = !quiet && game.stage() !== "title" && !record;
       playMusic(tune ? (cabinet === 0 ? "rumble" : "drive") : null);
       const engine = quiet ? null : (game.engine?.() ?? null);
       setEngine(engine?.speed ?? null, engine?.boost);

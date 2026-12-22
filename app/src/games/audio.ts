@@ -1,12 +1,13 @@
 import type { Cue } from "@/games/cues";
 
 /**
- * The cabinets' sound, made on the spot with the Web Audio API the way a
+ * The cabinets' sound, and the shop's own (the cabinets heard from afar, the
+ * air of the door), made on the spot with the Web Audio API the way a
  * 16-bit sound chip would: pulse and triangle voices plus noise. No files to
  * download, no licences.
  *
  * Browsers only let a page make sound after a tap or a key: `unlock` is
- * called from those (components/games/useArcadeSound.ts).
+ * called from those (components/games/useArcadeSound.ts, components/shop-sound.tsx).
  */
 
 let ctx: AudioContext | null = null;
@@ -16,6 +17,10 @@ let musicBus: GainNode;
 let noise: AudioBuffer;
 let pulse: PeriodicWave;
 let muted = false;
+/** Effects of the cabinet being played: on their own, and under the playlist (about 7 dB less). */
+const FX = 0.85;
+const FX_UNDER = 0.38;
+let fxLevel = FX;
 
 function build() {
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -29,7 +34,7 @@ function build() {
   squash.ratio.value = 5;
   master.connect(squash).connect(c.destination);
   sfxBus = c.createGain();
-  sfxBus.gain.value = 0.85;
+  sfxBus.gain.value = fxLevel;
   sfxBus.connect(master);
   musicBus = c.createGain();
   musicBus.gain.value = 0.34;
@@ -53,14 +58,23 @@ export function setMuted(value: boolean) {
   muted = value;
   if (ctx) master.gain.setTargetAtTime(value ? 0 : 0.8, ctx.currentTime, 0.02);
 }
+/** With the shop's playlist on, the effects stay, further back. */
+export function duckEffects(under: boolean) {
+  const level = under ? FX_UNDER : FX;
+  if (level === fxLevel) return;
+  fxLevel = level;
+  if (ctx) sfxBus.gain.setTargetAtTime(level, ctx.currentTime, 0.15);
+}
 /** Nobody at the cabinets: silence, and no battery spent on it. */
 export function sleep() {
   playMusic(null);
   setEngine(null);
+  setRoom(0, 0);
+  setAir(0, 0);
   if (ctx?.state === "running") void ctx.suspend().catch(() => {});
 }
 /** For the tests. */
-export const audioState = () => ({ state: ctx?.state ?? "none", muted, song: song?.id ?? null, engine: engine !== null });
+export const audioState = () => ({ state: ctx?.state ?? "none", muted, song: song?.id ?? null, engine: engine !== null, far: song?.far ?? false, room: roomLevel, air: airLevel, fx: fxLevel });
 
 // ----------------------------------------------------------------
 // Voices
@@ -270,14 +284,15 @@ function score(lead: string) {
   });
 }
 
-let song: { id: SongId; timer: number; step: number; next: number; lead: ReturnType<typeof score> } | null = null;
+let song: { id: SongId; far: boolean; out: AudioNode; timer: number; step: number; next: number; lead: ReturnType<typeof score> } | null = null;
 
-export function playMusic(id: SongId | null) {
-  if (song?.id === id || (!song && !id)) return;
+/** `far`: as it is heard from the shop floor (setRoom). */
+export function playMusic(id: SongId | null, far = false) {
+  if ((song?.id === id && song?.far === far) || (!song && !id)) return;
   if (song) window.clearInterval(song.timer);
   song = null;
   if (!id || !ctx) return;
-  song = { id, step: 0, next: ctx.currentTime + 0.08, lead: score(SONGS[id].lead), timer: window.setInterval(schedule, 40) };
+  song = { id, far, out: far ? farAway().input : musicBus, step: 0, next: ctx.currentTime + 0.08, lead: score(SONGS[id].lead), timer: window.setInterval(schedule, 40) };
 }
 
 function schedule() {
@@ -294,7 +309,7 @@ function schedule() {
 }
 
 function beat(s: Song, step: number, t: number, len: number) {
-  const lead = song!.lead;
+  const { lead, out } = song!;
   const total = lead.length * 2;
   const at = step % total;
   const [root, minor] = s.chords[Math.floor(at / 16) % s.chords.length];
@@ -305,20 +320,90 @@ function beat(s: Song, step: number, t: number, len: number) {
     const note = lead[at / 2];
     if (note) {
       const seconds = note[1] * len * 2 * 0.95;
-      tone(musicBus, t, "pulse", hz(note[0]), hz(note[0]), seconds, 0.5, 0.01);
-      tone(musicBus, t + len * 1.5, "pulse", hz(note[0]), hz(note[0]), seconds, 0.13, 0.01);
+      tone(out, t, "pulse", hz(note[0]), hz(note[0]), seconds, 0.5, 0.01);
+      tone(out, t + len * 1.5, "pulse", hz(note[0]), hz(note[0]), seconds, 0.13, 0.01);
     }
   }
-  tone(musicBus, t, "triangle", hz(root + 24 + chord[[0, 1, 2, 3, 2, 1, 0, 2][at % 8]] + (s.drive ? 0 : 12)), hz(root + 24 + chord[[0, 1, 2, 3, 2, 1, 0, 2][at % 8]] + (s.drive ? 0 : 12)), len * 1.4, 0.3);
+  tone(out, t, "triangle", hz(root + 24 + chord[[0, 1, 2, 3, 2, 1, 0, 2][at % 8]] + (s.drive ? 0 : 12)), hz(root + 24 + chord[[0, 1, 2, 3, 2, 1, 0, 2][at % 8]] + (s.drive ? 0 : 12)), len * 1.4, 0.3);
   // Bass: straight and pumping on the road, syncopated on the roof.
   if (s.drive ? pos % 2 === 0 : [0, 3, 6, 8, 11, 14].includes(pos)) {
     const f = hz(root + (!s.drive && pos === 14 ? 7 : 0));
-    tone(musicBus, t, "sawtooth", f, f, len * 1.7, s.drive && pos % 4 === 0 ? 0.3 : 0.5);
+    tone(out, t, "sawtooth", f, f, len * 1.7, s.drive && pos % 4 === 0 ? 0.3 : 0.5);
   }
-  if (s.drive ? pos % 4 === 0 : pos === 0 || pos === 6 || pos === 8) tone(musicBus, t, "sine", 150, 42, 0.16, 1.2);
+  if (s.drive ? pos % 4 === 0 : pos === 0 || pos === 6 || pos === 8) tone(out, t, "sine", 150, 42, 0.16, 1.2);
   if (pos === 4 || pos === 12) {
-    hiss(musicBus, t, "bandpass", 1900, 1300, 0.15, 0.7);
-    tone(musicBus, t, "triangle", 230, 150, 0.08, 0.5);
+    hiss(out, t, "bandpass", 1900, 1300, 0.15, 0.7);
+    tone(out, t, "triangle", 230, 150, 0.08, 0.5);
   }
-  if (pos % 2 === 0) hiss(musicBus, t, "highpass", 8000, 7000, pos % 4 === 2 ? 0.07 : 0.03, 0.22);
+  if (pos % 2 === 0) hiss(out, t, "highpass", 8000, 7000, pos % 4 === 2 ? 0.07 : 0.03, 0.22);
+}
+
+// ----------------------------------------------------------------
+// The shop: the cabinets from across the room, and the air of the door
+// ----------------------------------------------------------------
+let room: { input: GainNode; level: GainNode; pan: StereoPannerNode } | null = null;
+let roomLevel = 0;
+/** Walls and distance: the top end goes first. */
+function farAway() {
+  if (room) return room;
+  const c = ctx!;
+  const input = c.createGain();
+  input.gain.value = 0.34;
+  const walls = c.createBiquadFilter();
+  walls.type = "lowpass";
+  walls.frequency.value = 1300;
+  walls.Q.value = 0.4;
+  const level = c.createGain();
+  level.gain.value = 0;
+  const pan = c.createStereoPanner();
+  input.connect(walls).connect(level).connect(pan).connect(master);
+  return (room = { input, level, pan });
+}
+/** How loud the cabinets are from here (0–1), and on which side (-1 left … 1 right). */
+export function setRoom(level: number, pan: number) {
+  roomLevel = level;
+  if (!ctx || (!room && level === 0)) return;
+  const r = farAway();
+  r.level.gain.setTargetAtTime(level, ctx.currentTime, 0.35);
+  r.pan.pan.setTargetAtTime(pan, ctx.currentTime, 0.35);
+}
+/** Something happening on a cabinet nobody is playing. */
+export function playFar(cue: Cue) {
+  if (!ctx || muted || ctx.state !== "running" || roomLevel === 0) return;
+  // The same sound, sent the long way round.
+  const near = sfxBus;
+  sfxBus = farAway().input;
+  SOUNDS[cue](ctx.currentTime + 0.002);
+  sfxBus = near;
+}
+
+let air: { filter: BiquadFilterNode; gain: GainNode } | null = null;
+let airLevel = 0;
+/** Air moving through the doorway: `level` 0–1, `rush` 0–1 opens its colour. */
+export function setAir(level: number, rush: number) {
+  airLevel = level;
+  if (!ctx || (!air && level === 0)) return;
+  if (!air) {
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.Q.value = 0.7;
+    filter.frequency.value = 260;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    src.connect(filter).connect(gain).connect(master);
+    src.start();
+    air = { filter, gain };
+  }
+  air.gain.gain.setTargetAtTime(level, ctx.currentTime, 0.22);
+  air.filter.frequency.setTargetAtTime(260 + rush * 520, ctx.currentTime, 0.18);
+}
+/** The leaves meeting their frame: felt more than heard. */
+export function doorShut(level = 1) {
+  if (!ctx || muted || ctx.state !== "running") return;
+  const t = ctx.currentTime + 0.002;
+  hiss(master, t, "lowpass", 320, 90, 0.18, 0.07 * level);
+  tone(master, t, "sine", 80, 46, 0.2, 0.05 * level, 0.015);
 }

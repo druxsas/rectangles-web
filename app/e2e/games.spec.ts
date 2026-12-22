@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Controls } from "@/components/games/arcadeInput";
+import { heardFrom } from "@/components/shop-sound";
 import { STEP, createRunner, type Game } from "@/games/engine";
 import { onCue, setCues } from "@/games/cues";
 import { demoState, fighter, fighterState } from "@/games/fighter";
@@ -383,4 +384,13 @@ test.describe("after a game against the CPU", () => {
     expect(["DAN", "ZZZ"].every(initialsOk)).toBe(true);
     expect(["da", "DA1", "dan", "DANI", "KKK", ""].some(initialsOk)).toBe(false);
   });
+});
+
+test("from the shop floor the cabinets are louder close by, and on their own side", () => {
+  const [entrance, games, music] = [1, 2, 4].map(heardFrom);
+  expect(games.level).toBeGreaterThan(entrance.level);
+  expect(entrance.level).toBeGreaterThan(music.level);
+  // In front of the visitor at Games; to the left coming in
+  expect(Math.abs(games.pan)).toBeLessThan(0.05);
+  expect(entrance.pan).toBeLessThan(-0.3);
 });

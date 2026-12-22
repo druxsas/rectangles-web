@@ -63,6 +63,8 @@ const LED = "#ffe3c2";
 /** Height of the strips, and how far their wash reaches down the wall. */
 const STRIP_Y = CEILING - 0.22;
 const WASH = 2.3;
+/** The washes stop where they meet, a hair off each wall: crossing, they add up to a bright line down the corner. */
+const CORNER = 0.03;
 
 /** Vertical falloff of a strip's light on the wall under it (white = lit). */
 function washTexture() {
@@ -90,31 +92,31 @@ function LedStrip({ position, yaw, length, wash }: { position: [number, number, 
         <meshStandardMaterial color="#1b1c1e" roughness={0.5} metalness={0.7} />
       </mesh>
       <mesh position={[0, -0.004, 0.026]}>
-        <boxGeometry args={[length - 0.02, 0.026, 0.012]} />
+        <boxGeometry args={[length, 0.026, 0.012]} />
         <meshBasicMaterial color={LED} />
       </mesh>
       {/* Its light on the wall: above to the ceiling, and a longer wash below */}
       <mesh position={[0, -WASH / 2 - 0.015, 0.004]}>
-        <planeGeometry args={[length, WASH]} />
+        <planeGeometry args={[length - CORNER, WASH]} />
         <meshBasicMaterial map={wash} color={LED} transparent opacity={0.3} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
       <mesh position={[0, 0.11, 0.004]} rotation={[0, 0, Math.PI]}>
-        <planeGeometry args={[length, 0.2]} />
+        <planeGeometry args={[length - CORNER, 0.2]} />
         <meshBasicMaterial map={wash} color={LED} transparent opacity={0.22} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
     </group>
   );
 }
 
-/** Indirect light: diffused LED strips along the top of the side and back walls. */
+/** Indirect light: one line of diffused LED along the top of the side and back walls, meeting in the corners and running up to the pillars of the shopfront (inner face at z = 4.9). */
 export function LedStrips() {
   const wash = useMemo(() => washTexture(), []);
   useEffect(() => () => wash.dispose(), [wash]);
   return (
     <group>
-      <LedStrip position={[-5.99, STRIP_Y, 0]} yaw={Math.PI / 2} length={9.4} wash={wash} />
-      <LedStrip position={[5.99, STRIP_Y, 0]} yaw={-Math.PI / 2} length={9.4} wash={wash} />
-      <LedStrip position={[0, STRIP_Y, -4.99]} yaw={0} length={11.4} wash={wash} />
+      <LedStrip position={[-5.99, STRIP_Y, -0.05]} yaw={Math.PI / 2} length={9.9} wash={wash} />
+      <LedStrip position={[5.99, STRIP_Y, -0.05]} yaw={-Math.PI / 2} length={9.9} wash={wash} />
+      <LedStrip position={[0, STRIP_Y, -4.99]} yaw={0} length={12} wash={wash} />
     </group>
   );
 }

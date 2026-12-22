@@ -7,9 +7,8 @@ import { useFrame, useLoader } from "@react-three/fiber";
 import { useRef } from "react";
 import { FileLoader, SRGBColorSpace, type Group, type Texture } from "three";
 import { FramedMark } from "@/scenes/store/FramedMark";
-import { Deck } from "@/scenes/store/DeckArt";
+import { doorOpenAmount } from "@/scenes/store/door";
 import { PlantBigHQ, PlantTallHQ } from "@/scenes/store/models";
-import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { useScroll } from "@/stores/scroll";
 import { useQuality } from "@/canvas/quality";
 import { OpenSign } from "@/scenes/store/OpenSign";
@@ -21,8 +20,8 @@ import { OpenSign } from "@/scenes/store/OpenSign";
  *     carries the visitor toward the entrance
  *   - SKATE / MUSIC / GAMES / APPAREL stacked on the building face
  *     (mirrored to the right so it never sits under the stop caption)
- *   - potted plants on the sidewalk, a bench under the window, a complete
- *     leaning on the pier and an A-frame board with the framed mark
+ *   - potted plants on the sidewalk, a bench under the window and an A-frame
+ *     board with the framed mark
  */
 
 /** Display face for 3D text (troika needs the font file, not the CSS family). */
@@ -43,27 +42,11 @@ function useAnton() {
   return url;
 }
 
-const EXIT = KEYFRAMES.findIndex((k) => k.id === "exit");
 
 const FRONT_Z = 5;
 const DOOR_HALF = 0.85;
 const DOOR_H = 2.68;
 const OPEN = (72 * Math.PI) / 180;
-
-/**
- * Door opening driven by scroll: closed while lingering on the facade, fully
- * open before the camera reaches the threshold (it crosses the door line at
- * roughly 75% of the facade → entrance segment).
- */
-function doorOpenAmount(stop: number) {
-  // 0 = facade, 1 = entrance … EXIT = back on the street: the doors close
-  // behind the visitor once the camera is clear of their swing (it crosses
-  // the door line a little after the middle of the last segment).
-  const opening = (stop - 0.12) / 0.4;
-  const closing = (EXIT - 0.05 - stop) / 0.33;
-  const t = Math.min(Math.max(Math.min(opening, closing), 0), 1);
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-}
 
 const ink = "#0b0c0d";
 const paper = "#f7f7f3";
@@ -223,13 +206,6 @@ export function Exterior() {
       <PlantBigHQ position={[-1.42, 0, FRONT_Z + 0.48]} rotation={[0, 0.3, 0]} />
       <PlantBigHQ position={[1.42, 0, FRONT_Z + 0.48]} rotation={[0, -1.9, 0]} />
       <Bench position={[-3.3, 0, FRONT_Z + 0.45]} />
-      {/* A complete leaning against the left pier */}
-      <group position={[-5.45, 0, FRONT_Z + 0.32]} rotation={[0, 0.2, 0]}>
-        {/* Tail on the ground, nose tipped back against the wall */}
-        <group rotation={[-Math.PI / 2 - 0.22, 0, 0]} position={[0, 0.02, 0]}>
-          <Deck art="11-sticker-composition" position={[0, 0, 0.4]} />
-        </group>
-      </group>
       <AFrameBoard position={[2.3, 0, FRONT_Z + 1.2]} rotation={-0.35} />
     </group>
   );

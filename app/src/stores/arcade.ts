@@ -41,6 +41,8 @@ type ArcadeState = {
   setStage: (stage: Stage, paused: boolean) => void;
   setFullscreen: (fullscreen: boolean) => void;
   toggleMuted: () => void;
+  /** Takes up the choice made on an earlier visit. */
+  recallMuted: () => void;
 };
 
 const MUTED = "rectangles:arcade-muted";
@@ -69,6 +71,7 @@ export const useArcade = create<ArcadeState>((set, get) => ({
   setPads: (pads) => set({ pads }),
   setStage: (stage, paused) => set({ stage, paused }),
   setFullscreen: (fullscreen) => set({ fullscreen }),
+  recallMuted: () => set({ muted: get().muted || remembered() }),
   toggleMuted: () => {
     const muted = !get().muted;
     set({ muted });

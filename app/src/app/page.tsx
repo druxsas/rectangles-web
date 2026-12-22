@@ -9,6 +9,7 @@ import { SiteNav } from "@/components/site-nav";
 import { HideWhenShopping } from "@/components/store/HideWhenShopping";
 import { ReceiptPanel } from "@/components/store/ReceiptPanel";
 import { ProfilePanel } from "@/components/profile/ProfilePanel";
+import { ShopSound } from "@/components/shop-sound";
 import { ShoppingMode } from "@/components/store/ShoppingMode";
 import { MobileStore } from "@/components/store/MobileStore";
 import { ListeningPanel } from "@/components/music/ListeningPanel";
@@ -41,6 +42,7 @@ export default function Home() {
       <MobileStore />
       <ListeningPanel />
       <Arcade />
+      <ShopSound />
       <DeckPanel />
       <GarmentPanel />
       <LookArrows />
