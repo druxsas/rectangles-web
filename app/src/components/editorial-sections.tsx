@@ -66,11 +66,11 @@ function EnterCue({ enabled }: { enabled: boolean }) {
       <CaptionButton primary onClick={() => scrollToSection(ENTRANCE)} enabled={ready && enabled}>
         Scroll to enter
         <svg className="enter-arrow inline-block ml-2.5 -mt-0.5" width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M6 1v11M1.5 8 6 12.5 10.5 8" />
+          <path d="M6 13V2M1.5 6 6 1.5 10.5 6" />
         </svg>
       </CaptionButton>
       <style>{`.enter-arrow{animation:enter-arrow 1.6s ease-in-out infinite}
-@keyframes enter-arrow{0%,100%{transform:translateY(-1px)}50%{transform:translateY(3px)}}
+@keyframes enter-arrow{0%,100%{transform:translateY(1px)}50%{transform:translateY(-3px)}}
 @media (prefers-reduced-motion: reduce){.enter-arrow{animation:none}}`}</style>
     </div>
   );
