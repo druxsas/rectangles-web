@@ -1,0 +1,5 @@
+{
+  "$comment": "Colours of everything laid over the 3D scene, which is always dark (not the theme's). Text ones pass 4.5:1 on both grounds: checked by scripts/check-contrast.mjs.",
+  "grounds": { "scene": "#0a0b0d", "panel": "#0c0d0f" },
+  "text": { "paper": "#f7f7f3", "muted": "#8e9196", "caption": "#a9acb1", "cobalt": "#4a86ff" }
+}

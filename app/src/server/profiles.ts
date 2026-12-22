@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
+import { claimHash } from "@/server/orders";
 
 /**
  * Server side of the visitor profile: an account tied to a confirmed email,
@@ -9,9 +10,9 @@ import { neon } from "@neondatabase/serverless";
  * Signing in has no password: a six-digit code (and a one-click link) is
  * emailed, valid for ten minutes. A code is only ever sent for a visitor who
  * has bought here — the address has an order or a profile, or the request
- * carries the number of an order placed from that browser — so the form
+ * carries the claim key of an order placed from that browser — so the form
  * cannot be used to mail strangers. (People type throwaway addresses at a
- * demo checkout; the order number lets them use their real one afterwards,
+ * demo checkout; the claim key lets them use their real one afterwards,
  * and those orders are then attached to the profile.) Sessions are random
  * tokens in an httpOnly cookie; only their hashes are stored.
  *
@@ -112,6 +113,7 @@ function db() {
     // Set on a code that confirms a new address for that profile (not a sign-in).
     await sql`ALTER TABLE login_codes ADD COLUMN IF NOT EXISTS change_for bigint`;
     await sql`ALTER TABLE IF EXISTS orders ADD COLUMN IF NOT EXISTS profile_id bigint`;
+    await sql`ALTER TABLE IF EXISTS orders ADD COLUMN IF NOT EXISTS claim_hash text`;
     await sql`
       CREATE TABLE IF NOT EXISTS profile_sessions (
         token_hash  text PRIMARY KEY,
@@ -142,19 +144,19 @@ function toProfile(r: Row): PublicProfile {
 
 // ---- Sign-in codes -------------------------------------------------------------
 
-/** Receipt numbers sent along with a sign-in request, as the checkout issued them. */
-export function cleanOrderNumbers(value: unknown) {
+/** Claim keys sent along with a sign-in request, as the checkout issued them. The receipt number alone proves nothing: it can be guessed. */
+export function cleanClaims(value: unknown) {
   if (!Array.isArray(value)) return [];
-  return [...new Set(value.filter((n): n is string => typeof n === "string" && /^R-\d{6}$/.test(n)))].slice(0, 10);
+  return [...new Set(value.filter((c): c is string => typeof c === "string" && /^[A-Za-z0-9_-]{32}$/.test(c)))].slice(0, 10);
 }
 
 /**
  * Issues a sign-in code for the address, if it may have one. Returns
  * "limited" when too many were asked for, null when nothing shows a purchase:
- * the address has neither an order nor a profile and none of `numbers` is a
- * recent order (the caller answers as if a code had been sent).
+ * the address has neither an order nor a profile and none of `keys` is
+ * that of a recent order (the caller answers as if a code had been sent).
  */
-export async function issueCode(email: string, visitor: string, numbers: string[] = []): Promise<{ code: string; token: string } | "limited" | null> {
+export async function issueCode(email: string, visitor: string, keys: string[] = []): Promise<{ code: string; token: string } | "limited" | null> {
   const { sql, ready } = db();
   await ready;
   const [counts] = await sql`
@@ -171,8 +173,8 @@ export async function issueCode(email: string, visitor: string, numbers: string[
   if (!eligible && known.has_orders) eligible = (await sql`SELECT 1 FROM orders WHERE email = ${email} LIMIT 1`).length > 0;
   // Orders placed from this browser, whatever address they were placed under.
   const claims: string[] =
-    known.has_orders && numbers.length > 0
-      ? (await sql`SELECT number FROM orders WHERE number = ANY(${numbers}) AND profile_id IS NULL AND created_at > now() - interval '60 days'`).map((r) => r.number as string)
+    known.has_orders && keys.length > 0
+      ? (await sql`SELECT number FROM orders WHERE claim_hash = ANY(${keys.map(claimHash)}) AND profile_id IS NULL AND created_at > now() - interval '60 days'`).map((r) => r.number as string)
       : [];
   if (claims.length > 0) eligible = true;
 
@@ -218,7 +220,9 @@ export async function redeem(proof: { email: string; code: string } | { token: s
     INSERT INTO profiles (email) VALUES (${email})
     ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
     RETURNING *`;
-  if (claims.length > 0) await sql`UPDATE orders SET profile_id = ${row.id} WHERE number = ANY(${claims}) AND profile_id IS NULL`;
+  // The orders it claimed, and those under its email: they stay on the profile once their name and email are erased.
+  const [{ has_orders }] = await sql`SELECT (to_regclass('public.orders') IS NOT NULL) AS has_orders`;
+  if (has_orders) await sql`UPDATE orders SET profile_id = ${row.id} WHERE (number = ANY(${claims}) OR email = ${email}) AND profile_id IS NULL`;
   const session = randomBytes(32).toString("base64url");
   await sql`INSERT INTO profile_sessions (token_hash, profile_id, expires_at) VALUES (${sha(session)}, ${row.id}, now() + make_interval(days => ${SESSION_DAYS}))`;
   await sql`DELETE FROM profile_sessions WHERE expires_at < now()`;
@@ -263,13 +267,14 @@ export async function signOut(token: string | null) {
   await sql`DELETE FROM profile_sessions WHERE token_hash = ${sha(token)}`;
 }
 
-/** Deletes the profile, its records, its sessions and its pending codes. Orders already sent to the studio are not touched. */
+/** Deletes the profile, its records, its sessions and its pending codes, and erases the name and email from its orders. */
 export async function deleteProfile(token: string | null) {
   const row = await memberRow(token);
   if (!row) return false;
   const { sql } = db();
   await sql`DELETE FROM login_codes WHERE email = ${row.email}`;
-  await sql`UPDATE orders SET profile_id = NULL WHERE profile_id = ${row.id}`.catch(() => undefined);
+  const [{ has_orders }] = await sql`SELECT (to_regclass('public.orders') IS NOT NULL) AS has_orders`;
+  if (has_orders) await sql`UPDATE orders SET profile_id = NULL, name = '', email = '' WHERE profile_id = ${row.id} OR email = ${row.email}`;
   await sql`DELETE FROM profiles WHERE id = ${row.id}`;
   return true;
 }

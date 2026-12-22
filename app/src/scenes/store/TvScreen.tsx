@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { displayFont, drawLogo, whenBrandReady } from "@/scenes/store/brandCanvas";
 import { useScroll } from "@/stores/scroll";
+import { assetUrl } from "@/canvas/assetUrl";
 import { useQuality } from "@/canvas/quality";
 import { CanvasTexture, LinearFilter, SRGBColorSpace, VideoTexture, type Texture } from "three";
 
 /**
  * Licensed stock clips, re-encoded from the ProRes masters in /Video with
- * macOS `avconvert -p Preset640x480` (→ 640×360 H.264, ~3 MB each).
+ * scripts/encode-tv.swift at 650 kbps (640×360 H.264, 1 MB or less each).
  * They play in sequence and the playlist loops.
  */
 export const TV_PLAYLIST = ["/video/skate-rail.mp4", "/video/skate-pole.mp4"];
@@ -112,7 +113,7 @@ export function useTvTexture(playlist: string[] = TV_PLAYLIST): Texture {
     // Fetch clips sequentially; start playback as soon as the first one lands.
     (async () => {
       for (const url of clips) {
-        const res = await fetch(url);
+        const res = await fetch(assetUrl(url));
         const blob = await res.blob();
         if (cancelled) return;
         blobs.push(URL.createObjectURL(blob));

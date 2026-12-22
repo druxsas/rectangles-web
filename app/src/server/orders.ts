@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { productById } from "@/stores/checkout";
 
@@ -6,8 +6,10 @@ import { productById } from "@/stores/checkout";
  * Server side of the checkout form: validates what the browser sent, stores
  * the order (name, email, lines) in Postgres and notifies the studio by email.
  *
- * Nothing here is ever sent back to a browser, and no personal data is
- * logged. Configuration comes from environment variables only — this
+ * Only the receipt number and its claim key go back to the browser, and no
+ * personal data is logged. The name and email are erased from an order after
+ * a year (`forgetOldBuyers`), or when its owner deletes their profile.
+ * Configuration comes from environment variables only — this
  * repository is public, so no address or key may live in the code:
  *
  *   DATABASE_URL        Postgres connection string (Neon)
@@ -32,6 +34,8 @@ const MAX_QTY = 20;
 /** Orders one visitor (hashed IP) may place per hour, and the whole site per day. */
 const PER_VISITOR_HOUR = 5;
 const SITE_DAY = 150;
+/** How long an order keeps its buyer's name and email, months. */
+const KEEP_MONTHS = 12;
 
 const EMAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/;
 
@@ -84,6 +88,15 @@ export function hashVisitor(ip: string) {
   return createHmac("sha256", key).update(ip).digest("hex").slice(0, 32);
 }
 
+/** Six digits are easy to read out, and to guess: what proves an order is yours is its claim key. */
+const receiptNumber = () => `R-${randomInt(100000, 1000000)}`;
+
+/** What is stored of a claim key, and compared at sign-in (server/profiles.ts). */
+export const claimHash = (claim: string) => createHash("sha256").update(claim).digest("hex");
+
+/** A receipt number and a claim key for an order. */
+export const newReceipt = () => ({ number: receiptNumber(), claim: randomBytes(24).toString("base64url") });
+
 let schemaReady: Promise<unknown> | null = null;
 
 function db() {
@@ -100,11 +113,18 @@ function db() {
       visitor     text NOT NULL,
       notified    boolean NOT NULL DEFAULT false,
       created_at  timestamptz NOT NULL DEFAULT now(),
-      profile_id  bigint
+      profile_id  bigint,
+      claim_hash  text
     )`
     .then(() => sql`CREATE INDEX IF NOT EXISTS orders_visitor_created ON orders (visitor, created_at)`)
     // The profile that claimed the order (server/profiles.ts); added after the first release.
-    .then(() => sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS profile_id bigint`);
+    .then(() => sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS profile_id bigint`)
+    .then(() => sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS claim_hash text`)
+    // One failed connection must not turn away every order after it: the next one tries again.
+    .catch((error) => {
+      schemaReady = null;
+      throw error;
+    });
   return { sql, ready: schemaReady };
 }
 
@@ -120,12 +140,28 @@ export async function overLimit(visitor: string) {
   return rows[0].mine >= PER_VISITOR_HOUR || rows[0].everyone >= SITE_DAY;
 }
 
-export async function storeOrder(number: string, input: OrderInput, lines: StoredLine[], items: number, total: number, visitor: string) {
+/** Stores the order and returns its receipt number and claim key. */
+export async function storeOrder(input: OrderInput, lines: StoredLine[], items: number, total: number, visitor: string) {
   const { sql, ready } = db();
   await ready;
-  await sql`
-    INSERT INTO orders (number, name, email, lines, items, total, visitor)
-    VALUES (${number}, ${input.name}, ${input.email}, ${JSON.stringify(lines)}::jsonb, ${items}, ${total}, ${visitor})`;
+  // The number may already be taken: draw another.
+  for (let tries = 0; tries < 5; tries++) {
+    const { number, claim } = newReceipt();
+    const stored = await sql`
+      INSERT INTO orders (number, name, email, lines, items, total, visitor, claim_hash)
+      VALUES (${number}, ${input.name}, ${input.email}, ${JSON.stringify(lines)}::jsonb, ${items}, ${total}, ${visitor}, ${claimHash(claim)})
+      ON CONFLICT (number) DO NOTHING
+      RETURNING id`;
+    if (stored.length > 0) return { number, claim };
+  }
+  throw new Error("no free receipt number");
+}
+
+/** Erases the name and email from orders older than KEEP_MONTHS; what was bought stays. */
+export async function forgetOldBuyers() {
+  const { sql, ready } = db();
+  await ready;
+  await sql`UPDATE orders SET name = '', email = '' WHERE created_at < now() - make_interval(months => ${KEEP_MONTHS}) AND (name <> '' OR email <> '')`;
 }
 
 const escapeHtml = (s: string) =>

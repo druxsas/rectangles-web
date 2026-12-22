@@ -2,11 +2,12 @@
 
 import { Environment, Lightformer, Stats } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Component, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CameraRig } from "@/canvas/CameraRig";
 import { PostProcessing } from "@/canvas/PostProcessing";
 import { detectTier, useQuality } from "@/canvas/quality";
 import { SceneWarmup } from "@/canvas/SceneWarmup";
+import { FlatStore } from "@/components/store/FlatStore";
 import { SceneSkeleton } from "@/components/scene-skeleton";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { Store } from "@/scenes/store/Store";
@@ -20,7 +21,6 @@ import { useScroll } from "@/stores/scroll";
  * Quality tier (canvas/quality.ts) is detected before the canvas mounts so
  * shadows, lights and post-processing are set once, without recompiles.
  */
-/** Mounted after <Store/> inside Suspense: flags the scene as ready a few frames after it first renders. */
 /**
  * The shadow map is re-rendered only when something that casts can have
  * moved, instead of every frame: the scene is static except the entrance
@@ -29,17 +29,18 @@ import { useScroll } from "@/stores/scroll";
  * shadow caster a second time per frame.
  */
 function StaticShadows() {
-  const gl = useThree((s) => s.gl);
+  const get = useThree((s) => s.get);
   const frame = useRef(0);
   const lastStop = useRef(-1);
   useEffect(() => {
-    gl.shadowMap.autoUpdate = false;
-    gl.shadowMap.needsUpdate = true;
+    const { shadowMap } = get().gl;
+    shadowMap.autoUpdate = false;
+    shadowMap.needsUpdate = true;
     return () => {
-      gl.shadowMap.autoUpdate = true;
+      shadowMap.autoUpdate = true;
     };
-  }, [gl]);
-  useFrame(() => {
+  }, [get]);
+  useFrame(({ gl }) => {
     const stop = useScroll.getState().stop;
     const doorsMoving = (stop < 1.2 || stop > KEYFRAMES.length - 1.6) && Math.abs(stop - lastStop.current) > 1e-4;
     lastStop.current = stop;
@@ -49,6 +50,7 @@ function StaticShadows() {
   return null;
 }
 
+/** Mounted after <Store/> inside Suspense: flags the scene as ready a few frames after it first renders. */
 function SceneReady() {
   const frames = useRef(0);
   useFrame(() => {
@@ -58,7 +60,39 @@ function SceneReady() {
   return null;
 }
 
+/** The scene could not be built (a file that never came, a driver error): the store goes on without it. */
+class SceneBoundary extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.error("The 3D store could not be shown", error);
+    this.props.onFail();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+/** Time a lost graphics context has to come back before the store goes on without the scene, ms. */
+const CONTEXT_GRACE = 5000;
+
+/** Tells whether this browser can draw the scene at all. */
+function hasWebGL() {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    // Browsers allow a handful of contexts: give this one back.
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return gl !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function SceneCanvas() {
+  const flat = useSceneLoad((s) => s.flat);
+  const onFail = useSceneLoad((s) => s.goFlat);
   const ready = useQuality((s) => s.ready);
   const tier = useQuality((s) => s.tier);
   const dpr = useQuality((s) => s.dpr);
@@ -70,8 +104,11 @@ export function SceneCanvas() {
   const debug = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("debug");
 
   useEffect(() => {
-    useQuality.getState().setTier(detectTier());
-  }, []);
+    if (!hasWebGL()) onFail();
+    else useQuality.getState().setTier(detectTier());
+  }, [onFail]);
+
+  if (flat) return <FlatStore />;
 
   if (!ready)
     return (
@@ -82,6 +119,7 @@ export function SceneCanvas() {
 
   return (
     <div data-walkthrough className="fixed inset-0 z-0">
+      <SceneBoundary onFail={onFail}>
       <Canvas
         frameloop={warm ? "always" : "never"}
         dpr={[1, dpr]}
@@ -94,6 +132,14 @@ export function SceneCanvas() {
           // Expose the renderer for profiling: always in dev, `?debug=1` in production.
           if (process.env.NODE_ENV !== "production" || new URLSearchParams(window.location.search).has("debug"))
             (window as unknown as { __r3f: unknown }).__r3f = state;
+          // The browser may take the graphics card away (another app, a phone short of memory). It usually gives it back.
+          let timer = 0;
+          const el = state.gl.domElement;
+          el.addEventListener("webglcontextlost", () => {
+            // Also fired as the canvas is taken down on purpose.
+            timer = window.setTimeout(() => el.isConnected && onFail(), CONTEXT_GRACE);
+          });
+          el.addEventListener("webglcontextrestored", () => window.clearTimeout(timer));
         }}
       >
         <color attach="background" args={["#0a0b0d"]} />
@@ -138,6 +184,7 @@ export function SceneCanvas() {
         <PostProcessing />
         {debug && <Stats showPanel={0} />}
       </Canvas>
+      </SceneBoundary>
       <SceneSkeleton />
     </div>
   );

@@ -410,6 +410,8 @@ export type OrderLine = {
 export type Order = {
   /** Receipt number, e.g. "R-482913". */
   number: string;
+  /** Proves to the profile sign-in that the order was placed from this browser. Never shown. */
+  claim?: string;
   /** ISO timestamp of the purchase. */
   placedAt: string;
   /** Name given for pick-up (may be empty). */
@@ -450,8 +452,8 @@ type CheckoutState = {
   incQty: (key: string) => void;
   decQty: (key: string) => void;
   removeFromCart: (key: string) => void;
-  /** `number` is the receipt number the server issued for the stored order. */
-  completePurchase: (name?: string, number?: string) => void;
+  /** `number` and `claim` are the receipt number and claim key the server issued for the stored order. */
+  completePurchase: (name?: string, number?: string, claim?: string) => void;
   /** Take the bag the vendor put on the counter. */
   pickUp: () => void;
   openReceipt: () => void;
@@ -522,7 +524,7 @@ export const useCheckout = create<CheckoutState>()(
     })),
   removeFromCart: (key) => set((s) => ({ cart: s.cart.filter((c) => c.key !== key) })),
 
-  completePurchase: (name = "", number) =>
+  completePurchase: (name = "", number, claim) =>
     set((state) => {
       if (state.cart.length === 0) return {};
       const lines: OrderLine[] = state.cart.flatMap((c) => {
@@ -531,6 +533,7 @@ export const useCheckout = create<CheckoutState>()(
       });
       const order: Order = {
         number: number ?? `R-${String(Math.floor(Math.random() * 900000) + 100000)}`,
+        claim,
         placedAt: new Date().toISOString(),
         name: name.trim(),
         lines,

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { isInside, useLook } from "@/canvas/lookAround";
 import { useCheckout } from "@/stores/checkout";
 import { useListening } from "@/stores/listening";
+import { useSceneLoad } from "@/stores/sceneLoad";
 import { useScroll } from "@/stores/scroll";
 import { useArcade } from "@/stores/arcade";
 import { useDeckViewer } from "@/stores/deckViewer";
@@ -25,7 +26,8 @@ export function LookArrows() {
   const playing = useArcade((s) => s.cabinet !== null);
   const viewingGarment = useGarmentViewer((s) => s.item !== null);
   const viewingDeck = useDeckViewer((s) => s.art !== null) || viewingGarment;
-  const visible = desktop && inside && !shopping && !listening && !playing && !viewingDeck;
+  const flat = useSceneLoad((s) => s.flat);
+  const visible = desktop && inside && !shopping && !listening && !playing && !viewingDeck && !flat;
 
   useEffect(() => {
     const mq = window.matchMedia("(pointer: coarse)");

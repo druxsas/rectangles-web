@@ -5,6 +5,7 @@ import { StorePage } from "@/components/store/StorePage";
 import { setMorphShell, useStoreMorph } from "@/components/store/storeMorph";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { useCheckout } from "@/stores/checkout";
+import { useSceneLoad } from "@/stores/sceneLoad";
 import { useScroll } from "@/stores/scroll";
 
 /**
@@ -58,7 +59,9 @@ export function MobileStore() {
   const compact = useCompactStore();
   const atShop = useAtShop();
   const shell = useRef<HTMLDivElement>(null);
-  const mounted = compact && (isOpen || diving || atShop);
+  // Without the 3D scene there is no camera to bring it in: FlatStore opens its own.
+  const flat = useSceneLoad((s) => s.flat);
+  const mounted = compact && !flat && (isOpen || diving || atShop);
 
   // Before the first paint: the page stays hidden until the camera gets to it.
   useLayoutEffect(() => {

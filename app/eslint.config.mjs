@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Third-party decoder, copied as it comes (canvas/retryDownloads.ts).
+    "public/**",
+    // What a test run leaves behind.
+    "test-results/**",
   ]),
 ]);
 

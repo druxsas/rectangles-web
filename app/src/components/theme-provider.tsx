@@ -31,7 +31,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const attr = document.documentElement.getAttribute("data-theme");
     if (attr === "light" || attr === "dark" || attr === "system") {
-      setModeState(attr);
+      // After paint: never inside the effect itself.
+      queueMicrotask(() => setModeState(attr));
     }
   }, []);
 

@@ -17,7 +17,7 @@ import { perforatedTexture } from "@/scenes/store/perforated";
 import { Stickers } from "@/scenes/store/Stickers";
 import { RecordCrate } from "@/scenes/store/RecordCrate";
 import { useListening } from "@/stores/listening";
-import { Deck, type DeckArtName } from "@/scenes/store/DeckArt";
+import { Deck, WALL_DECKS } from "@/scenes/store/DeckArt";
 import { ApparelZone } from "@/scenes/store/Apparel";
 import { DeckStage, WallDeck } from "@/scenes/store/WallDeck";
 import { WallPosters } from "@/scenes/store/Posters";
@@ -362,20 +362,8 @@ function SkateZone() {
   const wallX = -HALF_W;
   const cz = -2.0;
   const cy = 1.75;
-  // Two rows of five completes (row offsets in metres above the base row).
+  /** Between the two rows of completes, m. */
   const ROW_GAP = 0.88;
-  const decks: [number, number, DeckArtName][] = [
-    [0, -1.0, "01-classic-ivory"],
-    [0, -0.5, "04-offset-label"],
-    [0, 0, "08-blue-label"],
-    [0, 0.5, "06-nested-frames"],
-    [0, 1.0, "10-archive-stripes"],
-    [ROW_GAP, -1.0, "03-inverted-paper"],
-    [ROW_GAP, -0.5, "07-split-field"],
-    [ROW_GAP, 0, "12-halftone-concrete"],
-    [ROW_GAP, 0.5, "05-repeat-type"],
-    [ROW_GAP, 1.0, "02-classic-outline"],
-  ];
   // Lightbox grown to hold both rows.
   const boxY = 1.82;
   const boxH = 1.96;
@@ -403,9 +391,9 @@ function SkateZone() {
       <DeckStage glowAt={glowAt} />
 
       {/* Wall-mounted decks: bottom graphic toward the room (Images/Skate_Arts). Click one to look at it up close. */}
-      {decks.map(([dy, dz, art]) => (
-        <WallDeck key={art} art={art} home={[wallX + 0.17, cy + dy - 0.4, cz + dz]} />
-      ))}
+      {WALL_DECKS.flatMap((row, r) =>
+        row.map((art, i) => <WallDeck key={art} art={art} home={[wallX + 0.17, cy - 0.4 + (WALL_DECKS.length - 1 - r) * ROW_GAP, cz + 1 - i * 0.5]} />),
+      )}
 
       {/* Low plinth with a hero deck in front of the wall */}
       <mesh position={[wallX + 1.25, 0.2, cz]} castShadow receiveShadow>

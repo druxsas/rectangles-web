@@ -1,5 +1,7 @@
 "use client";
 
+import { useDialogFocus } from "@/components/dialogFocus";
+import overlay from "@/lib/overlay.json";
 import { useEffect, useRef, useState } from "react";
 import { PLAYLIST_ID, setController, togglePlayback, useListening, type SpotifyController } from "@/stores/listening";
 
@@ -154,15 +156,20 @@ export function ListeningPanel() {
     return () => window.removeEventListener("keydown", onKey);
   }, [isOpen, close]);
 
+  const panel = useRef<HTMLElement>(null);
+  useDialogFocus(panel, isOpen && started);
+
   if (!started) return null;
 
   return (
     <>
       <aside
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-label="Rectangle's Sessions playlist"
         aria-hidden={!isOpen}
-        className="listening-panel fixed z-50 flex flex-col"
+        className="listening-panel fixed z-50 flex flex-col outline-none"
         style={{
           background: "rgba(12,13,15,0.94)",
           border: "1px solid rgba(247,247,243,0.14)",
@@ -182,7 +189,7 @@ export function ListeningPanel() {
       >
         <div className="flex items-center justify-between">
           <span className="font-mono text-mono-sm uppercase" style={{ color: "#8e9196" }}>
-            <span style={{ color: "#165dfa" }}>05</span> · Music · Now on the turntable
+            <span style={{ color: overlay.text.cobalt }}>05</span> · Music · Now on the turntable
           </span>
           <button
             type="button"

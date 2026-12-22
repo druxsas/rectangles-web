@@ -32,6 +32,12 @@ export const DECK_ARTS = [
 
 export type DeckArtName = (typeof DECK_ARTS)[number];
 
+/** The completes on the skate wall as the visitor sees them: top row first, left to right. */
+export const WALL_DECKS: DeckArtName[][] = [
+  ["02-classic-outline", "05-repeat-type", "12-halftone-concrete", "07-split-field", "03-inverted-paper"],
+  ["10-archive-stripes", "06-nested-frames", "08-blue-label", "04-offset-label", "01-classic-ivory"],
+];
+
 const U_SPAN = 0.254;
 
 function configure(t: Texture | Texture[]) {

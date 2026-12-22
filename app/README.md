@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
-
-## Getting Started
-
-First, run the development server:
+# The site
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm dev            # http://localhost:3000, and the same port on this computer's Wi-Fi address for phones
+pnpm lint
+pnpm typecheck
+pnpm a11y:contrast  # every text colour against its background
+pnpm test:quick     # build + server and site tests, no graphics card needed (what CI runs)
+pnpm test:e2e       # build + everything, 3D store included
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Where things are
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Folder | What |
+|---|---|
+| `src/app` | Pages and API: the store (`/`), a shared setup (`/s/[code]`), `/styleguide`, `/api/orders`, `/api/profile` |
+| `src/scenes/store` | The 3D store: building, furniture, walls, camera stops (`keyframes`) |
+| `src/canvas` | The canvas, quality tiers, downloads (retries, versioned addresses) |
+| `src/components` | What is laid over the scene: captions, panels, the online store |
+| `src/stores` | State (Zustand) |
+| `src/server` | Orders, profiles and email |
+| `e2e` | Playwright tests |
+| `scripts` | Asset pipelines; each says how to use it at the top |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Environment
 
-## Learn More
+All optional in development. `src/server/orders.ts` and `src/server/profiles.ts` describe each one.
 
-To learn more about Next.js, take a look at the following resources:
+| Variable | For |
+|---|---|
+| `DATABASE_URL` | Neon Postgres. Tables are created on first use |
+| `RESEND_API_KEY`, `ORDER_NOTIFY_FROM`, `ORDER_NOTIFY_TO` | Order and sign-in emails |
+| `ORDERS_HASH_SECRET` | Key for the hashes of visitors' addresses |
+| `SITE_URL` | The site's own address, if it is not Vercel's production domain |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Good to know
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Assets.** Files in `public/{models,textures,draco,video}` are cached for good under `?v=<hash>`, worked out at build time (`next.config.ts`). Replace a file and its address changes by itself.
+- **three.js updates.** Copy `three/examples/jsm/libs/draco/gltf` to `public/draco` again.
+- **Link previews.** `node scripts/build-og.mjs`, with `pnpm dev` running, after changing the facade, the deck graphics or the setup colours.
+- **Security policy.** A new outside script, frame or API has to be added to the list in `next.config.ts`.
+- **Personal data.** Buyers' names and emails are erased from orders after a year, or when they delete their profile.
+- **Version.** Bump `src/lib/version.ts` and `package.json` in every pull request.

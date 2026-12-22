@@ -1,4 +1,6 @@
-import { FileLoader, ImageLoader } from "three";
+import { useGLTF } from "@react-three/drei";
+import { DefaultLoadingManager, FileLoader, ImageLoader } from "three";
+import { assetUrl } from "@/canvas/assetUrl";
 
 /**
  * Every model, texture and SVG of the store is downloaded by one of these two
@@ -6,6 +8,11 @@ import { FileLoader, ImageLoader } from "three";
  * try once, and one lost file took the whole page down with it: on a phone
  * with a weak signal, that is a matter of time. Here a failed download is
  * asked for again before anyone hears about it.
+ *
+ * It also says where from: versioned addresses the browser can keep
+ * (canvas/assetUrl.ts), and the Draco decoder from this site instead of
+ * Google's servers (public/draco, copied from three/examples/jsm/libs/draco/gltf:
+ * copy it again when three is updated).
  *
  * Imported for its side effect by every module that downloads something. Not
  * just once at the top of the scene: downloads start as those modules load,
@@ -51,6 +58,9 @@ function withRetry(loader: { prototype: object }) {
   retrying.retries = true;
   proto.load = retrying;
 }
+
+DefaultLoadingManager.setURLModifier(assetUrl);
+useGLTF.setDecoderPath("/draco/");
 
 withRetry(FileLoader);
 withRetry(ImageLoader);

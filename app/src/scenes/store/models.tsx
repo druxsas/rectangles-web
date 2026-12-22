@@ -208,7 +208,6 @@ const lacquerInk = new MeshPhysicalMaterial({
 const hidden = new MeshBasicMaterial({ visible: false });
 const satinBlack = new MeshStandardMaterial({ color: "#121315", roughness: 0.55, metalness: 0.1 });
 const brushedSteel = new MeshStandardMaterial({ color: "#b9bcc0", roughness: 0.3, metalness: 1 });
-const aluminium = new MeshStandardMaterial({ color: "#c7c9cc", roughness: 0.28, metalness: 0.9 });
 // Arcade screen glass: almost clear and matte, so the ceiling spot doesn't
 // burn a glare over the game being played.
 const screenGlass = new MeshStandardMaterial({ color: "#0b0d12", roughness: 0.6, metalness: 0, transparent: true, opacity: 0.1, envMapIntensity: 0.15 });

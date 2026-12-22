@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { scrollToSection } from "@/components/smooth-scroll";
+import overlay from "@/lib/overlay.json";
 import { SITE_VERSION } from "@/lib/version";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { useCheckout } from "@/stores/checkout";
@@ -107,7 +108,7 @@ export function SiteNav() {
                   className="px-1 xl:px-2.5 py-1.5 tracking-wide transition-opacity"
                   style={{ color: active ? "#f7f7f3" : "#c8cacf" }}
                 >
-                  <span style={{ color: active ? "#165dfa" : "#8e9196" }}>{String(n + 1).padStart(2, "0")}</span>
+                  <span style={{ color: active ? overlay.text.cobalt : overlay.text.muted }}>{String(n + 1).padStart(2, "0")}</span>
                   <span className="ml-1.5">{kf.id}</span>
                 </button>
               </li>
@@ -197,7 +198,7 @@ export function SiteNav() {
                   aria-current={active ? "step" : undefined}
                   className="flex items-baseline gap-4 w-full text-left py-1"
                 >
-                  <span className="font-mono text-mono-sm" style={{ color: active ? "#165dfa" : "#565c62" }}>
+                  <span className="font-mono text-mono-sm" style={{ color: active ? overlay.text.cobalt : overlay.text.muted }}>
                     {String(n + 1).padStart(2, "0")}
                   </span>
                   <span
@@ -231,7 +232,7 @@ export function SiteNav() {
           >
             {handle ? `Profile · ${handle}` : hasOrder || signedIn ? "Profile" : "Sign in"}
           </button>
-        <p className="font-mono text-mono-sm uppercase mt-10" style={{ color: "#565c62" }}>
+        <p className="font-mono text-mono-sm uppercase mt-10" style={{ color: overlay.text.muted }}>
           Rectangle&apos;s · {SITE_VERSION}
         </p>
       </div>
