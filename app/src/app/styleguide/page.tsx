@@ -4,13 +4,14 @@ import { Chip } from "@/components/chip";
 import { SITE_COPYRIGHT, SITE_VERSION } from "@/lib/version";
 import { AssetsSection } from "./assets";
 import { FlowsSection } from "./flows";
+import { GameSections } from "./games";
 import { InterfaceSections } from "./interface";
 import { Section } from "./parts";
 import { SpecsSection } from "./specs";
 
 export const metadata = {
   title: "Styleguide — Rectangle's",
-  description: "Foundations, components, assets, specs and user flows of the Rectangle's store.",
+  description: "Foundations, components, assets, games, specs and user flows of the Rectangle's store.",
 };
 
 // ----- Data drives the showcase. Keep in sync with tokens/*.json -----
@@ -67,6 +68,7 @@ const NAV: { title: string; items: [id: string, label: string][] }[] = [
   { title: "Foundations", items: [["color-primitives", "Primitives"], ["color-semantic", "Semantic"], ["typography", "Type"], ["spacing", "Spacing"], ["radius", "Radius"]] },
   { title: "Components", items: [["components", "Buttons"], ["status", "Chips"], ["scene-chrome", "Scene chrome"], ["store-ui", "Store UI"]] },
   { title: "Assets", items: [["assets", "Assets"]] },
+  { title: "Games", items: [["rooftop-rumble", "Rooftop Rumble"], ["night-drive", "Night Drive"], ["game-controls", "Controls"]] },
   { title: "Specs", items: [["specs", "Specs"]] },
   { title: "Flows", items: [["flows", "User flows"]] },
 ];
@@ -133,12 +135,12 @@ export default function StyleguidePage() {
           <p className="font-mono text-mono-sm text-fg-muted uppercase tracking-wide">Rectangle&apos;s · {SITE_VERSION} · {SITE_COPYRIGHT}</p>
           <h1 className="font-display text-display-md font-black uppercase tracking-tight mt-2">Styleguide</h1>
           <p className="mt-2 text-body-md text-fg-secondary max-w-xl">
-            Foundations, components, assets, specs and user flows of the store, built from the brandbook tokens. Every color here is validated against WCAG 2.2 AA.
+            Foundations, components, assets, games, specs and user flows of the store, built from the brandbook tokens. Every color here is validated against WCAG 2.2 AA.
           </p>
         </div>
       </header>
 
-      <nav className="my-8 grid sm:grid-cols-2 lg:grid-cols-5 gap-x-6 gap-y-5" aria-label="Styleguide sections">
+      <nav className="my-8 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5" aria-label="Styleguide sections">
         {NAV.map((group) => (
           <div key={group.title}>
             <p className="font-mono text-mono-sm text-fg-muted uppercase tracking-wide mb-2">{group.title}</p>
@@ -252,6 +254,7 @@ export default function StyleguidePage() {
 
       <InterfaceSections />
       <AssetsSection />
+      <GameSections />
       <SpecsSection />
       <FlowsSection />
 

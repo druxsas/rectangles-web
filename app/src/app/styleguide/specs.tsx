@@ -25,6 +25,7 @@ export function SpecsSection() {
             ["Arcade screen", "256 × 216 px, nearest-neighbour"],
             ["Arcade clock", "Fixed 60 steps per second"],
             ["Arcade type", "5 × 7 bitmap font, integer scales"],
+            ["Arcade on phones", "Full screen, upright or sideways, one player"],
           ]}
         />
         <SpecTable
