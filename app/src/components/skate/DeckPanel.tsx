@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useDialogFocus } from "@/components/dialogFocus";
 import { DisplayControls } from "@/components/skate/TurnPad";
 import { COMPACT, SIDEWAYS, useDisplayFrame, useTurnDrag, viewCartOnImac } from "@/components/skate/displayControls";
 import { scrollToSection } from "@/components/smooth-scroll";
@@ -97,11 +98,27 @@ export function DeckPanel() {
   const requestClose = () => leave(close);
   const link = isSaved && art ? shareUrl(art, mine) : "";
   const shareText = `${mine?.name ? `"${mine.name}" — ` : ""}my Rectangle's complete: ${setupVariant(setup)}`;
+  // The picture of the board (app/s/[code]), fetched as soon as there is a link: a phone only opens its share sheet right after a tap.
+  const picture = useRef<File | null>(null);
+  useEffect(() => {
+    picture.current = null;
+    if (!link || !("share" in navigator) || !window.matchMedia("(pointer: coarse)").matches) return;
+    const gone = new AbortController();
+    fetch(`${link}/opengraph-image`, { signal: gone.signal })
+      .then(async (res) => {
+        if (res.ok) picture.current = new File([await res.blob()], "rectangles-setup.png", { type: "image/png" });
+      })
+      // Without it, the link is shared on its own.
+      .catch(() => {});
+    return () => gone.abort();
+  }, [link]);
   const share = async () => {
     // Phones and tablets have their own share sheet.
     if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+      const files = picture.current ? [picture.current] : [];
+      const data = { title: "Rectangle's", text: shareText, url: link };
       try {
-        await navigator.share({ title: "Rectangle's", text: shareText, url: link });
+        await navigator.share(files.length > 0 && navigator.canShare?.({ ...data, files }) ? { ...data, files } : data);
       } catch {
         // Dismissed.
       }
@@ -158,6 +175,7 @@ export function DeckPanel() {
   }
 
   const { view, head, foot } = useDisplayFrame("deck");
+  useDialogFocus(view, isOpen);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -222,10 +240,11 @@ export function DeckPanel() {
     <div
       ref={view}
       role="dialog"
+      tabIndex={-1}
       aria-label={`${info.title} — ${product.title}`}
       aria-hidden={!isOpen}
       data-near={(!exploded && (part === "trucks" || part === "wheels")) || zoom > 1 || undefined}
-      className="deck-view deck-custom fixed inset-0 z-50"
+      className="deck-view deck-custom fixed inset-0 z-50 outline-none"
       style={{
         opacity: isOpen ? 1 : 0,
         visibility: isOpen ? "visible" : "hidden",

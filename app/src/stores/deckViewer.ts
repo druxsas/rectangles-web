@@ -261,20 +261,21 @@ function turnTo(goal: Quaternion) {
 }
 
 /**
- * A saved setup as a link: `?setup=` carries the wall deck it belongs to and
- * the setup itself, so whoever opens the link sees that deck on the wall.
+ * A saved setup as a link: `/s/<code>` carries the wall deck it belongs to and
+ * the setup itself. That page (app/s/[code]) gives social networks the picture
+ * of the board and sends people on to the store with `?setup=<code>`, where
+ * they see that deck on the wall.
  */
 export function shareUrl(art: DeckArtName, setup: SavedSetup) {
   const data = JSON.stringify([art, setup.graphic, setup.trucks, setup.wheels, setup.name, setup.top ?? "", setup.mark ?? ""]);
   const code = btoa(String.fromCharCode(...new TextEncoder().encode(data))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-  return `${window.location.origin}${window.location.pathname}?setup=${code}`;
+  return `${window.location.origin}/s/${code}`;
 }
 
-/** The setup in the page's `?setup=` link, if it is a valid one. */
-function sharedSetup(): [DeckArtName, SavedSetup] | null {
+/** The wall deck and setup in a link's code, if it is a valid one. */
+export function readSetup(code: string | null): [DeckArtName, SavedSetup] | null {
   try {
-    const code = new URLSearchParams(window.location.search).get("setup");
-    if (!code) return null;
+    if (!code || code.length > 600) return null;
     const bytes = Uint8Array.from(atob(code.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
     const [art, graphic, trucks, wheels, name, top, mark] = JSON.parse(new TextDecoder().decode(bytes)) as unknown[];
     const arts = Object.keys(DECK_INFO);
@@ -326,7 +327,7 @@ export const useDeckViewer = create<DeckViewerState>((set, get) => ({
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE) ?? "{}") as DeckViewerState["saved"];
       // A shared link shows its setup on the wall for this visit, without replacing the visitor's own.
-      const shared = sharedSetup();
+      const shared = readSetup(new URLSearchParams(window.location.search).get("setup"));
       if (saved && typeof saved === "object") set({ saved: shared ? { ...saved, [shared[0]]: shared[1] } : saved });
       return shared !== null;
     } catch {
@@ -372,4 +373,8 @@ export const useDeckViewer = create<DeckViewerState>((set, get) => ({
 
 // Screenshot / test aid, like `window.__checkout`: always in dev, `?debug=1` in production.
 if (typeof window !== "undefined" && (process.env.NODE_ENV !== "production" || new URLSearchParams(window.location.search).has("debug")))
-  Object.assign(window, { __deck: useDeckViewer, __deckSpin: deckSpin });
+  Object.assign(window, {
+    __deck: useDeckViewer,
+    __deckSpin: deckSpin,
+    __deckChoices: { graphics: Object.keys(DECK_INFO), trucks: TRUCK_FINISHES.map((f) => f.id), wheels: WHEEL_COLORS.map((f) => f.id) },
+  });

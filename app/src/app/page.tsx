@@ -57,6 +57,7 @@ export default function Home() {
       {/* Minimal DOM overlay — seven scroll anchors with captions */}
       <HideWhenShopping className="relative z-10 pointer-events-none">
         <main>
+          <h1 className="sr-only">Rectangle&apos;s — skate, music, video games and retro computing store</h1>
           <EditorialSections />
         </main>
       </HideWhenShopping>

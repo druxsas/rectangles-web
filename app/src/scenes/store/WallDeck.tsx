@@ -340,3 +340,7 @@ export function DeckStage({ glowAt }: { glowAt: [number, number, number] }) {
     </>
   );
 }
+
+// For scripts/build-og.mjs, like `window.__deck`: always in dev, `?debug=1` in production.
+if (typeof window !== "undefined" && (process.env.NODE_ENV !== "production" || new URLSearchParams(window.location.search).has("debug")))
+  Object.assign(window, { __wallDecks: wallDecks });
