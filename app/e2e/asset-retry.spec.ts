@@ -106,7 +106,7 @@ test("waits for the signal to come back, however long it takes", async ({ page, 
   let cut = false;
   let lost!: () => void;
   const offline = new Promise<void>((resolve) => (lost = resolve));
-  await page.route(`**${MODEL}`, async (route) => {
+  await page.route((u) => u.pathname === MODEL, async (route) => {
     if (!cut) {
       cut = true;
       await context.setOffline(true);
@@ -126,11 +126,13 @@ test("waits for the signal to come back, however long it takes", async ({ page, 
 
 test("does not insist on a file that is not there", async ({ page }) => {
   let attempts = 0;
-  await page.route(`**${MODEL}`, (route) => {
+  await page.route((u) => u.pathname === MODEL, (route) => {
     attempts += 1;
     return route.fulfill({ status: 404, body: "" });
   });
   await page.goto("/");
   await page.waitForTimeout(6_000);
   expect(attempts).toBe(1);
+  // The shop goes on without its 3D scene.
+  await expect(page.locator("[data-flat]")).toBeVisible();
 });
