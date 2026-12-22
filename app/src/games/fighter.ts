@@ -1,7 +1,8 @@
 import { cue as send, type Cue } from "@/games/cues";
 import { H, PAL, W, createBits, createMenu, hash, rect, shade, shadowText, text, textWidth, type Ctx, type Game, type Pad } from "@/games/engine";
 import { POSES, ROOFS, SEA, drawBoard, drawDive, drawFigure, drawGull, lerpPose, type Look, type Pose, type PoseId } from "@/games/fighterArt";
-import { reportResult } from "@/games/results";
+import { createEnding } from "@/games/ending";
+import { reportResult, type GameResult } from "@/games/results";
 
 /**
  * ROOFTOP RUMBLE — a one-on-one fighter in the 16-bit console mould: two
@@ -167,6 +168,13 @@ let finish: { winner: Body; loser: Body; stage: "dizzy" | "shove" | "fly" | "fal
 /** Steps the winner has to do it before the loser just collapses. */
 const FINISH_WINDOW = 330;
 let phaseT = 0;
+/** How the fight went, when it was one against the CPU. */
+let outcome: GameResult | null = null;
+const over = createEnding({
+  title: "ROOFTOP RUMBLE - MOST WINS",
+  note: "WIN A FIGHT TO GET ON IT",
+  score: (r) => (r.game === "rumble" && r.won ? "THE ROOFTOP IS YOURS" : "NEXT TIME"),
+});
 let frame = 0;
 let round = 1;
 let clock = ROUND_TIME * 60;
@@ -198,6 +206,7 @@ function startDemo() {
   clock = DEMO_CLOCK * 60;
 }
 function toTitle() {
+  over.close();
   demo = null;
   finish = null;
   phase = "title";
@@ -628,11 +637,18 @@ function step(pads: [Pad, Pad], players: 1 | 2) {
     // The verdict is in: a fight against the CPU counts for the player's record.
     if (phaseT === 1) {
       const won = bodies[0].wins > bodies[1].wins;
-      if (cpu) reportResult({ game: "rumble", won });
+      outcome = cpu ? { game: "rumble", won } : null;
+      if (outcome) reportResult(outcome);
       cue(won || !cpu ? "win" : "lose");
     }
-    if (phaseT > 60 && (pads.some((p) => p.startPressed || p.pressed.some(Boolean)))) phase = "menu";
-    else if (phaseT > 900) toTitle();
+    if (over.active()) {
+      const next = over.step(pads[0]);
+      if (next) over.close();
+      if (next === "again") phase = "menu";
+      else if (next) toTitle();
+    } else if (phaseT > 60 && pads.some((p) => p.startPressed || p.pressed.some(Boolean))) {
+      if (!outcome || !over.open(outcome)) phase = "menu";
+    } else if (phaseT > 900) toTitle();
     return;
   }
 
@@ -1185,6 +1201,7 @@ function drawGame(ctx: Ctx) {
     shadowText(ctx, big, 128, 62, w === 0 || !cpu ? PAL.cobalt : PAL.red, 7, 0.5, "#05060c");
     shadowText(ctx, small, 128, 112, PAL.ivory, 2, 0.5);
     if (Math.floor(frame / 30) % 2) text(ctx, "PRESS START", 128, 160, PAL.ivory, 2, 0.5);
+    over.draw(ctx);
   }
 }
 
@@ -1228,6 +1245,7 @@ export const fighter: Game = {
   // A demo is still the title: nothing to pause, no music.
   stage: () => (demo || phase === "title" ? "title" : phase === "menu" ? "menu" : phase === "match" ? "over" : "play"),
   menu,
+  over,
   step,
   draw,
 };

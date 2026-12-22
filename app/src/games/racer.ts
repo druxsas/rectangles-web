@@ -1,7 +1,8 @@
 import { cue } from "@/games/cues";
 import { H, PAL, W, createBits, createMenu, hash, rect, shade, shadowText, text, type Ctx, type Game, type Pad } from "@/games/engine";
 import { THEMES, carSprite, drawBackdrop, drawFlames, drawSprite, props } from "@/games/racerArt";
-import { reportResult } from "@/games/results";
+import { createEnding } from "@/games/ending";
+import { reportResult, type GameResult } from "@/games/results";
 
 /**
  * NIGHT DRIVE — a pseudo-3D road racer in the 16-bit arcade mould: the road
@@ -205,6 +206,13 @@ export const RIVALS = [
 let cars: Car[] = [];
 let phase: "title" | "menu" | "count" | "race" | "results" = "title";
 let phaseT = 0;
+/** How the race went, when it was one against the rivals alone. */
+let outcome: GameResult | null = null;
+const over = createEnding({
+  title: "NIGHT DRIVE - FASTEST RACE",
+  note: "FINISH ON CITY LOOP TO GET ON IT",
+  score: (r) => (r.game === "drive" && r.steps ? `YOUR TIME ${clockText(r.steps)}` : ""),
+});
 let frame = 0;
 let raceT = 0;
 let humans = 1;
@@ -373,7 +381,15 @@ function step(pads: [Pad, Pad], players: 1 | 2) {
     return;
   }
   if (phase === "results") {
-    if (phaseT > 60 && pads.some((p) => p.startPressed || p.pressed.some(Boolean))) phase = "menu";
+    if (over.active()) {
+      const next = over.step(pads[0]);
+      if (!next) return;
+      over.close();
+      phase = next === "again" ? "menu" : "title";
+      phaseT = 0;
+    } else if (phaseT > 60 && pads.some((p) => p.startPressed || p.pressed.some(Boolean))) {
+      if (!outcome || !over.open(outcome)) phase = "menu";
+    }
     else if (phaseT > 900) {
       phase = "title";
       phaseT = 0;
@@ -390,11 +406,13 @@ function step(pads: [Pad, Pad], players: 1 | 2) {
     for (const c of cars) if (!c.done) c.done = c.human < 0 ? raceT + Math.ceil((LAPS * trackLength - progress(c)) / ((MAX * c.top * 0.95) / 60)) : raceT + 100000 - Math.floor(progress(c) / 100);
     phase = "results";
     phaseT = 0;
+    outcome = null;
     // A race against the rivals alone counts for the player's record.
     if (humans === 1) {
       const me = people[0];
       const place = finishers().indexOf(me) + 1;
-      reportResult({ game: "drive", place, steps: me.done < 100000 && built === RANKED ? me.done : null });
+      outcome = { game: "drive", place, steps: me.done < 100000 && built === RANKED ? me.done : null };
+      reportResult(outcome);
       cue(place === 1 ? "win" : "lose");
     }
   }
@@ -711,6 +729,7 @@ function draw(ctx: Ctx) {
         text(ctx, c.done < 100000 ? clockText(c.done) : "DNF", 222, y + 2, "#8f9ad0", 1, 1);
       });
     if (Math.floor(frame / 30) % 2) text(ctx, "PRESS START", 128, H - 26, PAL.ivory, 2, 0.5);
+    over.draw(ctx);
   }
 }
 
@@ -756,10 +775,12 @@ export const racer: Game = {
     phase = "title";
     phaseT = 0;
     cars = [];
+    over.close();
     demo = makeCar("DEMO", 0, PAL.cobalt, -1, 0, 0, 0.6);
   },
   stage: () => (phase === "title" || phase === "menu" ? phase : phase === "results" ? "over" : "play"),
   menu,
+  over,
   engine() {
     const me = cars.find((c) => c.human === 0);
     return me && (phase === "count" || phase === "race") ? { speed: me.speed / MAX, boost: me.boost > 0 } : null;

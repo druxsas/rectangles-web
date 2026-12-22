@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { onGameResult, type GameResult } from "@/games/results";
+import { onGameResult, setRanking, type GameResult } from "@/games/results";
+import { useArcade } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
-import type { Boards, ImportTotals, ProfileOrder, PublicProfile, Stats } from "@/server/profiles";
+import type { BoardRow, Boards, ImportTotals, Place, ProfileOrder, PublicProfile, Stats } from "@/server/profiles";
 
 /**
  * The visitor's profile: who is signed in (an account confirmed by email,
@@ -38,7 +39,7 @@ function addToPending(p: ImportTotals, r: GameResult, streak: number): ImportTot
 
 const hasPending = (p: ImportTotals) => p.rumble.wins + p.rumble.losses + p.drive.races > 0;
 
-type Answer = { ok?: boolean; error?: string; profile?: PublicProfile | null; orders?: ProfileOrder[]; boards?: Boards; available?: boolean };
+type Answer = { ok?: boolean; error?: string; profile?: PublicProfile | null; orders?: ProfileOrder[]; boards?: Boards; place?: Place; available?: boolean };
 
 async function call(path: string, method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", body?: unknown): Promise<Answer> {
   try {
@@ -53,6 +54,9 @@ async function call(path: string, method: "GET" | "POST" | "PATCH" | "PUT" | "DE
     return { error: "offline" };
   }
 }
+
+/** The server's answer to the last game, for the ranking shown after it. */
+let counted: Promise<Answer> | null = null;
 
 type ProfileState = {
   /** False until the first answer from the server. */
@@ -69,6 +73,8 @@ type ProfileState = {
   local: Stats;
   /** Games the server has not counted yet. */
   pending: ImportTotals;
+  /** How this browser signs at the cabinets without a profile: a random key, and the initials used last. */
+  player: { key: string; name: string } | null;
   openPanel: () => void;
   closePanel: () => void;
   setEmailHint: (email: string) => void;
@@ -92,9 +98,9 @@ export const useProfile = create<ProfileState>()(
 
       /** Hands the games played while signed out over to the server. */
       const handOver = async () => {
-        const { pending, profile } = get();
+        const { pending, profile, player } = get();
         if (!profile || !hasPending(pending)) return;
-        const a = await call("/api/profile/results", "POST", { import: pending });
+        const a = await call("/api/profile/results", "POST", { import: pending, guest: player ?? undefined });
         if (a.error) return;
         set({ pending: NO_PENDING });
         take(a);
@@ -110,6 +116,7 @@ export const useProfile = create<ProfileState>()(
         emailHint: "",
         local: NO_STATS,
         pending: NO_PENDING,
+        player: null,
 
         openPanel: () => {
           set({ panelOpen: true });
@@ -170,7 +177,7 @@ export const useProfile = create<ProfileState>()(
         remove: async () => {
           const a = await call("/api/profile", "DELETE");
           if (a.error) return a.error;
-          set({ profile: null, orders: [], local: NO_STATS, pending: NO_PENDING });
+          set({ profile: null, orders: [], local: NO_STATS, pending: NO_PENDING, player: null });
           void get().load();
           return null;
         },
@@ -183,7 +190,8 @@ export const useProfile = create<ProfileState>()(
             keep();
             return;
           }
-          void call("/api/profile/results", "POST", result).then((a) => {
+          counted = call("/api/profile/results", "POST", result);
+          void counted.then((a) => {
             // Refused as implausible or too frequent: dropped. Anything else: kept for later.
             if (!a.error) take(a);
             else if (a.error !== "invalid" && a.error !== "rate_limited") keep();
@@ -195,13 +203,35 @@ export const useProfile = create<ProfileState>()(
       name: "rectangles:records",
       version: 1,
       skipHydration: true,
-      partialize: (s) => ({ local: s.local, pending: s.pending }),
+      partialize: (s) => ({ local: s.local, pending: s.pending, player: s.player }),
     },
   ),
 );
 
+/** Signed in with a handle: that is the name on the board. */
+const signed = () => Boolean(useProfile.getState().profile?.handle);
+
+/** Sends a game to the ranking and tells where it leaves the player (games/ending.ts shows it). */
+async function rank(result: GameResult, name: string | null) {
+  let answer: Answer;
+  if (signed() && counted) answer = await counted;
+  else if (name) {
+    const key = useProfile.getState().player?.key ?? [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    useProfile.setState({ player: { key, name } });
+    answer = await call("/api/arcade", "POST", { ...result, name, key });
+  } else answer = await call("/api/arcade", "GET");
+  if (answer.error || !answer.boards) return null;
+  useProfile.setState({ boards: answer.boards });
+  const line = (r: BoardRow) => ({ name: r.handle, score: result.game === "rumble" ? `${r.wins}W ${r.losses}L` : driveTime(r.best ?? 0) });
+  const at = answer.place ?? null;
+  return { rows: answer.boards[result.game].map(line), place: at?.place ?? null, of: at?.of ?? 0, mine: at && line(at.row) };
+}
+
 // The cabinets report here (games/results.ts).
-if (typeof window !== "undefined") onGameResult((result) => useProfile.getState().report(result));
+if (typeof window !== "undefined") {
+  onGameResult((result) => useProfile.getState().report(result));
+  setRanking({ signed, last: () => useProfile.getState().player?.name ?? null, submit: rank, leave: () => useArcade.getState().close() });
+}
 
 /** Night Drive times are counted in 1/60 s steps: 4530 → "1:15.50". */
 export function driveTime(steps: number) {

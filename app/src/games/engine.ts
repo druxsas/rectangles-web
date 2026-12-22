@@ -1,5 +1,6 @@
 import type { Controls } from "@/components/games/arcadeInput";
 import { cue } from "@/games/cues";
+import type { Ending } from "@/games/ending";
 
 /**
  * Tiny engine for the cabinet games.
@@ -42,6 +43,8 @@ export type Game = {
   stage(): Stage;
   /** The choices on screen while `stage()` is "menu". */
   menu: Menu;
+  /** Initials, ranking and another go, after a game against the CPU. */
+  over: Ending;
   /** Advance one 1/60 s step. `players` is how many humans are playing. */
   step(pads: [Pad, Pad], players: 1 | 2): void;
   /** Draw the current frame. */
@@ -86,7 +89,8 @@ export function createRunner(game: Game) {
         if (pauseMenu.tap(x, y)) pick();
       } else if (game.stage() === "menu") {
         if (game.menu.tap(x, y)) live.tapped[6] = true;
-      } else if (game.stage() !== "play") live.tapped[6] = true;
+      } else if (game.over.active()) game.over.tap(x, y);
+      else if (game.stage() !== "play") live.tapped[6] = true;
     },
     draw(ctx: Ctx) {
       game.draw(ctx);
@@ -151,15 +155,32 @@ export type MenuRow = {
 };
 
 /**
+ * The stick as a way of choosing: one step per push. Until it lets go nothing
+ * across it counts, so changing a value does not slip to the row above; held
+ * on, it repeats.
+ */
+export function createStick() {
+  let lock: { axis: "x" | "y"; way: number; time: number } | null = null;
+  return (pad: Pad): { x: number; y: number } => {
+    if (lock && pad[lock.axis] !== lock.way) lock = null;
+    if (lock) {
+      lock.time++;
+      if (lock.time <= 28 || lock.time % 9) return { x: 0, y: 0 };
+      return lock.axis === "x" ? { x: lock.way, y: 0 } : { x: 0, y: lock.way };
+    }
+    // One way or the other: a corner says neither
+    if (!pad.x === !pad.y) return { x: 0, y: 0 };
+    lock = pad.x ? { axis: "x", way: pad.x, time: 0 } : { axis: "y", way: pad.y, time: 0 };
+    return { x: pad.x, y: pad.y };
+  };
+}
+
+/**
  * A list of choices: up and down pick a row, left and right change it, any
  * button or Start goes on. Fingers tap the rows themselves.
  */
 export function createMenu(rows: MenuRow[], top: number, gap = 18) {
-  /**
-   * The way the stick is held. Until it lets go nothing across it counts, so
-   * changing a value does not slip to the row above; held on, it repeats.
-   */
-  let lock: { axis: "x" | "y"; way: number; time: number } | null = null;
+  const stick = createStick();
   const menu = {
     row: 0,
     /** Index of the value chosen in each row. */
@@ -175,16 +196,7 @@ export function createMenu(rows: MenuRow[], top: number, gap = 18) {
     step(pad: Pad) {
       const shown = menu.shown();
       if (!shown.includes(menu.row)) menu.row = shown[0];
-      let [dx, dy] = [0, 0];
-      if (lock && pad[lock.axis] !== lock.way) lock = null;
-      if (lock) {
-        lock.time++;
-        if (lock.time > 28 && lock.time % 9 === 0) [dx, dy] = lock.axis === "x" ? [lock.way, 0] : [0, lock.way];
-      } else if (!pad.x !== !pad.y) {
-        // One way or the other: a corner says neither
-        lock = pad.x ? { axis: "x", way: pad.x, time: 0 } : { axis: "y", way: pad.y, time: 0 };
-        [dx, dy] = [pad.x, pad.y];
-      }
+      const { x: dx, y: dy } = stick(pad);
       if (dy) {
         const k = shown.indexOf(menu.row);
         menu.row = shown[(k - dy + shown.length) % shown.length];
@@ -322,7 +334,7 @@ const GLYPHS: Record<string, string> = {
   ".": "00000 00000 00000 00000 00000 01100 01100", "!": "00100 00100 00100 00100 00100 00000 00100", "-": "00000 00000 00000 11111 00000 00000 00000",
   ":": "00000 01100 01100 00000 01100 01100 00000", "/": "00001 00010 00010 00100 01000 01000 10000", "'": "00100 00100 01000 00000 00000 00000 00000",
   ">": "01000 00100 00010 00001 00010 00100 01000", "<": "00010 00100 01000 10000 01000 00100 00010", "+": "00000 00100 00100 11111 00100 00100 00000",
-  "?": "01110 10001 00001 00010 00100 00000 00100", ",": "00000 00000 00000 00000 01100 00100 01000",
+  "_": "00000 00000 00000 00000 00000 00000 11111", "?": "01110 10001 00001 00010 00100 00000 00100", ",": "00000 00000 00000 00000 01100 00100 01000",
 };
 for (const k in GLYPHS) GLYPHS[k] = GLYPHS[k].replaceAll(" ", "");
 

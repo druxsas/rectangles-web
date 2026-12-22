@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { MOVES, ROSTER, SKILLS, SPECIALS, SPECIAL_COST, type MoveId, type Special } from "@/games/fighter";
 import { ROOFS } from "@/games/fighterArt";
 import { CARS, CIRCUITS, NITROS, RANKED, RIVALS } from "@/games/racer";
-import { CarArt, FinisherArt, MoveArt, RaceArt, RoofArt } from "./gameArt";
+import { AfterArt, CarArt, FinisherArt, MoveArt, RaceArt, RoofArt } from "./gameArt";
 import { Label, Section, SpecTable, Specimen } from "./parts";
 
 /** The two cabinet games: who and what is in them, how they are played, and how they are drawn. */
@@ -263,6 +263,17 @@ function ControlsSection() {
             Special
           </Round>
         </Specimen>
+      </div>
+      <div className="mt-10">
+        <Label>After a game against the CPU</Label>
+        <div className="mt-3 grid sm:grid-cols-2 gap-6 max-w-3xl">
+          <Card title="Sign it" note="Three initials, with the stick, a finger or the keyboard. Asked for only when the game can get on the board, and never to a signed-in profile: it goes under its handle.">
+            <AfterArt screen="name" label="Three initials being chosen after a race" />
+          </Card>
+          <Card title="Your place, and what next" note="The best six and, further down, your own line. Play again goes to the menu with everything as you left it; Exit steps away from the cabinet.">
+            <AfterArt screen="board" label="The ranking after a race, with the player in ninth place" />
+          </Card>
+        </div>
       </div>
       <div className="mt-8">
         <Label>Rules</Label>

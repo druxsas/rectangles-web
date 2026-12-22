@@ -68,7 +68,8 @@ export function SpecsSection() {
             ["Session", "30 days, httpOnly cookie"],
             ["Handle", "3–14 letters, numbers or underscores; change it in Settings"],
             ["Email change", "Code sent to the new address; changes on confirm"],
-            ["Ranking", "Top 10 per cabinet, handle and score only"],
+            ["Ranking", "Top 10 per cabinet: handle or three initials, and the score"],
+            ["Initials", "Three letters, no account; one entry per browser and initials"],
             ["Payments", "None — every purchase is a demo"],
           ]}
         />

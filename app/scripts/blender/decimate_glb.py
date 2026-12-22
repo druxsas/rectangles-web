@@ -3,11 +3,14 @@ Collapse-decimate every mesh in a GLB (robust for foliage and kit-bashed
 models where meshoptimizer's conservative simplifier can't collapse
 open borders). Vertices at the same place are welded first: a model whose
 triangles are all loose (the plants) would lose whole triangles instead of
-having them merged, and end up full of holes. Used as a pre-pass for scripts/optimize-models.mjs.
+having them merged, and end up full of holes. Parts with fewer triangles than
+--keep-under are left exactly as they come, with their own normals: round, plain
+things (the plants' pots) turn into faceted, blotchy ones long before they
+weigh anything. Used as a pre-pass for scripts/optimize-models.mjs.
 
 Usage:
   Blender --background --python app/scripts/blender/decimate_glb.py -- \
-    --in assets-src/models/plants_hq.glb --out assets-src/models/plants_hq.lod.glb --ratio 0.08
+    --in assets-src/models/plants_hq.glb --out assets-src/models/plants_hq.lod.glb --ratio 0.08 --keep-under 4000
 """
 
 import argparse
@@ -23,6 +26,7 @@ def cli():
     p.add_argument("--in", dest="src", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--ratio", type=float, required=True)
+    p.add_argument("--keep-under", type=int, default=0)
     return p.parse_args(argv)
 
 
@@ -47,7 +51,11 @@ def main():
     bpy.ops.import_scene.gltf(filepath=a.src)
     before = after = 0
     for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
-        before += sum(len(p.vertices) - 2 for p in o.data.polygons)
+        tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
+        before += tris
+        if tris < a.keep_under:
+            after += tris
+            continue
         weld(o)
         mod = o.modifiers.new("decimate", "DECIMATE")
         mod.decimate_type = "COLLAPSE"

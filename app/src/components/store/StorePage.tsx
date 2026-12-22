@@ -1,8 +1,11 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import { scrollToSection } from "@/components/smooth-scroll";
+import type { Kind } from "@/components/store/search";
+import { C } from "@/components/store/storeColors";
+import { SearchIcon, StoreSearch } from "@/components/store/StoreSearch";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import {
   COLLECTION_LABEL,
@@ -33,15 +36,6 @@ import { useProfile } from "@/stores/profile";
 
 export const STORE_W = 1280;
 export const STORE_H = 720;
-
-const C = {
-  paper: "#f4f3ef",
-  card: "#fbfbf9",
-  ink: "#17191b",
-  muted: "#565c62",
-  line: "#d6d8d5",
-  cobalt: "#165dfa",
-} as const;
 
 /** True when the page is laid out for a phone (full screen) rather than for the iMac display. */
 const Compact = createContext(false);
@@ -163,10 +157,31 @@ function Header() {
   const setFilter = useStoreFilter((s) => s.set);
   const close = useCheckout((s) => s.close);
   const m = useCompact();
+  const select = useCheckout((s) => s.select);
+  const showKind = useStoreFilter((s) => s.showKind);
+  const [searching, setSearching] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const closeSearch = useCallback(() => setSearching(false), []);
   const go = (f: Collection | "all") => {
     setFilter(f);
     goTo("home");
   };
+  const search = searching && (
+    <StoreSearch
+      compact={m}
+      opener={opener}
+      onClose={closeSearch}
+      onProduct={select}
+      onKind={(kind) => {
+        // The shelf is below the fold: go down to it, once the page is the home.
+        const home = useCheckout.getState().screen === "home";
+        if (kind.collection) setFilter(kind.collection);
+        else showKind(kind);
+        goTo("home");
+        window.setTimeout(() => scrollStoreTo("selected-finds"), home ? 0 : PAGE_OUT_MS + 60);
+      }}
+    />
+  );
   if (m)
     return (
       <>
@@ -178,9 +193,15 @@ function Header() {
           <button type="button" onClick={close} style={{ height: 48 }}>
             ← Back to the space
           </button>
-          <button type="button" onClick={() => goTo("cart")} style={{ height: 48 }}>
-            Cart ({count})
-          </button>
+          <div className="flex items-center" style={{ gap: 8 }}>
+            <button ref={opener} type="button" onClick={() => setSearching(true)} aria-label="Search the store" className="flex items-center justify-center" style={{ width: 48, height: 48 }}>
+              <SearchIcon />
+            </button>
+            <button type="button" onClick={() => goTo("cart")} style={{ height: 48 }}>
+              Cart ({count})
+            </button>
+          </div>
+          {search && <div style={{ position: "absolute", inset: 0 }}>{search}</div>}
         </div>
         <header>
         <div style={{ background: "#e9e8e3", textAlign: "center", fontFamily: sans, fontSize: 10, fontWeight: 700, letterSpacing: "0.14em", padding: "5px 0" }}>
@@ -220,7 +241,7 @@ function Header() {
       >
         DEMO STORE — NO REAL PAYMENTS
       </div>
-      <div className="flex items-center justify-between" style={{ padding: "16px 40px 10px" }}>
+      <div className="flex items-center justify-between" style={{ position: "relative", zIndex: 5, padding: "16px 40px 10px" }}>
         <button type="button" onClick={() => go("all")} className="flex items-center gap-4" aria-label="Rectangle's store home" data-cursor="hover">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo/horizontal-black.svg" alt="Rectangle's" style={{ height: 44, width: "auto", display: "block" }} />
@@ -234,14 +255,14 @@ function Header() {
           ))}
         </nav>
         <div className="flex items-center gap-7" style={{ fontFamily: sans, fontWeight: 600, fontSize: 17 }}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={C.ink} strokeWidth="2" aria-hidden>
-            <circle cx="10.5" cy="10.5" r="7" />
-            <path d="m16 16 5 5" />
-          </svg>
+          <button ref={opener} type="button" onClick={() => setSearching(true)} aria-label="Search the store" data-cursor="hover" className="flex items-center justify-center hover:opacity-70" style={{ width: 44, height: 44, margin: -12 }}>
+            <SearchIcon />
+          </button>
           <button type="button" onClick={() => goTo("cart")} data-cursor="hover" className="hover:opacity-70">
             Cart ({count})
           </button>
         </div>
+        {search && <div style={{ position: "absolute", top: 15, right: 40, width: 780 }}>{search}</div>}
       </div>
     </header>
   );
@@ -274,9 +295,17 @@ function Breadcrumb({ items }: { items: string[] }) {
 }
 
 // Tiny local store for the home filter so the header nav can drive it.
-const useStoreFilter = create<{ value: Collection | "all"; set: (v: Collection | "all") => void }>((set) => ({
+const useStoreFilter = create<{
+  value: Collection | "all";
+  /** A kind of product chosen in the search, instead of a collection. */
+  kind: Kind | null;
+  set: (v: Collection | "all") => void;
+  showKind: (kind: Kind) => void;
+}>((set) => ({
   value: "all",
-  set: (value) => set({ value }),
+  kind: null,
+  set: (value) => set({ value, kind: null }),
+  showKind: (kind) => set({ value: "all", kind }),
 }));
 
 /**
@@ -366,7 +395,8 @@ function HomeScreen() {
   const filter = useStoreFilter((s) => s.value);
   const setFilter = useStoreFilter((s) => s.set);
   const select = useCheckout((s) => s.select);
-  const items = PRODUCTS.filter((p) => !p.floorOnly && (filter === "all" || p.collection === filter));
+  const kind = useStoreFilter((s) => s.kind);
+  const items = PRODUCTS.filter((p) => !p.floorOnly && (kind ? kind.products.includes(p.id) : filter === "all" || p.collection === filter));
   const tabs: (Collection | "all")[] = ["all", "skate", "music", "games", "retro"];
   const m = useCompact();
   return (
@@ -396,20 +426,20 @@ function HomeScreen() {
 
       <section id="selected-finds" style={{ padding: m ? "28px 16px 0" : "34px 40px 0" }}>
         <div className={m ? "flex flex-col" : "flex items-end justify-between"} style={{ gap: m ? 10 : undefined }}>
-          <Display size={m ? 40 : 52}>Selected finds</Display>
+          <Display size={m ? 40 : 52}>{kind ? kind.label : "Selected finds"}</Display>
           <div className="flex" role="tablist" style={{ gap: m ? 22 : 40, fontFamily: sans, fontSize: m ? 16 : 19, overflowX: m ? "auto" : undefined, scrollbarWidth: "none", whiteSpace: "nowrap" }}>
             {tabs.map((t) => (
               <button
                 key={t}
                 type="button"
                 role="tab"
-                aria-selected={filter === t}
+                aria-selected={!kind && filter === t}
                 onClick={() => setFilter(t)}
                 data-cursor="hover"
                 style={{
-                  fontWeight: filter === t ? 700 : 500,
+                  fontWeight: !kind && filter === t ? 700 : 500,
                   paddingBottom: 6,
-                  borderBottom: `4px solid ${filter === t ? C.cobalt : "transparent"}`,
+                  borderBottom: `4px solid ${!kind && filter === t ? C.cobalt : "transparent"}`,
                 }}
               >
                 {t === "all" ? "All" : t === "retro" ? "Retro" : COLLECTION_LABEL[t]}

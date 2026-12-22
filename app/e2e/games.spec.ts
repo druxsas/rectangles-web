@@ -4,7 +4,8 @@ import { STEP, createRunner, type Game } from "@/games/engine";
 import { onCue, setCues } from "@/games/cues";
 import { demoState, fighter, fighterState } from "@/games/fighter";
 import { racer, racerLine, racerState } from "@/games/racer";
-import { onGameResult, type GameResult } from "@/games/results";
+import { initialsOk } from "@/games/initials";
+import { onGameResult, setRanking, type GameResult, type Standing } from "@/games/results";
 
 /** The cabinet games' rules, played step by step without a screen. */
 
@@ -259,4 +260,127 @@ test("the menu does not slip to another row while the stick is held across", () 
   steps(60, (c) => (c.x = 1));
   steps(2, (c) => (c.x = 0));
   expect(fighter.menu.picks[1]).not.toBe(3);
+});
+
+test.describe("after a game against the CPU", () => {
+  const board: Standing = { rows: [{ name: "IVY", score: "9W 1L" }], place: 12, of: 40, mine: { name: "DAN", score: "1W 0L" } };
+  /** A ranking that notes what it is given. */
+  const desk = (over: { signed?: boolean; last?: string } = {}) => {
+    const seen = { sent: [] as [GameResult, string | null][], left: 0 };
+    setRanking({ signed: () => over.signed ?? false, last: () => over.last ?? null, submit: async (r, n) => (seen.sent.push([r, n]), board), leave: () => void seen.left++ });
+    return seen;
+  };
+  test.afterEach(() => setRanking(null));
+  const answered = () => new Promise((r) => setTimeout(r, 0));
+
+  /** A race on a circuit, run to its results and past them. */
+  const race = (circuit: number) => {
+    const s = seat(racer);
+    s.start();
+    racer.menu.picks = [circuit, 0, 0, 0, 1];
+    s.start();
+    for (let i = 0; i < 600 && !s.results.length; i++) s.steps(60, (c, k) => ((c.buttons[3] = true), (c.x = k % 2 ? 1 : 0)));
+    s.steps(90, (c) => ((c.buttons[3] = false), (c.x = 0)));
+    s.start();
+    s.steps(30);
+    return s;
+  };
+  const push = (s: ReturnType<typeof seat>, x: number, y: number) => {
+    s.steps(2, (c) => ((c.x = x), (c.y = y)));
+    s.steps(2, (c) => ((c.x = 0), (c.y = 0)));
+  };
+
+  test("the initials are picked with the stick, sent, and Play again goes to the menu", async () => {
+    const seen = desk();
+    const s = race(0);
+    expect(racer.over.state().screen).toBe("name");
+    push(s, 0, 1);
+    push(s, 1, 0);
+    push(s, 0, -1);
+    expect(racer.over.state()).toMatchObject({ letters: "BZA", slot: 1 });
+    s.start();
+    expect(seen.sent).toEqual([[s.results[0], "BZA"]]);
+    await answered();
+    expect(racer.over.state()).toMatchObject({ screen: "board", choice: 0, standing: board });
+    s.steps(30);
+    s.start();
+    expect(racer.stage()).toBe("menu");
+    expect(seen.left).toBe(0);
+  });
+
+  test("they can be typed, some are refused, and Exit leaves the cabinet", async () => {
+    const seen = desk();
+    const s = race(0);
+    for (const k of "ass") expect(racer.over.type(k)).toBe(true);
+    s.start();
+    expect(racer.over.state()).toMatchObject({ screen: "name", refused: true });
+    expect(seen.sent).toHaveLength(0);
+    // Back over the last two
+    racer.over.type("Backspace");
+    racer.over.type("b");
+    racer.over.type("c");
+    expect(racer.over.state().letters).toBe("ABC");
+    expect(racer.over.type("Enter")).toBe(false);
+    s.start();
+    await answered();
+    s.steps(30);
+    push(s, 1, 0);
+    s.start();
+    expect(seen.left).toBe(1);
+    expect(racer.stage()).toBe("title");
+  });
+
+  test("nobody is asked to sign what cannot be ranked, or what a profile signs", async () => {
+    const seen = desk();
+    race(1);
+    expect(racer.over.state().screen).toBe("wait");
+    expect(seen.sent[0][1]).toBeNull();
+    const member = desk({ signed: true });
+    race(0);
+    expect(racer.over.state().screen).toBe("wait");
+    expect(member.sent[0][1]).toBeNull();
+  });
+
+  test("fingers pick letters and the way on; left alone it goes back to the title", async () => {
+    desk({ last: "DAN" });
+    const s = race(0);
+    s.runner.tap(82, 80, s.live[0]);
+    expect(racer.over.state().letters).toBe("EAN");
+    s.runner.tap(174, 135, s.live[0]);
+    expect(racer.over.state().letters).toBe("EAM");
+    s.runner.tap(128, 185, s.live[0]);
+    await answered();
+    s.steps(30);
+    s.runner.tap(70, 195, s.live[0]);
+    s.steps(1);
+    expect(racer.stage()).toBe("menu");
+    race(0);
+    // One minute with nobody there
+    for (let i = 0; i < 62; i++) s.steps(60);
+    expect(racer.stage()).toBe("title");
+  });
+
+  test("a fight leads to the ranking too", async () => {
+    const seen = desk({ last: "DAN" });
+    const s = seat(fighter);
+    s.start();
+    fighter.menu.picks = [2, 0, 1, 0];
+    s.start();
+    for (let i = 0; i < 400 && !s.results.length; i++) s.steps(60, (c, k) => ((c.x = 1), k % 14 === 0 && (c.tapped[2] = true)));
+    s.steps(90, (c) => (c.x = 0));
+    s.start();
+    s.steps(30);
+    if (fighter.over.state().screen === "name") s.start();
+    await answered();
+    expect(fighter.over.state().screen).toBe("board");
+    expect(seen.sent).toHaveLength(1);
+    s.steps(30);
+    s.start();
+    expect(fighter.stage()).toBe("menu");
+  });
+
+  test("initials are three letters", () => {
+    expect(["DAN", "ZZZ"].every(initialsOk)).toBe(true);
+    expect(["da", "DA1", "dan", "DANI", "KKK", ""].some(initialsOk)).toBe(false);
+  });
 });

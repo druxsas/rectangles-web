@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip";
-import { SITE_COPYRIGHT, SITE_VERSION } from "@/lib/version";
+import { SiteCredit } from "@/components/site-credit";
+import { SITE_VERSION } from "@/lib/version";
 import { AssetsSection } from "./assets";
 import { FlowsSection } from "./flows";
 import { GameSections } from "./games";
@@ -132,7 +133,7 @@ export default function StyleguidePage() {
       </div>
       <header id="top" className="scroll-mt-24 flex items-center justify-between gap-4 pb-10 border-b border-line">
         <div>
-          <p className="font-mono text-mono-sm text-fg-muted uppercase tracking-wide">Rectangle&apos;s · {SITE_VERSION} · {SITE_COPYRIGHT}</p>
+          <p className="font-mono text-mono-sm text-fg-muted uppercase tracking-wide">Rectangle&apos;s · {SITE_VERSION} · <SiteCredit /></p>
           <h1 className="font-display text-display-md font-black uppercase tracking-tight mt-2">Styleguide</h1>
           <p className="mt-2 text-body-md text-fg-secondary max-w-xl">
             Foundations, components, assets, games, specs and user flows of the store, built from the brandbook tokens. Every color here is validated against WCAG 2.2 AA.

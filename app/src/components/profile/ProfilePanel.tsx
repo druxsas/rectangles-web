@@ -299,7 +299,7 @@ function Purchases({ orders }: { orders: ProfileOrder[] }) {
 }
 
 function Ranking({ boards, me }: { boards: Boards; me: string | null }) {
-  const board = (title: string, rows: { handle: string; score: string }[]) => (
+  const board = (title: string, rows: { handle: string; guest: boolean; score: string }[]) => (
     <section className="profile-card">
       <Label>{title}</Label>
       {rows.length === 0 ? (
@@ -309,7 +309,7 @@ function Ranking({ boards, me }: { boards: Boards; me: string | null }) {
       ) : (
         <ol className="profile-board">
           {rows.map((r, i) => (
-            <li key={r.handle} data-me={r.handle === me || undefined}>
+            <li key={i} data-me={(!r.guest && r.handle === me) || undefined}>
               <span>{String(i + 1).padStart(2, "0")}</span>
               <span>{r.handle}</span>
               <span>{r.score}</span>
@@ -323,11 +323,11 @@ function Ranking({ boards, me }: { boards: Boards; me: string | null }) {
     <div className="profile-cards">
       {board(
         "Rooftop Rumble · most wins",
-        boards.rumble.map((r) => ({ handle: r.handle, score: `${r.wins}W — ${r.losses}L` })),
+        boards.rumble.map((r) => ({ ...r, score: `${r.wins}W — ${r.losses}L` })),
       )}
       {board(
         "Night Drive · fastest race",
-        boards.drive.map((r) => ({ handle: r.handle, score: driveTime(r.best) })),
+        boards.drive.map((r) => ({ ...r, score: driveTime(r.best ?? 0) })),
       )}
     </div>
   );

@@ -40,7 +40,7 @@ const OUT = join(APP, "public", "models", "opt");
 const MODELS = {
   // Hero deck seen close at the Skate stop, 7 instances in the scene.
   skate_hq: { ratio: 0.04, error: 0.002, tex: 1024, data: 512, join: true },
-  // Foliage, 4 instances, never closer than ~1.5 m. Blender pre-pass: --ratio 0.08
+  // Foliage, 4 instances, never closer than ~1.5 m. Blender pre-pass: --ratio 0.08 --keep-under 4000 (the pots stay whole)
   plants_hq: { source: "plants_hq.lod", ratio: 1 },
   // Ceiling track lights, 4 instances, always far away.
   hokasu: { ratio: 0.04, error: 0.004, join: true, drop: ["HOKASU Tube Clip TR4-001", "HOKASU Tube Clip TR4-002"] },

@@ -36,3 +36,7 @@ function build(cabinet: CabinetId) {
 
 const machines: Partial<Record<CabinetId, ReturnType<typeof build>>> = {};
 export const machine = (cabinet: CabinetId) => (machines[cabinet] ??= build(cabinet));
+
+// Test aid, like `window.__checkout`: a whole match takes minutes at its own pace.
+if (typeof window !== "undefined" && (process.env.NODE_ENV !== "production" || new URLSearchParams(window.location.search).has("debug")))
+  (window as unknown as { __machine: unknown }).__machine = machine;
