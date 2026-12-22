@@ -32,60 +32,128 @@ export function drawSprite(ctx: Ctx, s: Sprite, cx: number, bottom: number, h: n
 // ----------------------------------------------------------------
 // Cars
 // ----------------------------------------------------------------
+/** A body seen from behind, on a 56 × 34 sprite. */
+type Shell = {
+  /** Cabin: first row, width there, how much wider each row gets, last row. */
+  cabin: [top: number, width: number, slope: number, end: number];
+  /** Where the bodywork starts, and how far it stays from the sides. */
+  deck: number;
+  inset: number;
+  wing: "wing" | "high" | "roof" | "lip";
+  lights: "blocks" | "slim" | "tall" | "bar";
+  /** Middle of each exhaust, from the middle of the car. */
+  pipes: number[];
+};
+export const SHELLS: Shell[] = [
+  { cabin: [2, 24, 1.5, 15], deck: 14, inset: 1, wing: "wing", lights: "blocks", pipes: [-11.5, 11.5] },
+  { cabin: [6, 20, 2.6, 16], deck: 15, inset: 0, wing: "high", lights: "slim", pipes: [-4, 4] },
+  { cabin: [0, 32, 0.7, 14], deck: 13, inset: 4, wing: "roof", lights: "tall", pipes: [-13.5, 13.5] },
+  { cabin: [3, 25, 1.2, 14], deck: 12, inset: 0, wing: "lip", lights: "bar", pipes: [-16.5, -10.5, 10.5, 16.5] },
+];
+
 const cars = new Map<string, Sprite>();
-export function carSprite(color: string, lean: -1 | 0 | 1, brake: boolean, player: boolean) {
-  const key = `${color}${lean}${brake}${player}`;
+export function carSprite(shell: number, color: string, lean: -1 | 0 | 1, brake: boolean, player: boolean) {
+  const key = `${shell}${color}${lean}${brake}${player}`;
   let made = cars.get(key);
   if (!made) {
+    const { cabin, deck, inset, wing, lights, pipes } = SHELLS[shell];
     made = sprite(56, 34, (c) => {
       rect(c, 3, 31, 50, 3, "rgba(0,0,0,0.55)");
-      for (const x of [3, 42]) {
+      for (const x of [3 + inset / 2, 42 - inset / 2]) {
         rect(c, x, 20, 11, 13, "#06070b");
         rect(c, x + 2, 22, 7, 1, "#23262f");
         rect(c, x + 2, 26, 7, 1, "#23262f");
       }
       // Cabin, leaning into the corner
-      for (let y = 2; y < 15; y++) {
-        const w = 24 + (y - 2) * 1.5;
-        const ox = 28 + lean * 3 * (1 - (y - 2) / 13);
+      const [top, width, slope, end] = cabin;
+      for (let y = top; y < end; y++) {
+        const w = width + (y - top) * slope;
+        const ox = 28 + lean * 3 * (1 - (y - top) / (end - top));
         rect(c, ox - w / 2 - 1, y, w + 2, 1, "#06070b");
-        rect(c, ox - w / 2, y, w, 1, shade(color, y < 4 ? 1.2 : 0.85));
-        if (y > 4 && y < 13) {
-          rect(c, ox - w / 2 + 3, y, w - 6, 1, y < 8 ? "#2b3a63" : "#121a33");
-          rect(c, ox - w / 2 + 7 + (13 - y) * 0.7, y, 4, 1, "#5f79b8");
+        rect(c, ox - w / 2, y, w, 1, shade(color, y < top + 2 ? 1.2 : 0.85));
+        if (y > top + 2 && y < end - 2) {
+          // Glass; on the wedge, slats over the engine
+          const slat = wing === "high" && y % 2;
+          rect(c, ox - w / 2 + 3, y, w - 6, 1, slat ? shade(color, 0.5) : y < top + 6 ? "#2b3a63" : "#121a33");
+          if (!slat) rect(c, ox - w / 2 + 7 + (end - 2 - y) * 0.7, y, 4, 1, "#5f79b8");
         }
       }
+      if (wing === "roof") {
+        rect(c, 10 + lean * 3, top, 36, 4, "#06070b");
+        rect(c, 11 + lean * 3, top + 1, 34, 2, shade(color, 1.1));
+        rect(c, 24 + lean * 3, top + 2, 8, 1, brake ? "#ff4b3e" : "#7a1a20");
+      }
       // Body
-      rect(c, 1, 14, 54, 12, "#06070b");
-      rect(c, 2, 15, 52, 9, color);
-      rect(c, 3, 14, 50, 2, shade(color, 1.35));
-      rect(c, 2, 22, 52, 3, shade(color, 0.62));
-      if (player) for (const x of [24, 30]) rect(c, x, 14, 3, 5, PAL.ivory);
+      const [bx, bw] = [1 + inset, 54 - inset * 2];
+      rect(c, bx, deck, bw, 26 - deck, "#06070b");
+      rect(c, bx + 1, deck + 1, bw - 2, 23 - deck, color);
+      rect(c, bx + 2, deck, bw - 4, 2, shade(color, 1.35));
+      rect(c, bx + 1, 22, bw - 2, 3, shade(color, 0.62));
+      if (player) for (const x of [24, 30]) rect(c, x, deck, 3, 5, color === "#e9e6df" ? PAL.cobalt : PAL.ivory);
       // Bumper, diffuser and exhausts
       rect(c, 6, 25, 44, 5, "#14161d");
       for (let x = 20; x < 37; x += 4) rect(c, x, 26, 1, 4, "#2f3340");
-      for (const x of [14, 37]) {
-        rect(c, x, 26, 5, 4, "#8e9196");
-        rect(c, x + 1, 27, 3, 2, "#06070b");
+      for (const p of pipes) {
+        rect(c, 28 + p - 2.5, 26, 5, 4, "#8e9196");
+        rect(c, 28 + p - 1.5, 27, 3, 2, "#06070b");
       }
       // Lights and plate
-      for (const x of [4, 40]) {
-        rect(c, x, 17, 12, 5, "#3a0b10");
-        rect(c, x + 1, 18, 10, 3, brake ? "#ff4b3e" : "#b3202a");
-        rect(c, x + 2, 18, 8, 1, brake ? "#ffd9d0" : "#ff6a5e");
+      const [on, hot] = brake ? ["#ff4b3e", "#ffd9d0"] : ["#b3202a", "#ff6a5e"];
+      const lamp = (x: number, y: number, w: number, h: number) => {
+        rect(c, x, y, w, h, "#3a0b10");
+        rect(c, x + 1, y + 1, w - 2, h - 2, on);
+        rect(c, x + 1, y + 1, w - 2, 1, hot);
+      };
+      if (lights === "blocks") for (const x of [4, 40]) lamp(x, 17, 12, 5);
+      else if (lights === "slim") for (const x of [2, 38]) lamp(x, 18, 16, 3);
+      else if (lights === "tall") for (const x of [bx + 1, bx + bw - 7]) lamp(x, 14, 6, 9);
+      else {
+        rect(c, 3, 16, 50, 6, "#14161d");
+        for (const x of [4, 12, 38, 46]) lamp(x, 16, 7, 6);
       }
       rect(c, 22, 19, 12, 5, "#d9d6cd");
       rect(c, 24, 21, 8, 1, "#3c404d");
-      // Spoiler
-      rect(c, 9, 11, 3, 4, "#06070b");
-      rect(c, 44, 11, 3, 4, "#06070b");
-      rect(c, 2, 8, 52, 4, "#06070b");
-      rect(c, 3, 9, 50, 2, shade(color, 0.9));
-      rect(c, 3, 9, 50, 1, shade(color, 1.4));
+      if (wing === "wing" || wing === "high") {
+        const y = wing === "high" ? 4 : 8;
+        for (const x of wing === "high" ? [13, 40] : [9, 44]) rect(c, x, y + 3, 3, deck - y - 2, "#06070b");
+        rect(c, wing === "high" ? 0 : 2, y, wing === "high" ? 56 : 52, 4, "#06070b");
+        rect(c, 3, y + 1, 50, 2, shade(color, 0.9));
+        rect(c, 3, y + 1, 50, 1, shade(color, 1.4));
+      } else if (wing === "lip") {
+        rect(c, 5, deck - 2, 46, 3, "#06070b");
+        rect(c, 6, deck - 1, 44, 1, shade(color, 1.4));
+      }
     });
     cars.set(key, made);
   }
   return made;
+}
+
+/**
+ * Nitro out of the exhausts of a car `w` pixels wide standing on (cx, bottom):
+ * a pop as it lights, then short flames that flicker and die down.
+ * `left`: 1 when just lit, 0 when spent.
+ */
+export function drawFlames(ctx: Ctx, shell: number, cx: number, bottom: number, w: number, left: number, frame: number) {
+  const k = w / 56;
+  const force = (left > 0.88 ? 1.5 : 1) * Math.min(1, left * 4);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  rect(ctx, cx - 22 * k, bottom - 3 * k, 44 * k, 5 * k, `rgba(255,140,60,${0.16 * force})`);
+  ctx.restore();
+  SHELLS[shell].pipes.forEach((p, i) => {
+    const x = cx + p * k;
+    const y = bottom - 6 * k;
+    const long = (5 + hash(frame * 0.5 + i * 7) * 4) * force * k;
+    const sway = (hash(frame * 0.7 + i * 3) - 0.5) * 2 * k;
+    for (const [size, share, color] of [[6, 1, "#ff7a2e"], [4, 0.75, "#ffc14d"], [2, 0.55, "#eaf2ff"]] as const) {
+      const steps = Math.max(1, Math.round(long * share));
+      for (let n = 0; n < steps; n++) {
+        const wide = Math.max(1, size * k * (1 - n / (steps + 1)));
+        rect(ctx, x - wide / 2 + (sway * n) / steps, y + n, wide, 1, color);
+      }
+    }
+  });
 }
 
 // ----------------------------------------------------------------

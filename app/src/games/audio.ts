@@ -153,10 +153,20 @@ const SOUNDS: Record<Cue, (t: number) => void> = {
     tone(sfxBus, t, "square", 240, 28, 0.9, 0.62);
     tone(sfxBus, t + 0.05, "sawtooth", 480, 50, 0.7, 0.22);
   },
+  uppercut: (t) => {
+    hiss(sfxBus, t, "bandpass", 500, 3600, 0.17, 0.5, 1.2);
+    tone(sfxBus, t, "triangle", 150, 620, 0.16, 0.3);
+  },
   falling: (t) => tone(sfxBus, t, "triangle", 1500, 190, 1.75, 0.4),
   clang: (t) => {
     for (const f of [331, 517, 842, 1290]) tone(sfxBus, t, "square", f, f * 0.985, 0.75, 0.15);
     hiss(sfxBus, t, "bandpass", 2400, 300, 0.35, 1);
+  },
+  splash: (t) => {
+    hiss(sfxBus, t, "lowpass", 5200, 240, 0.95, 1);
+    tone(sfxBus, t, "sine", 190, 45, 0.3, 0.6);
+    // Bubbles coming up
+    for (let i = 0; i < 6; i++) tone(sfxBus, t + 0.55 + i * 0.09, "sine", 240 + i * 45, 520 + i * 60, 0.07, 0.2);
   },
 
   count: (t) => tone(sfxBus, t, "pulse", 440, 440, 0.2, 0.34),

@@ -24,6 +24,8 @@ export const POSES = {
   jump: pose(0.05, 6, [0.4, 1.4], [-0.3, 1.0], [0.9, -1.4], [0.3, -1.6]),
   punch: pose(0.22, 4, [1.5, 1.55], [0.2, 2.2], [0.5, -0.3], [-0.5, -0.2]),
   punchLow: pose(0.3, 20, [1.45, 1.5], [0.3, 2.2], [1.3, -0.5], [-0.2, -1.7]),
+  uppercut: pose(-0.1, -3, [2.3, 2.95], [-0.5, 0.9], [0.3, -0.05], [-0.4, -0.35]),
+  launched: pose(-1.15, 8, [-2.2, -2.5], [-1.6, -1.9], [1.1, 0.6], [0.7, 0.1]),
   block: pose(-0.05, 6, [1.3, 2.9], [1.1, 2.8], [0.35, -0.4], [-0.4, -0.2]),
   blockLow: pose(0.2, 20, [1.3, 2.9], [1.1, 2.8], [1.3, -0.5], [-0.2, -1.7]),
   kickHigh: pose(-0.32, 0, [0.3, 1.6], [-0.8, 0.9], [1.85, 1.8], [-0.1, -0.1]),
@@ -109,8 +111,10 @@ export function drawFigure(ctx: Ctx, look: Look, p: Pose, face: 1 | -1, x: numbe
     rect(c, heel, fy + 2, 10, 2, shade("#f7f7f3", by));
   };
   const arm = (a: [number, number], by: number) => {
-    const [ex, ey] = limb(c, sx, sy + 3, a[0], 10, 7 * b, 5 * b, shade(sleeve, by), face);
-    const [hx, hy] = limb(c, ex, ey, a[1], 10, 5 * b, 4, shade(look.skin, by), face);
+    // An arm thrown up reaches further, to show clear of the head.
+    const len = 10 + 5 * Math.min(1, Math.max(0, (a[0] - 1.7) / 0.6));
+    const [ex, ey] = limb(c, sx, sy + 3, a[0], len, 7 * b, 5 * b, shade(sleeve, by), face);
+    const [hx, hy] = limb(c, ex, ey, a[1], len, 5 * b, 4, shade(look.skin, by), face);
     rect(c, hx - 3, hy - 3, 7, 6, shade(look.trim, by));
     rect(c, hx - 3, hy - 3, 7, 2, shade(look.trim, by * 1.25));
   };
@@ -209,7 +213,15 @@ export function drawBoard(ctx: Ctx, x: number, y: number, dir: number, frame: nu
 // ----------------------------------------------------------------
 // Rooftops
 // ----------------------------------------------------------------
-export type Roof = { name: string; rim: string; draw: (ctx: Ctx, frame: number) => void };
+export type Roof = {
+  name: string;
+  /** The light along the fighters' edges. */
+  rim: string;
+  /** What is below: where the loser of the match lands, and what the finisher says. */
+  below: "alley" | "water";
+  calls: { shove: string; falling: string; crash: string; title: string };
+  draw: (ctx: Ctx, frame: number) => void;
+};
 
 function floor(c: Ctx, base: string, line: string, edgeColor: string) {
   rect(c, 0, 150, W, 8, shade(base, 0.8));
@@ -341,10 +353,79 @@ function buildDawn(c: Ctx) {
   floor(c, "#4d3a55", "#5f4a66", "#c9785f");
 }
 
+/** The harbour's finisher: one tall picture, from high in the sky down to the sea. */
+const DIVE_H = 420;
+const HORIZON = 328;
+/** Where the water meets whoever falls in it, on the screen, once the picture is all the way down. */
+export const SEA = 158;
+const dive = surface(W, DIVE_H);
+let diveReady = false;
+function buildDive(c: Ctx) {
+  gradient(c, 0, HORIZON, ["#1b1740", "#33205a", "#5c2d6a", "#93406a", "#dc6a5c", "#f7a75f", "#ffd99a"]);
+  for (let i = 0; i < 40; i++) rect(c, hash(i) * W, hash(i + 50) * 110, 1, 1, "#d9b8e8");
+  c.fillStyle = "#fff0c4";
+  c.beginPath();
+  c.arc(188, HORIZON - 8, 25, 0, Math.PI * 2);
+  c.fill();
+  for (let i = 0; i < 4; i++) rect(c, 160, HORIZON - 20 + i * 5, 56, 1, "#f7a75f");
+  // Clouds at every height, so the drop is felt
+  for (let i = 0; i < 22; i++) {
+    const [x, y, w] = [hash(i + 160) * 260 - 20, 30 + i * 11.5, 30 + hash(i + 180) * 60];
+    const [body, top, under] = y < 150 ? ["#6e3466", "#93406a", "#4a2a63"] : ["#e07a62", "#ffc27d", "#b5506a"];
+    rect(c, x, y, w, 4, body);
+    rect(c, x + 7, y - 3, w * 0.55, 3, body);
+    rect(c, x + 7, y - 3, w * 0.55, 1, top);
+    rect(c, x + 5, y + 4, w * 0.7, 1, under);
+  }
+  // The far shore: cranes and stacks, small and hazy
+  rect(c, 0, HORIZON - 5, 96, 5, "#7a3a62");
+  for (const [x, h] of [[14, 30], [40, 24], [70, 34]]) {
+    rect(c, x, HORIZON - h, 2, h, "#7a3a62");
+    rect(c, x + 7, HORIZON - h, 2, h, "#7a3a62");
+    rect(c, x - 6, HORIZON - h, 26, 2, "#7a3a62");
+  }
+  for (let i = 0; i < 9; i++) rect(c, i * 10, HORIZON - 9 - (i % 3) * 2, 9, 6, i % 2 ? "#8f4668" : "#69345c");
+  gradient(c, HORIZON, DIVE_H - HORIZON, ["#e88a5e", "#9a4a6c", "#4a2a63", "#2a2058", "#191a44"]);
+  for (let i = 0; i < 70; i++) {
+    const y = HORIZON + 3 + hash(i + 300) * 88;
+    const w = 4 + (y - HORIZON) * 0.22;
+    rect(c, hash(i + 340) * W, y, w, 1, i % 3 ? "#5b3f86" : "#c4697a");
+  }
+}
+/** `down`: 0 up in the sky, 1 at the water. */
+export function drawDive(ctx: Ctx, down: number, frame: number) {
+  const c = dive();
+  if (!diveReady) buildDive(c);
+  diveReady = true;
+  const top = Math.round((DIVE_H - H) * down);
+  ctx.drawImage(c.canvas, 0, -top);
+  for (let i = 0; i < 18; i++) {
+    const w = 5 + hash(i + Math.floor(frame / 12)) * 22;
+    rect(ctx, 188 - w / 2 + Math.sin(i * 2 + frame * 0.03) * 4, HORIZON - top + 2 + i * 4, w, 1, i % 2 ? "#ffd99a" : "#fff0c4");
+  }
+}
+
+export function drawGull(ctx: Ctx, x: number, y: number, perched: boolean, frame: number) {
+  rect(ctx, x - 5, y - 6, 9, 4, "#f7f7f3");
+  rect(ctx, x + 2, y - 10, 4, 5, "#f7f7f3");
+  rect(ctx, x + 6, y - 8, 3, 1, "#f0c541");
+  rect(ctx, x + 4, y - 9, 1, 1, "#06070b");
+  if (perched) {
+    rect(ctx, x - 7, y - 6, 6, 2, "#8f9ab0");
+    rect(ctx, x - 1, y - 2, 1, 2, "#f0a03c");
+    rect(ctx, x + 2, y - 2, 1, 2, "#f0a03c");
+  } else {
+    const up = Math.floor(frame / 6) % 2;
+    rect(ctx, x - 3, up ? y - 13 : y - 3, 4, 7, "#8f9ab0");
+  }
+}
+
 export const ROOFS: Roof[] = [
   {
     name: "DOWNTOWN",
     rim: "#a9c0ff",
+    below: "alley",
+    calls: { shove: "THROW THEM OFF!", falling: "LONG WAY DOWN", crash: "CLANG!", title: "ROOFTOP" },
     draw(ctx, frame) {
       const c = night();
       if (!nightReady) buildNight(c);
@@ -371,6 +452,8 @@ export const ROOFS: Roof[] = [
   {
     name: "HARBOUR",
     rim: "#ffd99a",
+    below: "water",
+    calls: { shove: "THROW THEM IN!", falling: "HOLD YOUR BREATH", crash: "SPLASH!", title: "HARBOUR" },
     draw(ctx, frame) {
       const c = dawn();
       if (!dawnReady) buildDawn(c);

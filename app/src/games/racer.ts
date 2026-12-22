@@ -1,17 +1,17 @@
 import { cue } from "@/games/cues";
-import { H, PAL, W, createBits, createMenu, hash, rect, shadowText, text, type Ctx, type Game, type Pad } from "@/games/engine";
-import { THEMES, carSprite, drawBackdrop, drawSprite, props } from "@/games/racerArt";
+import { H, PAL, W, createBits, createMenu, hash, rect, shade, shadowText, text, type Ctx, type Game, type Pad } from "@/games/engine";
+import { THEMES, carSprite, drawBackdrop, drawFlames, drawSprite, props } from "@/games/racerArt";
 import { reportResult } from "@/games/results";
 
 /**
  * NIGHT DRIVE — a pseudo-3D road racer in the 16-bit arcade mould: the road
  * is a strip of segments projected line by line toward the horizon, with
  * curves, hills, roadside scenery and rival cars. Three laps of one of two
- * circuits, dry or in the rain. One player gets the full screen; two share it
+ * circuits, dry or in the rain, in one of four cars with three shots of nitro. One player gets the full screen; two share it
  * split top / bottom.
  *
  * Built to grow: circuits are rows in CIRCUITS (a list of sections each),
- * rivals rows in RIVALS; how it all looks is in racerArt.ts.
+ * cars rows in CARS (their bodies, rows in SHELLS), rivals rows in RIVALS; how it all looks is in racerArt.ts.
  */
 
 // ----------------------------------------------------------------
@@ -56,15 +56,34 @@ const CIRCUITS: { name: string; sections: Section[] }[] = [
 /** The circuit whose times are kept as records: the two are not the same length. */
 const RANKED = 0;
 
+/** What a player can drive. `top`, `accel` and `grip` are next to the first one; the body is the same row of SHELLS. */
+const CARS = [
+  { name: "COMET", note: "DOES IT ALL", color: PAL.cobalt, alt: "#3fc6d8", top: 1, accel: 1, grip: 1 },
+  { name: "WEDGE", note: "FASTEST, SLIDES WIDE", color: "#f0803c", alt: "#ff9fbd", top: 1.025, accel: 0.88, grip: 0.92 },
+  { name: "PEPPER", note: "GRIPS AND GOES", color: "#e9e6df", alt: "#8f9ad0", top: 0.992, accel: 1.15, grip: 1.16 },
+  { name: "BRUTE", note: "STRONG, HARD TO HOLD", color: "#9a5cff", alt: "#c08a5a", top: 1.012, accel: 1.2, grip: 0.85 },
+];
+/** Shots of nitro in a race, and steps each one lasts. */
+const NITROS = 3;
+const BOOST = 80;
+/** Who is choosing: the second player's car is only asked for when there is one. */
+let choosing = 1;
+
 const menu = createMenu(
   [
     { label: "CIRCUIT", values: CIRCUITS.map((c) => c.name) },
     { label: "WEATHER", values: ["CLEAR", "RAIN"] },
     { label: "RIVALS", values: ["EASY", "NORMAL", "HARD"] },
+    { label: "CAR", values: CARS.map((c) => c.name) },
+    { label: "CAR 2P", values: CARS.map((c) => c.name), hidden: () => choosing < 2 },
   ],
-  62,
+  42,
+  16,
 );
-menu.picks = [0, 0, 1];
+menu.picks = [0, 0, 1, 0, 1];
+const pickOf = (p: number) => menu.picks[3 + p];
+/** Two players in the same car: the second one's is painted differently. */
+const paintOf = (p: number) => (p === 1 && pickOf(0) === pickOf(1) ? CARS[pickOf(1)].alt : CARS[pickOf(p)].color);
 const wet = () => menu.picks[1] === 1 && phase !== "title";
 /** How fast the rivals are next to their usual selves. */
 const PACE = [0.95, 1.03, 1.1];
@@ -152,6 +171,8 @@ const segmentAt = (z: number) => track[Math.floor((((z % trackLength) + trackLen
 // ----------------------------------------------------------------
 type Car = {
   name: string;
+  /** Row of SHELLS and, for a player, of CARS. */
+  shell: number;
   color: string;
   human: number; // player index, or -1 for a rival
   x: number; // -1 … 1 across the road
@@ -162,6 +183,8 @@ type Car = {
   done: number; // finish time in steps, 0 while racing
   nitro: number;
   boost: number;
+  /** Steps left of the gauge saying there is no nitro. */
+  dry: number;
   steer: number;
   skyX: number;
   bits: ReturnType<typeof createBits>;
@@ -174,11 +197,10 @@ type Car = {
 };
 /** `block`: how much they get in the way of whoever is behind; `weave`: how much they wander; `brave`: how little they lift in corners. */
 const RIVALS = [
-  { name: "VIPER", color: "#e5484d", top: 0.9, x: -0.6, block: 0.75, weave: 0.1, brave: 0.4 },
-  { name: "DUKE", color: "#f0c541", top: 0.88, x: 0.6, block: 0.1, weave: 0.35, brave: 1 },
-  { name: "MOSS", color: "#3fbf7f", top: 0.84, x: 0, block: 0.35, weave: 0.2, brave: 0.7 },
+  { name: "VIPER", shell: 1, color: "#e5484d", top: 0.9, x: -0.6, block: 0.75, weave: 0.1, brave: 0.4 },
+  { name: "DUKE", shell: 3, color: "#f0c541", top: 0.88, x: 0.6, block: 0.1, weave: 0.35, brave: 1 },
+  { name: "MOSS", shell: 2, color: "#3fbf7f", top: 0.84, x: 0, block: 0.35, weave: 0.2, brave: 0.7 },
 ];
-const PLAYER_COLORS = [PAL.cobalt, "#e9e6df"];
 
 let cars: Car[] = [];
 let phase: "title" | "menu" | "count" | "race" | "results" = "title";
@@ -186,10 +208,10 @@ let phaseT = 0;
 let frame = 0;
 let raceT = 0;
 let humans = 1;
-let demo: Car = makeCar("DEMO", PAL.cobalt, -1, 0, 0, 0.6);
+let demo: Car = makeCar("DEMO", 0, PAL.cobalt, -1, 0, 0, 0.6);
 
-function makeCar(name: string, color: string, human: number, x: number, z: number, top: number): Car {
-  return { name, color, human, x, z, speed: 0, top, lap: 0, done: 0, nitro: 3, boost: 0, steer: 0, skyX: 0, bits: createBits(70), bump: 0, lapAt: 0, lapTime: 0, jolt: 0, braking: false };
+function makeCar(name: string, shell: number, color: string, human: number, x: number, z: number, top: number): Car {
+  return { name, shell, color, human, x, z, speed: 0, top, lap: 0, done: 0, nitro: NITROS, boost: 0, dry: 0, steer: 0, skyX: 0, bits: createBits(70), bump: 0, lapAt: 0, lapTime: 0, jolt: 0, braking: false };
 }
 
 function startRace(players: 1 | 2) {
@@ -197,8 +219,8 @@ function startRace(players: 1 | 2) {
   humans = players;
   cars = [];
   // Rivals ahead on the grid, players at the back.
-  RIVALS.forEach((r, i) => cars.push(makeCar(r.name, r.color, -1, r.x, (6 + i * 3) * SEG, Math.min(0.99, r.top * PACE[menu.picks[2]]))));
-  for (let p = 0; p < players; p++) cars.push(makeCar(`PLAYER ${p + 1}`, PLAYER_COLORS[p], p, players === 1 ? 0 : p === 0 ? -0.45 : 0.45, SEG * 2, 1));
+  RIVALS.forEach((r, i) => cars.push(makeCar(r.name, r.shell, r.color, -1, r.x, (6 + i * 3) * SEG, Math.min(0.99, r.top * PACE[menu.picks[2]]))));
+  for (let p = 0; p < players; p++) cars.push(makeCar(`PLAYER ${p + 1}`, pickOf(p), paintOf(p), p, players === 1 ? 0 : p === 0 ? -0.45 : 0.45, SEG * 2, CARS[pickOf(p)].top));
   phase = "count";
   phaseT = 0;
   raceT = 0;
@@ -222,9 +244,10 @@ function drive(c: Car, pad: Pad | null) {
     brake = pad.held[4] || pad.y < 0;
     if (pad.pressed[0] && c.nitro > 0 && c.boost <= 0) {
       c.nitro--;
-      c.boost = 80;
+      c.boost = BOOST;
       cue("nitro");
-    }
+      for (let i = 0; i < 10; i++) c.bits.add({ x: W / 2 + (i % 2 ? 11 : -11), y: -8, vx: Math.random() * 2.4 - 1.2, vy: -Math.random() * 1.2, g: 0.12, life: 10 + Math.random() * 8, size: 1, color: i % 3 ? "#ffc14d" : "#ff7a2e" });
+    } else if (pad.pressed[0] && !c.nitro && c.boost <= 0) c.dry = 40;
   } else {
     // Rivals keep to their line, get in the way of a player close behind, and go round whoever is slower.
     const r = RIVALS.find((o) => o.name === c.name)!;
@@ -245,19 +268,21 @@ function drive(c: Car, pad: Pad | null) {
   const top = MAX * c.top * (c.boost > 0 ? 1.22 : 1) * (pad ? 1 : 1 - Math.min(0.18, Math.abs(seg.curve) * 0.036 * (1.2 - (RIVALS.find((r) => r.name === c.name)?.brave ?? 0) * 0.4)));
   c.braking = brake;
   if (c.boost > 0) c.boost--;
-  const accel = MAX / 300; // reaches top speed in about five seconds
+  const own = pad ? CARS[c.shell] : null;
+  const accel = (MAX / 300) * (own?.accel ?? 1); // reaches top speed in about five seconds
+  const stop = MAX / 300;
   if (gas) c.speed += accel * (c.boost > 0 ? 2.2 : 1);
-  else if (brake) c.speed -= accel * 3.4;
-  else c.speed -= accel * 0.7;
-  if (brake && gas) c.speed -= accel;
+  else if (brake) c.speed -= stop * 3.4;
+  else c.speed -= stop * 0.7;
+  if (brake && gas) c.speed -= stop;
   // Off the road: the car bogs down.
-  if (Math.abs(c.x) > 1 && c.speed > MAX / 4) c.speed -= accel * 3;
+  if (Math.abs(c.x) > 1 && c.speed > MAX / 4) c.speed -= stop * 3;
   c.speed = Math.max(0, Math.min(top, c.speed));
 
   const dx = (2 / 60) * pct;
   c.steer += (steer - c.steer) * 0.3;
   // Wet tarmac: slower to answer, quicker to slide.
-  const grip = pad && wet() ? 0.8 : 1;
+  const grip = (own?.grip ?? 1) * (pad && wet() ? 0.8 : 1);
   c.x += dx * steer * 0.8 * grip - (dx * pct * seg.curve * CENTRIFUGAL) / Math.sqrt(grip);
   c.x = Math.max(-1.8, Math.min(1.8, c.x));
   c.skyX += seg.curve * pct * 0.4;
@@ -279,6 +304,7 @@ function drive(c: Car, pad: Pad | null) {
     }
   }
 
+  if (c.dry) c.dry--;
   if (c.bump) c.bump--;
   if (c.jolt) c.jolt--;
   if (pad) {
@@ -314,6 +340,9 @@ function step(pads: [Pad, Pad], players: 1 | 2) {
     demo.speed = MAX * 0.55;
     demo.z = (demo.z + demo.speed / 60) % trackLength;
     demo.x = Math.sin(frame / 90) * 0.4;
+    // The cars take turns
+    demo.shell = Math.floor(phaseT / 360) % CARS.length;
+    demo.color = CARS[demo.shell].color;
     demo.skyX += segmentAt(demo.z).curve * 0.2;
     if (start) {
       phase = "menu";
@@ -323,6 +352,7 @@ function step(pads: [Pad, Pad], players: 1 | 2) {
   }
   if (phase === "menu") {
     buildTrack(menu.picks[0]);
+    choosing = players;
     demo.speed = MAX * 0.4;
     demo.x = 0;
     demo.z = (demo.z + demo.speed / 60) % trackLength;
@@ -344,7 +374,10 @@ function step(pads: [Pad, Pad], players: 1 | 2) {
   }
   if (phase === "results") {
     if (phaseT > 60 && pads.some((p) => p.startPressed || p.pressed.some(Boolean))) phase = "menu";
-    else if (phaseT > 900) phase = "title";
+    else if (phaseT > 900) {
+      phase = "title";
+      phaseT = 0;
+    }
     return;
   }
   raceT++;
@@ -393,7 +426,8 @@ function quad(ctx: Ctx, x1: number, y1: number, w1: number, x2: number, y2: numb
 function drawCar(ctx: Ctx, car: Car, cx: number, bottom: number, w: number, clip = Infinity) {
   if (w < 3) return rect(ctx, cx - 1, bottom - 2, 2, 2, "#e5484d");
   const lean = car.steer > 0.4 ? 1 : car.steer < -0.4 ? -1 : 0;
-  drawSprite(ctx, carSprite(car.color, lean, car.braking, car.human >= 0), cx, bottom, (w * 34) / 56, clip);
+  drawSprite(ctx, carSprite(car.shell, car.color, lean, car.braking, car.human >= 0), cx, bottom, (w * 34) / 56, clip);
+  if (car.boost > 0 && w > 14) drawFlames(ctx, car.shell, cx, bottom, w, car.boost / BOOST, frame);
 }
 
 function drawView(ctx: Ctx, car: Car, y0: number, vh: number) {
@@ -516,13 +550,6 @@ function drawView(ctx: Ctx, car: Car, y0: number, vh: number) {
     }
     ctx.globalCompositeOperation = "source-over";
     drawCar(ctx, car, cx, foot, cw);
-    if (car.boost > 0)
-      for (const side of [-1, 1]) {
-        const long = 5 + (frame % 3) * 2;
-        rect(ctx, cx + side * cw * 0.2 - 3, foot - 5, 6, long, PAL.cobalt);
-        rect(ctx, cx + side * cw * 0.2 - 2, foot - 5, 4, long - 2, "#7fb0ff");
-        rect(ctx, cx + side * cw * 0.2 - 1, foot - 5, 2, long - 4, "#ffffff");
-      }
     ctx.save();
     ctx.translate(0, vh - 2);
     car.bits.draw(ctx);
@@ -549,7 +576,7 @@ function drawHud(ctx: Ctx, car: Car, y0: number, vh: number) {
   shadowText(ctx, `LAP ${Math.min(car.lap + 1, LAPS)}/${LAPS}`, W - 6, y0 + 5, PAL.ivory, 1, 1);
   shadowText(ctx, `POS ${standing(car)}/${cars.length}`, W - 6, y0 + 13, PAL.cobalt, 1, 1, "#05060c");
   shadowText(ctx, car.name, 6, y0 + 13, car.color === PAL.cobalt ? "#7fb0ff" : PAL.ivory);
-  for (let i = 0; i < 3; i++) rect(ctx, 6 + i * 7, y0 + 21, 5, 4, i < car.nitro ? PAL.warm : "#2a2d38");
+  drawNitro(ctx, car, W - 52, y0 + vh - 37);
   drawMap(ctx, 8, y0 + vh - (vh > 150 ? 54 : 40), vh > 150 ? 46 : 32, car);
   if (car.lapTime && !car.done && raceT - car.lapAt < 110) {
     shadowText(ctx, `LAP ${car.lap}`, 128, y0 + 24, PAL.ivory, 1, 0.5);
@@ -557,6 +584,46 @@ function drawHud(ctx: Ctx, car: Car, y0: number, vh: number) {
   }
   if (car.done && phase === "race") shadowText(ctx, "FINISH!", 128, y0 + vh / 2 - 12, PAL.ivory, 4, 0.5, PAL.cobaltDark);
   if (Math.abs(car.x) > 1 && frame % 20 < 10 && !car.done) shadowText(ctx, "OFF ROAD", 128, y0 + vh - 62, PAL.red, 1, 0.5);
+}
+
+/** The bottles left; the one in use empties as it burns. */
+function drawNitro(ctx: Ctx, car: Car, x: number, y: number) {
+  const burning = car.boost > 0;
+  const none = !car.nitro && !burning;
+  rect(ctx, x - 4, y - 3, 50, 35, "rgba(5,6,12,0.7)");
+  text(ctx, none ? "EMPTY" : "NITRO", x + 21, y, burning && frame % 10 < 5 ? "#ffc14d" : car.dry && frame % 10 < 5 ? PAL.red : none ? "#5a628a" : PAL.ivory, 1, 0.5);
+  for (let i = 0; i < NITROS; i++) {
+    const bx = x + 1 + i * 15;
+    const by = y + 10;
+    const now = burning && i === car.nitro;
+    const full = i < car.nitro ? 1 : now ? car.boost / BOOST : 0;
+    const shell = now ? "#ffc14d" : full ? "#c5cbea" : "#3a4058";
+    // Valve, bottle, and what is in it
+    rect(ctx, bx + 4, by, 3, 2, shell);
+    rect(ctx, bx + 2, by + 2, 7, 1, shell);
+    rect(ctx, bx, by + 3, 11, 16, shell);
+    rect(ctx, bx + 1, by + 3, 9, 15, "#0d1020");
+    const h = Math.round(full * 14);
+    const color = now ? "#ff8a3c" : PAL.cobalt;
+    rect(ctx, bx + 1, by + 18 - h, 9, h, color);
+    if (h > 1) {
+      rect(ctx, bx + 1, by + 18 - h, 9, 1, shade(color, 1.5));
+      rect(ctx, bx + 2, by + 19 - h, 2, h - 2, shade(color, 1.4));
+    }
+  }
+}
+
+/** A car to choose: how it looks from behind and what it is good at. */
+function drawChoice(ctx: Ctx, p: number, cx: number, bottom: number, scale: number) {
+  drawSprite(ctx, carSprite(pickOf(p), paintOf(p), 0, false, true), cx, bottom, 34 * scale, Infinity);
+}
+function drawStats(ctx: Ctx, p: number, x: number, y: number) {
+  const { top, accel, grip } = CARS[pickOf(p)];
+  // Each bar over the span the four cars cover
+  ([["SPEED", (top - 0.97) / 0.06], ["ACCEL", (accel - 0.8) / 0.42], ["GRIP", (grip - 0.75) / 0.43]] as const).forEach(([label, share], i) => {
+    text(ctx, label, x, y + i * 11, "#c5cbea");
+    for (let k = 0; k < 5; k++) rect(ctx, x + 34 + k * 7, y + i * 11, 5, 6, k < Math.round(share * 5) ? "#7fb0ff" : "#2a2f48");
+  });
 }
 
 /** The circuit from above with every car on it: rivals as dots, players larger, your own one blinking. */
@@ -598,11 +665,22 @@ function draw(ctx: Ctx) {
   }
   if (phase === "menu") {
     drawView(ctx, demo, 0, H);
-    rect(ctx, 0, 0, W, H, "rgba(5,6,12,0.6)");
-    shadowText(ctx, "SET UP YOUR RACE", 128, 18, PAL.ivory, 3, 0.5, PAL.cobaltDark);
+    rect(ctx, 0, 0, W, H, "rgba(5,6,12,0.72)");
+    shadowText(ctx, "SET UP YOUR RACE", 128, 14, PAL.ivory, 3, 0.5, PAL.cobaltDark);
     menu.draw(ctx);
-    drawMap(ctx, 128 - outlineSize[0] * 27, 124, 54, null);
-    if (menu.picks[0] !== RANKED) text(ctx, "BEST TIMES COUNT ON CITY LOOP", 128, H - 26, "#c5cbea", 1, 0.5);
+    if (choosing < 2) {
+      drawChoice(ctx, 0, 62, 178, 2);
+      drawStats(ctx, 0, 124, 122);
+      drawMap(ctx, 207, 120, 40, null);
+      text(ctx, CARS[pickOf(0)].note, 124, 166, "#7fb0ff");
+    } else
+      for (const p of [0, 1]) {
+        const x = 26 + p * 128;
+        text(ctx, `PLAYER ${p + 1}`, x + 37, 126, PAL.ivory, 1, 0.5);
+        drawChoice(ctx, p, x + 37, 162, 0.75);
+        drawStats(ctx, p, x, 164);
+      }
+    if (menu.picks[0] !== RANKED && choosing < 2) text(ctx, "BEST TIMES COUNT ON CITY LOOP", 128, H - 27, "#c5cbea", 1, 0.5);
     if (Math.floor(frame / 30) % 2) shadowText(ctx, "PRESS START", 128, H - 14, PAL.ivory, 1, 0.5);
     return;
   }
@@ -636,10 +714,21 @@ function draw(ctx: Ctx) {
   }
 }
 
+/** For the tests. */
+export const racerState = () => cars.filter((c) => c.human >= 0).map(({ shell, color, nitro, boost, speed }) => ({ shell, color, nitro, boost, speed }));
+/** Which way player 1 has to steer to keep to the middle and go round whoever is in the way: a fair driver. */
+export const racerLine = () => {
+  const me = cars.find((c) => c.human === 0);
+  if (!me) return 0;
+  const ahead = cars.find((o) => o !== me && progress(o) > progress(me) && progress(o) - progress(me) < SEG * 12 && Math.abs(o.x - me.x) < 0.55);
+  const want = ahead ? ahead.x + (ahead.x > 0 ? -0.7 : 0.7) : 0;
+  return Math.abs(me.x - want) < 0.1 ? 0 : me.x > want ? -1 : 1;
+};
+
 export const racer: Game = {
   title: "Night Drive",
   controls: {
-    stick: "Three laps against three rivals. The map shows the circuit and where everyone is. Nitro: three per race.",
+    stick: "Three laps against three rivals. The map shows the circuit and where everyone is. Four cars to pick from, each with its own speed, acceleration and grip. Three shots of nitro per race: the bottles show what is left.",
     stickShort: "Steer, gas, brake",
     buttons: ["Nitro", "—", "—", "Accelerate", "Brake", "—"],
   },
@@ -647,7 +736,7 @@ export const racer: Game = {
     phase = "title";
     phaseT = 0;
     cars = [];
-    demo = makeCar("DEMO", PAL.cobalt, -1, 0, 0, 0.6);
+    demo = makeCar("DEMO", 0, PAL.cobalt, -1, 0, 0, 0.6);
   },
   stage: () => (phase === "title" || phase === "menu" ? phase : phase === "results" ? "over" : "play"),
   menu,
