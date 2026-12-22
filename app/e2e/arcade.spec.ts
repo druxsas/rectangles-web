@@ -57,11 +57,54 @@ test.describe("on a phone", () => {
     expect(errors).toEqual([]);
   });
 
+  for (const [game, top, gap] of [["Rooftop Rumble", 54, 18], ["Night Drive", 42, 16]] as const)
+  test(`${game}: in the menu the stick moves one step at a time and does not slip on its way back`, async ({ page, context }) => {
+    await atGames(page);
+    await page.getByRole("button", { name: `Play ${game}` }).tap();
+    await expect(page.locator(".play-root")).toHaveCSS("opacity", "1");
+    await page.waitForTimeout(600);
+    await page.locator(".play-start").tap();
+    await page.waitForTimeout(250);
+    const b = (await page.locator(".play-stick").boundingBox())!;
+    const cdp = await context.newCDPSession(page);
+    const at = (x: number, y: number) => [{ x: b.x + (b.width * (1 + x)) / 2, y: b.y + (b.height * (1 + y)) / 2, id: 1 }];
+    /** A thumb's way over the stick, told as [right, down] shares of its reach. */
+    const swipe = async (...way: [number, number][]) => {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0, 0) });
+      for (const [x, y] of way) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(x, y) });
+        await page.waitForTimeout(50);
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(100);
+    };
+    /** Which row is lit: its blue band, looked for down the left of the picture. */
+    const row = () =>
+      page.locator(".play-screen canvas").evaluate((c: HTMLCanvasElement, [top, gap]) => {
+        const x = c.getContext("2d")!;
+        const blue = [0, 1, 2, 3].map((i) => {
+          const [r, , b] = x.getImageData(22, top + i * gap + 6, 1, 1).data;
+          return b - r;
+        });
+        return blue.indexOf(Math.max(...blue));
+      }, [top, gap]);
+    expect(await row()).toBe(0);
+    await swipe([0, 0.4], [0.1, 0.8]);
+    expect(await row()).toBe(1);
+    // Right, rolling down and up on the way out and back: still the same row
+    await swipe([0.5, 0.1], [0.8, 0.2], [0.6, 0.6], [0.2, 0.7], [0.5, -0.6]);
+    expect(await row()).toBe(1);
+    await swipe([-0.8, -0.2], [-0.5, -0.6]);
+    expect(await row()).toBe(1);
+    await swipe([0.1, -0.8]);
+    expect(await row()).toBe(0);
+  });
+
   for (const [name, size] of [["short", { width: 360, height: 600 }], ["small", { width: 320, height: 568 }], ["sideways", { width: 667, height: 375 }]] as const)
     test(`every control is on a ${name} screen, clear of the picture`, async ({ page }) => {
       await page.setViewportSize(size);
       await atGames(page);
-      for (const [cabinet, controls] of [["Night Drive", [".play-wheel", "[data-act=brake]", "[data-act=nitro]"]], ["Rooftop Rumble", [".play-well", "[data-act=block]", "[data-act=special]", "[data-act=punch]", "[data-act=kick]"]]] as const) {
+      for (const [cabinet, controls] of [["Night Drive", [".play-well", "[data-act=brake]", "[data-act=nitro]"]], ["Rooftop Rumble", [".play-well", "[data-act=block]", "[data-act=special]", "[data-act=punch]", "[data-act=kick]", "[data-act=lowkick]"]]] as const) {
         await page.getByRole("button", { name: `Play ${cabinet}` }).tap();
         await expect(page.locator(".play-root")).toHaveCSS("opacity", "1");
         const screen = (await page.locator(".play-screen").boundingBox())!;

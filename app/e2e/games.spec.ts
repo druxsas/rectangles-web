@@ -201,3 +201,62 @@ test("every car can win on normal", () => {
     expect(wins, `car ${car}`).toBeGreaterThanOrEqual(6);
   }
 });
+
+test("kicks: high and low, from a crouch, and spinning with the stick back", () => {
+  const thrown = (x: number, y: number, button: number) => {
+    const { steps, start } = seat(fighter);
+    start();
+    fighter.menu.picks = [0, 1, 0, 0];
+    start();
+    steps(110);
+    steps(3, (c) => ((c.x = x), (c.y = y)));
+    steps(1, (c) => (c.tapped[button] = true));
+    return fighterState()[0].move;
+  };
+  expect(thrown(0, 0, 2)).toBe("highKick");
+  expect(thrown(0, 0, 5)).toBe("lowKick");
+  for (const button of [2, 5]) {
+    expect(thrown(-1, 0, button)).toBe("spinHigh");
+    expect(thrown(0, -1, button)).toBe("crouchKick");
+    expect(thrown(-1, -1, button)).toBe("spinLow");
+  }
+});
+
+test("specials take stamina, and there are three a round", () => {
+  const { steps, start } = seat(fighter);
+  start();
+  fighter.menu.picks = [0, 2, 1, 0];
+  start();
+  steps(110);
+  const ask = () => {
+    steps(1, (c) => (c.special = true));
+    return fighterState()[0].move === "throwFire";
+  };
+  expect(ask()).toBe(true);
+  expect(fighterState()[0].specials).toBe(2);
+  expect(fighterState()[0].stamina).toBeLessThan(5);
+  // Out of breath: nothing comes out, and nothing is spent
+  steps(45);
+  if (fighterState()[0].action !== "attack") expect(ask()).toBe(false);
+  expect(fighterState()[0].specials).toBe(2);
+});
+
+test("the menu does not slip to another row while the stick is held across", () => {
+  const { steps, start } = seat(fighter);
+  start();
+  fighter.menu.row = 1;
+  fighter.menu.picks = [0, 1, 2, 0];
+  steps(4, (c) => ((c.x = 1), (c.y = 0)));
+  steps(4, (c) => ((c.x = 1), (c.y = 1)));
+  steps(4, (c) => ((c.x = 0), (c.y = 0)));
+  expect(fighter.menu.row).toBe(1);
+  expect(fighter.menu.picks[1]).toBe(2);
+  // Straight into a corner: neither
+  steps(4, (c) => ((c.x = -1), (c.y = -1)));
+  steps(2, (c) => ((c.x = 0), (c.y = 0)));
+  expect([fighter.menu.row, fighter.menu.picks[1]]).toEqual([1, 2]);
+  // Held on, it goes on
+  steps(60, (c) => (c.x = 1));
+  steps(2, (c) => (c.x = 0));
+  expect(fighter.menu.picks[1]).not.toBe(3);
+});

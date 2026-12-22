@@ -153,6 +153,11 @@ const SOUNDS: Record<Cue, (t: number) => void> = {
     tone(sfxBus, t, "square", 240, 28, 0.9, 0.62);
     tone(sfxBus, t + 0.05, "sawtooth", 480, 50, 0.7, 0.22);
   },
+  spin: (t) => {
+    hiss(sfxBus, t, "bandpass", 700, 1500, 0.12, 0.3, 1.4);
+    hiss(sfxBus, t + 0.12, "bandpass", 1300, 3400, 0.14, 0.5, 1.3);
+  },
+  tired: (t) => run(t, [50, 47], 0.07, 0.09, 0.2),
   uppercut: (t) => {
     hiss(sfxBus, t, "bandpass", 500, 3600, 0.17, 0.5, 1.2);
     tone(sfxBus, t, "triangle", 150, 620, 0.16, 0.3);
