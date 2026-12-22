@@ -13,7 +13,8 @@ export function LoadingReveal() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (sessionStorage.getItem("rectangles:intro-done") === "1") {
-      setOpen(false);
+      // After paint: never inside the effect itself.
+      queueMicrotask(() => setOpen(false));
       return;
     }
     const t1 = setTimeout(() => setExit(true), 900);
