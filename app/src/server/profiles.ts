@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
+import { initialsOk } from "@/games/initials";
 import { claimHash } from "@/server/orders";
 
 /**
@@ -16,7 +17,9 @@ import { claimHash } from "@/server/orders";
  * and those orders are then attached to the profile.) Sessions are random
  * tokens in an httpOnly cookie; only their hashes are stored.
  *
- * The only thing other visitors ever see is the handle and its scores.
+ * The only thing other visitors ever see is the handle and its scores. The
+ * ranking also takes scores from visitors without a profile, who sign them
+ * at the cabinet with three initials (app/api/arcade).
  * Configuration: DATABASE_URL, RESEND_API_KEY, ORDER_NOTIFY_FROM (sender)
  * and optionally ORDERS_HASH_SECRET — see server/orders.ts.
  */
@@ -33,6 +36,9 @@ const SITE_DAY = 300;
 const RESULT_GAP_S = 15;
 /** Results played before signing in that a profile may bring along, in total. */
 const IMPORT_CAP = 50;
+/** Names one visitor may put on the board per day, and the whole site. */
+const GUEST_DAY = 20;
+const GUEST_SITE_DAY = 1000;
 /** No one laps Night Drive three times faster than this (steps of 1/60 s). */
 const DRIVE_MIN_STEPS = 20 * 60;
 const DRIVE_MAX_STEPS = 30 * 60 * 60;
@@ -47,7 +53,11 @@ export type Stats = {
 };
 export type PublicProfile = { handle: string | null; email: string; since: string; stats: Stats };
 export type ProfileOrder = { number: string; placedAt: string; items: number; total: number; lines: { title: string; variant: string | null; qty: number; price: number }[] };
-export type Boards = { rumble: { handle: string; wins: number; losses: number }[]; drive: { handle: string; best: number }[] };
+/** `guest`: signed with three initials at the cabinet, not by a profile. */
+export type BoardRow = { handle: string; guest: boolean; wins: number; losses: number; best: number | null };
+export type Boards = { rumble: BoardRow[]; drive: BoardRow[] };
+/** Where someone is on a cabinet's board: null when they are not on it. */
+export type Place = { place: number; of: number; row: BoardRow } | null;
 export type GameResult = { game: "rumble"; won: boolean } | { game: "drive"; place: number; steps: number | null };
 export type ImportTotals = { rumble: { wins: number; losses: number; bestStreak: number }; drive: { races: number; wins: number; best: number | null } };
 
@@ -120,6 +130,20 @@ function db() {
         profile_id  bigint NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
         created_at  timestamptz NOT NULL DEFAULT now(),
         expires_at  timestamptz NOT NULL
+      )`;
+    // Scores signed at the cabinet by visitors without a profile. player_key: the hash of a random key kept in their browser.
+    await sql`
+      CREATE TABLE IF NOT EXISTS arcade_scores (
+        id             bigserial PRIMARY KEY,
+        player_key     text NOT NULL,
+        name           text NOT NULL,
+        rumble_wins    integer NOT NULL DEFAULT 0,
+        rumble_losses  integer NOT NULL DEFAULT 0,
+        drive_best     integer,
+        visitor        text NOT NULL,
+        last_result_at timestamptz NOT NULL DEFAULT now(),
+        created_at     timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (player_key, name)
       )`;
   })().catch((error) => {
     schemaReady = null;
@@ -436,18 +460,74 @@ export async function importResults(token: string | null, t: ImportTotals): Prom
   return toProfile(updated);
 }
 
-/** The public ranking: handles and scores only. */
+/** Everyone's scores in one list: profiles by their handle, visitors by their initials. */
+const everyone = (sql: ReturnType<typeof db>["sql"]) => sql`
+  SELECT 'p' || id AS who, handle, false AS guest, rumble_wins AS wins, rumble_losses AS losses, drive_best AS best, created_at FROM profiles WHERE handle IS NOT NULL
+  UNION ALL
+  SELECT 'g' || id AS who, name AS handle, true AS guest, rumble_wins AS wins, rumble_losses AS losses, drive_best AS best, created_at FROM arcade_scores`;
+const ranked = (sql: ReturnType<typeof db>["sql"], game: GameResult["game"]) =>
+  game === "rumble"
+    ? sql`SELECT *, (row_number() OVER (ORDER BY wins DESC, losses ASC, created_at ASC, who ASC))::int AS place, (count(*) OVER ())::int AS total FROM (${everyone(sql)}) AS e WHERE wins > 0`
+    : sql`SELECT *, (row_number() OVER (ORDER BY best ASC, created_at ASC, who ASC))::int AS place, (count(*) OVER ())::int AS total FROM (${everyone(sql)}) AS e WHERE best IS NOT NULL`;
+const toBoardRow = (r: Row): BoardRow => ({ handle: r.handle as string, guest: r.guest as boolean, wins: r.wins as number, losses: r.losses as number, best: (r.best as number | null) ?? null });
+
+/** The public ranking: names and scores only. */
 export async function boards(): Promise<Boards> {
   const { sql, ready } = db();
   await ready;
-  const [rumble, drive] = await Promise.all([
-    sql`SELECT handle, rumble_wins, rumble_losses FROM profiles WHERE handle IS NOT NULL AND rumble_wins > 0 ORDER BY rumble_wins DESC, rumble_losses ASC, id ASC LIMIT 10`,
-    sql`SELECT handle, drive_best FROM profiles WHERE handle IS NOT NULL AND drive_best IS NOT NULL ORDER BY drive_best ASC, id ASC LIMIT 10`,
-  ]);
-  return {
-    rumble: rumble.map((r) => ({ handle: r.handle as string, wins: r.rumble_wins as number, losses: r.rumble_losses as number })),
-    drive: drive.map((r) => ({ handle: r.handle as string, best: r.drive_best as number })),
-  };
+  const [rumble, drive] = await Promise.all((["rumble", "drive"] as const).map((game) => sql`SELECT * FROM (${ranked(sql, game)}) AS r ORDER BY place LIMIT 10`));
+  return { rumble: rumble.map(toBoardRow), drive: drive.map(toBoardRow) };
+}
+
+async function placeOf(who: string, game: GameResult["game"]): Promise<Place> {
+  const { sql, ready } = db();
+  await ready;
+  const [r] = await sql`SELECT * FROM (${ranked(sql, game)}) AS r WHERE who = ${who}`;
+  return r ? { place: r.place as number, of: r.total as number, row: toBoardRow(r) } : null;
+}
+export async function memberPlace(token: string | null, game: GameResult["game"]): Promise<Place> {
+  const row = await memberRow(token);
+  return row ? placeOf(`p${row.id}`, game) : null;
+}
+
+/** Who signs at a cabinet: the initials, and the key of their browser (as it is stored). */
+export function parseGuest(body: unknown): { name: string; key: string } | null {
+  if (!body || typeof body !== "object") return null;
+  const { name, key } = body as Record<string, unknown>;
+  if (typeof name !== "string" || !initialsOk(name) || typeof key !== "string" || !/^[a-f0-9]{32}$/.test(key)) return null;
+  return { name, key: sha(key) };
+}
+
+/** Adds a finished game to the initials it is signed with, and says where that leaves them. */
+export async function recordGuest(guest: { name: string; key: string }, result: GameResult, visitor: string): Promise<{ place: Place } | "limited"> {
+  const { sql, ready } = db();
+  await ready;
+  const [seen] = await sql`
+    SELECT
+      (count(*) FILTER (WHERE player_key = ${guest.key} AND last_result_at > now() - make_interval(secs => ${RESULT_GAP_S})))::int AS just_now,
+      (count(*) FILTER (WHERE player_key = ${guest.key} AND name = ${guest.name}))::int AS known,
+      (count(*) FILTER (WHERE visitor = ${visitor} AND created_at > now() - interval '1 day'))::int AS mine,
+      (count(*) FILTER (WHERE created_at > now() - interval '1 day'))::int AS all_today
+    FROM arcade_scores`;
+  if (seen.just_now > 0 || (!seen.known && (seen.mine >= GUEST_DAY || seen.all_today >= GUEST_SITE_DAY))) return "limited";
+  const won = result.game === "rumble" && result.won ? 1 : 0;
+  const lost = result.game === "rumble" && !result.won ? 1 : 0;
+  const steps = result.game === "drive" ? result.steps : null;
+  const [row] = await sql`
+    INSERT INTO arcade_scores AS a (player_key, name, rumble_wins, rumble_losses, drive_best, visitor)
+    VALUES (${guest.key}, ${guest.name}, ${won}, ${lost}, ${steps}::integer, ${visitor})
+    ON CONFLICT (player_key, name) DO UPDATE SET
+      rumble_wins = a.rumble_wins + EXCLUDED.rumble_wins, rumble_losses = a.rumble_losses + EXCLUDED.rumble_losses,
+      drive_best = LEAST(a.drive_best, EXCLUDED.drive_best), last_result_at = now()
+    RETURNING id`;
+  return { place: await placeOf(`g${row.id}`, result.game) };
+}
+
+/** Their games are on a profile now: the initials would be the same person twice. */
+export async function forgetGuest(guest: { name: string; key: string }) {
+  const { sql, ready } = db();
+  await ready;
+  await sql`DELETE FROM arcade_scores WHERE player_key = ${guest.key} AND name = ${guest.name}`;
 }
 
 // ---- Email ---------------------------------------------------------------------

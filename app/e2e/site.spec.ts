@@ -178,11 +178,21 @@ test.describe("without WebGL", () => {
   });
 });
 
+test("the name in the credit leads to its author's site, in a tab of its own", async ({ page }) => {
+  await page.goto("/styleguide");
+  const links = page.getByRole("link", { name: /Daniel Rolón's website/ });
+  await expect(links).not.toHaveCount(0);
+  for (const a of await links.all()) {
+    await expect(a).toHaveAttribute("href", "https://doizyn.com");
+    await expect(a).toHaveAttribute("target", "_blank");
+  }
+});
+
 test("the styleguide shows the cabinet games, drawn by the games themselves", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/styleguide");
-  for (const [id, pictures] of [["rooftop-rumble", 16], ["night-drive", 10]] as const) {
+  for (const [id, pictures] of [["rooftop-rumble", 16], ["night-drive", 10], ["game-controls", 2]] as const) {
     const art = page.locator(`#${id} canvas`);
     await expect(art).toHaveCount(pictures);
     // Every one has something on it

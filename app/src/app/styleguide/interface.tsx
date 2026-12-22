@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { SiteCredit } from "@/components/site-credit";
 import { Label, Section, Specimen } from "./parts";
 
 /**
@@ -155,6 +156,11 @@ export function InterfaceSections() {
             <Arrow />
             <Arrow flip />
           </Specimen>
+          <Specimen name="Footer credit" source="components/site-credit.tsx" surface="scene">
+            <span className="font-mono text-mono-sm uppercase tracking-wide" style={{ color: "#b9bcc0" }}>
+              <SiteCredit />
+            </span>
+          </Specimen>
           <Specimen name="Pager" source="components/store/ReceiptPanel.tsx" surface="scene">
             <span style={{ ...mono, fontSize: 11, display: "inline-flex", alignItems: "center", gap: 24, height: 36, padding: "0 14px", borderRadius: 18, background: "rgba(247,247,243,.1)" }}>
               <span style={{ opacity: 0.3 }}>‹</span>Receipt 2 of 2<span>›</span>
@@ -261,6 +267,7 @@ export function InterfaceSections() {
             <li>Corners stay at 2 px in the store and the caption actions; only pills and round controls are fully rounded.</li>
             <li>Cobalt marks one thing per view: the primary action over the scene, or the selected option in the store.</li>
             <li>Search only suggests what the shop has. A typo gets the closest match; an unknown word gets the list of what there is, never an empty page.</li>
+            <li>The author&apos;s name in the footer leads to their own site, underlined, in a new tab: a visit to the store is never lost to a link.</li>
             <li>Touch targets are at least 44 px on phones; form fields use 16 px type so the page never zooms on focus.</li>
           </ul>
         </div>

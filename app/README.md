@@ -13,7 +13,7 @@ pnpm test:e2e       # build + everything, 3D store included
 
 | Folder | What |
 |---|---|
-| `src/app` | Pages and API: the store (`/`), a shared setup (`/s/[code]`), `/styleguide`, `/api/orders`, `/api/profile` |
+| `src/app` | Pages and API: the store (`/`), a shared setup (`/s/[code]`), `/styleguide`, `/api/orders`, `/api/profile`, `/api/arcade` |
 | `src/scenes/store` | The 3D store: building, furniture, walls, camera stops (`keyframes`) |
 | `src/canvas` | The canvas, quality tiers, downloads (retries, versioned addresses) |
 | `src/components` | What is laid over the scene: captions, panels, the online store |

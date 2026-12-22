@@ -52,7 +52,8 @@ export function MuteIcon({ muted }: { muted: boolean }) {
 function apply(cabinet: CabinetId, held: Set<Act>, fresh: Act | null) {
   const c = live[0];
   if (cabinet === 1) {
-    c.buttons = [held.has("nitro"), false, false, !held.has("brake"), held.has("brake"), false];
+    // The foot is only down in a race: elsewhere a button is a choice being made.
+    c.buttons = [held.has("nitro"), false, false, useArcade.getState().stage === "play" && !held.has("brake"), held.has("brake"), false];
     if (fresh === "nitro") c.tapped[0] = true;
     return;
   }
@@ -83,10 +84,9 @@ function Controls({ cabinet }: { cabinet: CabinetId }) {
     [cabinet],
   );
   // The car starts with its foot down.
-  useEffect(() => {
-    sync();
-    return resetLive;
-  }, [sync]);
+  const stage = useArcade((s) => s.stage);
+  useEffect(() => sync(), [sync, stage]);
+  useEffect(() => resetLive, []);
 
   /** The button under a finger, with some margin: thumbs roll from one to the next without looking. */
   const actAt = (e: PointerEvent) => {

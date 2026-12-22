@@ -13,5 +13,5 @@ export const SITE_VERSION = `V${SEMVER.replace(/\.0$/, "")}`;
 /** The year the project was created, for the copyright line. */
 export const SITE_CREATED = 2026;
 
-/** The copyright line shown in the footer and the styleguide. */
-export const SITE_COPYRIGHT = `© ${SITE_CREATED} Daniel Rolón`;
+/** Who made it, and their own site: the credit in the footer and the styleguide (components/site-credit). */
+export const SITE_AUTHOR = { name: "Daniel Rolón", url: "https://doizyn.com" };

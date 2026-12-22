@@ -120,3 +120,47 @@ test("one visitor can only place so many orders an hour", async () => {
   expect(await server.orders.overLimit("keen")).toBe(true);
   expect(await server.orders.overLimit("someone-else")).toBe(false);
 });
+
+test("scores signed with initials share the ranking with the profiles", async () => {
+  const key = (n: number) => n.toString(16).padStart(32, "0");
+  const guest = (name: string, n: number) => server.profiles.parseGuest({ name, key: key(n) })!;
+  const later = () => pg.query("UPDATE arcade_scores SET last_result_at = now() - interval '1 minute'");
+  const { parseGuest, recordGuest, boards } = server.profiles;
+  expect(parseGuest({ name: "KKK", key: key(1) })).toBeNull();
+  expect(parseGuest({ name: "DAN", key: "short" })).toBeNull();
+
+  const first = await recordGuest(guest("DAN", 1), { game: "drive", place: 1, steps: 5000 }, "ip-1");
+  expect(first).toMatchObject({ place: { place: 1, of: 1, row: { handle: "DAN", guest: true, best: 5000 } } });
+  // Two games in a row faster than they can be played
+  expect(await recordGuest(guest("DAN", 1), { game: "drive", place: 1, steps: 4000 }, "ip-1")).toBe("limited");
+  // The same initials from another browser are someone else
+  expect(await recordGuest(guest("DAN", 2), { game: "drive", place: 2, steps: 4500 }, "ip-2")).toMatchObject({ place: { place: 1, of: 2 } });
+  await later();
+  // A slower time does not replace the best
+  expect(await recordGuest(guest("DAN", 1), { game: "drive", place: 3, steps: 6000 }, "ip-1")).toMatchObject({ place: { place: 2, row: { best: 5000 } } });
+
+  // A profile's time, among them
+  await buy("racer@example.com");
+  const me = (await signIn("racer@example.com"))!;
+  await server.profiles.setHandle(me.session, "night_owl");
+  await server.profiles.recordResult(me.session, { game: "drive", place: 1, steps: 4800 });
+  expect(await server.profiles.memberPlace(me.session, "drive")).toMatchObject({ place: 2, of: 3, row: { guest: false } });
+  expect((await boards()).drive.map((r) => [r.handle, r.guest, r.best])).toEqual([["DAN", true, 4500], ["night_owl", false, 4800], ["DAN", true, 5000]]);
+
+  // A lost fight is counted, but takes a win to be on the board
+  await later();
+  expect(await recordGuest(guest("DAN", 1), { game: "rumble", won: false }, "ip-1")).toEqual({ place: null });
+  await later();
+  expect(await recordGuest(guest("DAN", 1), { game: "rumble", won: true }, "ip-1")).toMatchObject({ place: { place: 1, row: { wins: 1, losses: 1 } } });
+
+  // Once the games are on a profile the initials go
+  await server.profiles.forgetGuest(guest("DAN", 1));
+  expect((await boards()).drive).toHaveLength(2);
+});
+
+test("one visitor can only put so many names on the board a day", async () => {
+  const add = (n: number, visitor: string) => server.profiles.recordGuest(server.profiles.parseGuest({ name: "ZED", key: (1000 + n).toString(16).padStart(32, "0") })!, { game: "rumble", won: true }, visitor);
+  for (let i = 0; i < 20; i++) expect(await add(i, "keen")).not.toBe("limited");
+  expect(await add(20, "keen")).toBe("limited");
+  expect(await add(21, "someone-else")).not.toBe("limited");
+});

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { H, W, type Ctx } from "@/games/engine";
+import { drawEnding, type EndingLook } from "@/games/ending";
 import { drawFinisher, drawMove, type MoveId } from "@/games/fighter";
 import { ROOFS } from "@/games/fighterArt";
 import { drawPostcard } from "@/games/racer";
@@ -74,4 +75,19 @@ export function CarArt({ shell, color, label, nitro = false }: { shell: number; 
 export function RaceArt({ circuit, rain, car, label }: { circuit: number; rain: boolean; car: number; label: string }) {
   const paint = useCallback((ctx: Ctx) => drawPostcard(ctx, circuit, rain, car), [circuit, rain, car]);
   return <Pixels w={W} h={H} label={label} still={0} moving={false} paint={paint} />;
+}
+/** The screens after a game, with made-up scores. */
+const AFTER: Record<"name" | "board", EndingLook> = {
+  name: { screen: "name", letters: "DAN", slot: 1, choice: 0, heading: "YOUR TIME 1:21.40", standing: null, note: "", clock: 0 },
+  board: {
+    screen: "board", letters: "DAN", slot: 0, choice: 0, heading: "NIGHT DRIVE - FASTEST RACE", note: "", clock: 0,
+    standing: {
+      rows: [["IVY", "1:14.02"], ["night_owl", "1:15.66"], ["KOB", "1:17.31"], ["MAX", "1:18.90"], ["ollie", "1:19.24"], ["ZED", "1:20.08"]].map(([name, score]) => ({ name, score })),
+      place: 9, of: 31, mine: { name: "DAN", score: "1:21.40" },
+    },
+  },
+};
+export function AfterArt({ screen, label }: { screen: "name" | "board"; label: string }) {
+  const paint = useCallback((ctx: Ctx, clock: number) => drawEnding(ctx, { ...AFTER[screen], clock }), [screen]);
+  return <Pixels w={W} h={H} label={label} still={40} paint={paint} />;
 }

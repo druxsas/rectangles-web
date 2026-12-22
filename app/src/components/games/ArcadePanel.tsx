@@ -50,6 +50,9 @@ export function useArcadeInput(active: boolean) {
     const down = (e: KeyboardEvent) => {
       if (e.key === "Escape") return close();
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Initials after a game can be typed; the arrows and Start still work for them.
+      const { cabinet } = useArcade.getState();
+      if (cabinet !== null && machine(cabinet).game.over.type(e.key, e.repeat)) return e.preventDefault();
       if (!used(e.code)) return;
       // Game keys must not scroll the page or press a focused button.
       e.preventDefault();
