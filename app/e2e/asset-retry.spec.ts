@@ -14,7 +14,7 @@ const busy = (route: Route) => route.fulfill({ status: 503, body: "" });
 /** Makes the first `times` downloads of `url` fail. Returns the running count of attempts. */
 async function failFirst(page: Page, url: string, times: number, fail = drop) {
   const seen = { attempts: 0 };
-  await page.route(`**${url}`, (route) => {
+  await page.route((u) => u.pathname === url, (route) => {
     seen.attempts += 1;
     return seen.attempts <= times ? fail(route) : route.continue();
   });
