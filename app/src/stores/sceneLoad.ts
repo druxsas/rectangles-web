@@ -8,6 +8,9 @@ type SceneLoadState = {
   progress: number;
   /** The store has rendered. */
   ready: boolean;
+  /** There is no 3D scene: the browser cannot draw it, or lost it (components/store/FlatStore). */
+  flat: boolean;
+  goFlat: () => void;
   /** Files loaded out of those known so far. */
   setDownloaded: (loaded: number, total: number) => void;
   /** GPU preparation, 0–1 (canvas/SceneWarmup.tsx). */
@@ -21,6 +24,8 @@ export const useSceneLoad = create<SceneLoadState>((set) => {
   return {
     progress: 0,
     ready: false,
+    flat: false,
+    goFlat: () => set({ flat: true, ready: true, progress: 100 }),
     setDownloaded: (loaded, total) => {
       if (total > 0) advance((loaded / total) * DOWNLOAD_SHARE * 100);
     },
