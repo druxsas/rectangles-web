@@ -16,21 +16,22 @@ import { CABINETS, useArcade, type CabinetId } from "@/stores/arcade";
  * meanwhile (stores/arcade.ts `fullscreen`).
  *
  * One player only. The six buttons of the cabinet become the few each game
- * needs: in Rooftop Rumble crouching turns punch, kick and block into their
- * low versions; in Night Drive the car accelerates by itself.
+ * needs: in Rooftop Rumble crouching turns punch and block into their low
+ * versions; in Night Drive the car accelerates by itself.
  */
 
 /** Time for the camera to reach the cabinet before the picture takes over, ms (CameraRig ARCADE_SECONDS). */
 const APPROACH = 900;
 const FADE = 320;
 
-type Act = "punch" | "kick" | "block" | "special" | "brake" | "nitro";
+type Act = "punch" | "kick" | "lowkick" | "block" | "special" | "brake" | "nitro";
 const ACTS: Record<CabinetId, { act: Act; label: string; tone: "cobalt" | "ivory" | "ink" }[]> = {
   0: [
-    { act: "block", label: "Block", tone: "ink" },
     { act: "special", label: "Special", tone: "ivory" },
+    { act: "block", label: "Block", tone: "ink" },
     { act: "punch", label: "Punch", tone: "cobalt" },
-    { act: "kick", label: "Kick", tone: "cobalt" },
+    { act: "kick", label: "High kick", tone: "cobalt" },
+    { act: "lowkick", label: "Low kick", tone: "cobalt" },
   ],
   1: [
     { act: "brake", label: "Brake", tone: "ink" },
@@ -59,15 +60,17 @@ function apply(cabinet: CabinetId, held: Set<Act>, fresh: Act | null) {
   c.buttons = [false, false, false, false, false, false];
   if (held.has("punch")) c.buttons[low] = true;
   if (held.has("block")) c.buttons[low + 1] = true;
-  if (held.has("kick")) c.buttons[low + 2] = true;
+  if (held.has("kick")) c.buttons[2] = true;
+  if (held.has("lowkick")) c.buttons[5] = true;
   if (fresh === "punch") c.tapped[low] = true;
-  if (fresh === "kick") c.tapped[low + 2] = true;
+  if (fresh === "kick") c.tapped[2] = true;
+  if (fresh === "lowkick") c.tapped[5] = true;
   if (fresh === "special") c.special = true;
 }
 
 function Controls({ cabinet }: { cabinet: CabinetId }) {
   const fingers = useRef(new Map<number, Act | null>());
-  const stick = useRef({ id: -1, x: 0, y: 0 });
+  const stick = useRef({ id: -1, x: 0, y: 0, chosen: false });
   const knob = useRef<HTMLSpanElement>(null);
   const buttons = useRef<HTMLDivElement>(null);
 
@@ -118,23 +121,44 @@ function Controls({ cabinet }: { cabinet: CabinetId }) {
     if (e.type === "pointerdown") {
       if (s.id !== -1) return;
       e.currentTarget.setPointerCapture(e.pointerId);
-      // The wheel steers by side of its middle; the stick from its centre, too.
-      stick.current = { id: e.pointerId, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      stick.current = { id: e.pointerId, x: r.left + r.width / 2, y: r.top + r.height / 2, chosen: false };
     } else if (e.pointerId !== s.id) return;
     const from = stick.current;
     const dx = (e.clientX - from.x) / (r.width / 2);
     const dy = (e.clientY - from.y) / (r.height / 2);
     const c = live[0];
-    if (cabinet === 1) {
-      c.x = Math.abs(dx) < 0.06 ? 0 : Math.sign(dx);
-      c.y = 0;
-      e.currentTarget.dataset.side = c.x < 0 ? "left" : c.x > 0 ? "right" : "";
-      return;
-    }
-    // Eight ways: a direction counts once it is a good part of the push.
     const far = Math.hypot(dx, dy);
-    c.x = far > 0.24 && Math.abs(dx) > far * 0.4 ? Math.sign(dx) : 0;
-    c.y = far > 0.24 && Math.abs(dy) > far * 0.45 ? -Math.sign(dy) : 0;
+    const { stage, paused } = useArcade.getState();
+    if (stage !== "play" || paused) {
+      // Choosing: a firm push, clearly one way, and back to the middle before the next one.
+      if (from.chosen) {
+        const back = far < 0.3 || dx * c.x - dy * c.y < 0;
+        if (back) {
+          from.chosen = false;
+          c.x = 0;
+          c.y = 0;
+        }
+      } else if (far > 0.5) {
+        const flat = Math.abs(dx) > Math.abs(dy) * 1.3;
+        const tall = Math.abs(dy) > Math.abs(dx) * 1.3;
+        c.x = flat ? Math.sign(dx) : 0;
+        c.y = tall ? -Math.sign(dy) : 0;
+        from.chosen = flat || tall;
+      } else {
+        c.x = 0;
+        c.y = 0;
+      }
+    } else if (cabinet === 1) {
+      // At the wheel only the sides count: up and down would be the pedals, which have their own button.
+      from.chosen = false;
+      c.x = Math.abs(dx) > 0.14 ? Math.sign(dx) : 0;
+      c.y = 0;
+    } else {
+      // Eight ways: a direction counts once it is a good part of the push.
+      from.chosen = false;
+      c.x = far > 0.24 && Math.abs(dx) > far * 0.4 ? Math.sign(dx) : 0;
+      c.y = far > 0.24 && Math.abs(dy) > far * 0.45 ? -Math.sign(dy) : 0;
+    }
     const k = Math.min(1, 0.62 / Math.max(far, 0.01));
     if (knob.current) knob.current.style.transform = `translate(${(dx * k * r.width) / 2}px, ${(dy * k * r.height) / 2}px)`;
     sync();
@@ -144,7 +168,6 @@ function Controls({ cabinet }: { cabinet: CabinetId }) {
     stick.current.id = -1;
     live[0].x = 0;
     live[0].y = 0;
-    e.currentTarget.dataset.side = "";
     if (knob.current) knob.current.style.transform = "";
     sync();
   };
@@ -153,22 +176,10 @@ function Controls({ cabinet }: { cabinet: CabinetId }) {
   return (
     <>
       <div className="play-left">
-        {cabinet === 0 ? (
-          <div className="play-stick" role="img" aria-label="Stick: move, jump and crouch" {...steer}>
-            <span className="play-well" />
-            <span ref={knob} className="play-knob" />
-          </div>
-        ) : (
-          <div className="play-wheel" role="img" aria-label="Steer left and right" {...steer}>
-            {(["left", "right"] as const).map((side) => (
-              <span key={side} data-way={side}>
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden style={side === "right" ? { transform: "scaleX(-1)" } : undefined}>
-                  <path d="M16 3v18L4 12z" />
-                </svg>
-              </span>
-            ))}
-          </div>
-        )}
+        <div className="play-stick" role="img" aria-label={cabinet === 0 ? "Stick: move, jump and crouch" : "Stick: steer, and choose in the menu"} {...steer}>
+          <span className="play-well" />
+          <span ref={knob} className="play-knob" />
+        </div>
       </div>
       <div ref={buttons} className="play-right" data-count={ACTS[cabinet].length} onPointerDown={press} onPointerMove={press} onPointerUp={lift} onPointerCancel={lift}>
         {ACTS[cabinet].map(({ act, label, tone }) => (
@@ -229,6 +240,7 @@ export function ArcadePlay() {
       }
       last = now;
       ctx?.drawImage(m.canvas, 0, 0);
+      root.current?.querySelector("[data-act=special]")?.toggleAttribute("data-spent", m.game.special?.() === false);
     };
     raf = requestAnimationFrame(tick);
     const turned = () => m.runner.pause();
@@ -317,18 +329,17 @@ const CSS = `
 .play-deck{grid-area:deck;position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 60px;min-height:0;
   background:radial-gradient(circle at 5px 5px,rgba(0,0,0,.34) 1.4px,transparent 1.8px) 0 0/10px 10px,linear-gradient(#2b2e33,#1b1d21);border-top:2px solid #4a4e55}
 .play-left,.play-right{display:flex;align-items:center;justify-content:center}
-.play-stick{position:relative;width:min(40vw,27dvh,190px);aspect-ratio:1;display:flex;align-items:center;justify-content:center;touch-action:none}
+.play-stick{position:relative;width:min(37vw,27dvh,190px);aspect-ratio:1;display:flex;align-items:center;justify-content:center;touch-action:none}
 .play-well{position:absolute;inset:10%;border-radius:50%;background:radial-gradient(circle,#050608 30%,#15171b);box-shadow:0 0 0 3px #a9adb2,0 0 0 5px #0a0b0d}
 .play-knob{position:relative;width:46%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 34% 28%,#8db2ff,#165dfa 42%,#0b2f8f);box-shadow:0 8px 14px rgba(0,0,0,.6)}
-.play-wheel{display:flex;gap:8px;touch-action:none}
-.play-wheel span{display:flex;align-items:center;justify-content:center;width:min(19.5vw,118px);height:min(28vw,20dvh,140px);background:#0c0d0f;box-shadow:0 0 0 2px #a9adb2,0 6px 0 #050608;pointer-events:none}
-.play-wheel span:first-child{border-radius:26px 8px 8px 26px}
-.play-wheel span:last-child{border-radius:8px 26px 26px 8px}
-.play-wheel[data-side=left] [data-way=left],.play-wheel[data-side=right] [data-way=right]{background:#165dfa;transform:translateY(4px);box-shadow:0 0 0 2px #f7f7f3,0 2px 0 #050608}
 .play-right{display:grid;grid-template-columns:auto auto;gap:14px;padding:8px;touch-action:none}
 .play-btn{display:flex;align-items:center;justify-content:center;width:min(19vw,13dvh,92px);aspect-ratio:1;border-radius:50%;pointer-events:none;
   font-family:var(--font-display),Anton,Impact,sans-serif;font-size:min(4vw,16px);line-height:1;letter-spacing:.02em;text-transform:uppercase;box-shadow:0 0 0 3px #0a0b0d,0 0 0 5px #7d8187,0 7px 0 5px #050608}
 .play-right[data-count="2"] .play-btn{width:min(18vw,15dvh,104px)}
+.play-right[data-count="5"]{grid-template:"special punch kick" auto "block punch lowkick" auto/auto auto auto;align-items:center;gap:max(12px,2.8vw);padding:4px}
+.play-right[data-count="5"] .play-btn{width:min(14vw,12dvh,84px);font-size:min(3.4vw,15px);text-align:center}
+.play-btn[data-act=special]{grid-area:special}.play-btn[data-act=block]{grid-area:block}.play-btn[data-act=punch]{grid-area:punch}.play-btn[data-act=kick]{grid-area:kick}.play-btn[data-act=lowkick]{grid-area:lowkick}
+.play-btn[data-spent]{filter:brightness(.42)}
 .play-btn[data-tone=cobalt]{background:radial-gradient(circle at 36% 28%,#4a86ff,#165dfa 60%);color:#fff}
 .play-btn[data-tone=ink]{background:radial-gradient(circle at 36% 28%,#3a3d44,#121316 60%);color:#f7f7f3}
 .play-btn[data-tone=ivory]{background:radial-gradient(circle at 36% 28%,#fff,#d9d6cd 60%);color:#101113}
@@ -345,10 +356,10 @@ const CSS = `
 .play-deck{position:absolute;inset:0;border:0;align-items:flex-end;padding:0 max(8px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
 .play-left,.play-right{width:calc((100vw - min(calc(100dvh * ${W / H}),calc(100vw - 312px))) / 2 - 14px)}
 .play-stick{width:min(100%,46dvh,180px)}
-.play-wheel{width:100%;gap:6px}
-.play-wheel span{flex:1;width:auto;height:min(34dvh,150px)}
 .play-right{gap:12px;justify-content:center;align-content:center;padding:4px}
-.play-btn,.play-right[data-count="2"] .play-btn{width:min(62px,19dvh);font-size:12px}
+.play-btn,.play-right[data-count="2"] .play-btn,.play-right[data-count="5"] .play-btn{width:min(62px,17dvh);font-size:12px}
+.play-right[data-count="5"]{grid-template:"special ." 1fr "special kick" 1fr "punch kick" 1fr "punch lowkick" 1fr "block lowkick" 1fr "block ." 1fr/auto auto;gap:0 14px}
+.play-right[data-count="5"] .play-btn{margin:7px 0}
 .play-start{left:auto;right:64px;top:8px;bottom:auto;transform:none;z-index:3;min-width:0;padding:0 12px;font-size:11px;right:max(62px,calc(env(safe-area-inset-right) + 62px))}
 }
 @media (prefers-reduced-motion:reduce){.play-root{transition:none}}

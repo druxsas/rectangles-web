@@ -46,6 +46,8 @@ export type Game = {
   step(pads: [Pad, Pad], players: 1 | 2): void;
   /** Draw the current frame. */
   draw(ctx: Ctx): void;
+  /** Whether player 1's special can be used now, for its button on touch controls. */
+  special?(): boolean;
   /** The player's engine, for its sound: speed 0–1, or null when there is none running. */
   engine?(): { speed: number; boost: boolean } | null;
 };
@@ -153,7 +155,11 @@ export type MenuRow = {
  * button or Start goes on. Fingers tap the rows themselves.
  */
 export function createMenu(rows: MenuRow[], top: number, gap = 18) {
-  const last: { x: number; y: number } = { x: 0, y: 0 };
+  /**
+   * The way the stick is held. Until it lets go nothing across it counts, so
+   * changing a value does not slip to the row above; held on, it repeats.
+   */
+  let lock: { axis: "x" | "y"; way: number; time: number } | null = null;
   const menu = {
     row: 0,
     /** Index of the value chosen in each row. */
@@ -169,9 +175,16 @@ export function createMenu(rows: MenuRow[], top: number, gap = 18) {
     step(pad: Pad) {
       const shown = menu.shown();
       if (!shown.includes(menu.row)) menu.row = shown[0];
-      const [dx, dy] = [pad.x !== last.x ? pad.x : 0, pad.y !== last.y ? pad.y : 0];
-      last.x = pad.x;
-      last.y = pad.y;
+      let [dx, dy] = [0, 0];
+      if (lock && pad[lock.axis] !== lock.way) lock = null;
+      if (lock) {
+        lock.time++;
+        if (lock.time > 28 && lock.time % 9 === 0) [dx, dy] = lock.axis === "x" ? [lock.way, 0] : [0, lock.way];
+      } else if (!pad.x !== !pad.y) {
+        // One way or the other: a corner says neither
+        lock = pad.x ? { axis: "x", way: pad.x, time: 0 } : { axis: "y", way: pad.y, time: 0 };
+        [dx, dy] = [pad.x, pad.y];
+      }
       if (dy) {
         const k = shown.indexOf(menu.row);
         menu.row = shown[(k - dy + shown.length) % shown.length];

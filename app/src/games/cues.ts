@@ -9,7 +9,7 @@ export type Cue =
   // Menus and match flow
   | "move" | "confirm" | "pause" | "round" | "go" | "win" | "lose"
   // Rooftop Rumble
-  | "swing" | "jump" | "land" | "hit" | "heavy" | "block" | "wave" | "rise" | "rush" | "board" | "ko" | "falling" | "clang" | "uppercut" | "splash"
+  | "swing" | "jump" | "land" | "hit" | "heavy" | "block" | "wave" | "rise" | "rush" | "board" | "ko" | "falling" | "clang" | "uppercut" | "splash" | "spin" | "tired"
   // Night Drive
   | "count" | "nitro" | "crash" | "lap" | "finish";
 

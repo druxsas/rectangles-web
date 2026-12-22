@@ -61,15 +61,20 @@ const cue = (name: Cue) => {
   if (!demo) send(name);
 };
 
-type MoveId = "highPunch" | "lowPunch" | "uppercut" | "highKick" | "lowKick" | "air" | Special;
+type MoveId = "highPunch" | "lowPunch" | "uppercut" | "highKick" | "lowKick" | "crouchKick" | "spinHigh" | "spinLow" | "air" | Special;
 type Move = { startup: number; active: number; recovery: number; dmg: number; reach: number; push: number; pose: PoseId; low?: boolean; knockdown?: boolean; /** Sends them up in the air. */ launch?: boolean };
 const MOVES: Record<MoveId, Move> = {
   highPunch: { startup: 5, active: 3, recovery: 10, dmg: 9, reach: 34, push: 2.6, pose: "punch" },
   lowPunch: { startup: 4, active: 3, recovery: 9, dmg: 7, reach: 31, push: 2, pose: "punchLow", low: true },
   // Either punch from a crouch: slow to recover, but it lifts them off their feet, and catches jumpers.
   uppercut: { startup: 6, active: 5, recovery: 23, dmg: 17, reach: 31, push: 2, pose: "uppercut", knockdown: true, launch: true },
-  highKick: { startup: 8, active: 4, recovery: 15, dmg: 13, reach: 42, push: 3.8, pose: "kickHigh" },
-  lowKick: { startup: 6, active: 4, recovery: 13, dmg: 10, reach: 40, push: 2.4, pose: "sweep", low: true },
+  // High kicks are the strong ones, and go over the head of anyone crouching; the low one is quick and short.
+  highKick: { startup: 8, active: 4, recovery: 16, dmg: 13, reach: 42, push: 3.8, pose: "kickHigh" },
+  lowKick: { startup: 5, active: 3, recovery: 9, dmg: 7, reach: 36, push: 1.8, pose: "kickLow", low: true },
+  crouchKick: { startup: 6, active: 4, recovery: 13, dmg: 9, reach: 40, push: 2.4, pose: "sweep", low: true },
+  // Back + kick, standing or crouching: slow to come round, further and harder, and they put the rival on the floor.
+  spinHigh: { startup: 13, active: 5, recovery: 18, dmg: 17, reach: 47, push: 4, pose: "spinHigh", knockdown: true },
+  spinLow: { startup: 12, active: 5, recovery: 19, dmg: 13, reach: 47, push: 3, pose: "spinLow", low: true, knockdown: true },
   air: { startup: 3, active: 12, recovery: 2, dmg: 10, reach: 32, push: 3, pose: "airKick" },
   throwFire: { startup: 12, active: 1, recovery: 22, dmg: 0, reach: 0, push: 0, pose: "fire" },
   // Off the ground and through anyone in the air; open to punishment on the way down.
@@ -85,6 +90,18 @@ const MOVES: Record<MoveId, Move> = {
 const BUTTON_MOVE: (MoveId | null)[] = ["highPunch", null, "highKick", "lowPunch", null, "lowKick"];
 const BLOCK_HIGH = 1;
 const BLOCK_LOW = 4;
+
+/** Moves done down low, and those that pass over someone who is. */
+const CROUCHED: (MoveId | null)[] = ["crouchKick", "spinLow", "lowPunch"];
+const OVERHEAD: (MoveId | null)[] = ["highKick", "spinHigh"];
+/**
+ * A special takes half the stamina bar, and there are only so many a round.
+ * The bar fills by itself, faster for whoever is fighting.
+ */
+const STAMINA = 100;
+const SPECIAL_COST = 50;
+const SPECIALS = 3;
+const BREATH = 0.09;
 
 const FLOOR = H - 16;
 const WALK = 1.25;
@@ -126,13 +143,17 @@ type Body = {
   /** Hits in a row on the same opponent, and steps left to show it. */
   combo: number;
   comboT: number;
+  stamina: number;
+  /** Specials left this round, and steps left of the bar saying "not now". */
+  specials: number;
+  tired: number;
   /** Health as the bar shows it, catching up with `hp`. */
   trail: number;
 };
 type Shot = { x: number; y: number; vx: number; owner: number; life: number; board: boolean };
 
 const newBody = (who: number, x: number, face: 1 | -1): Body => ({
-  who, id: demo ? demo.ids[who] : menu.picks[who], x, y: FLOOR, vx: 0, vy: 0, face, hp: MAX_HP, action: "stand", t: 0, move: null, landed: false, stun: 0, guard: "high", wins: 0, motion: [], pose: POSES.idle, flash: 0, launched: false, queue: { press: -1, special: false, left: 0 }, combo: 0, comboT: 0, trail: MAX_HP,
+  who, id: demo ? demo.ids[who] : menu.picks[who], x, y: FLOOR, vx: 0, vy: 0, face, hp: MAX_HP, action: "stand", t: 0, move: null, landed: false, stun: 0, guard: "high", wins: 0, motion: [], pose: POSES.idle, flash: 0, launched: false, queue: { press: -1, special: false, left: 0 }, combo: 0, comboT: 0, stamina: demo ? STAMINA : SPECIAL_COST, specials: SPECIALS, tired: 0, trail: MAX_HP,
 });
 
 const bits = createBits();
@@ -210,13 +231,18 @@ const grounded = (b: Body) => b.y >= FLOOR;
 const busy = (b: Body) =>
   b.action === "attack" || b.action === "hit" || (b.action === "block" && b.stun > 0) || b.action === "down" || b.action === "dizzy" || b.action === "thrown";
 
+const canSpecial = (b: Body) => b.specials > 0 && b.stamina >= SPECIAL_COST;
+const rest = (b: Body, by: number) => void (b.stamina = Math.min(STAMINA, b.stamina + by));
+
 function beginMove(b: Body, id: MoveId) {
   b.action = "attack";
   b.move = id;
   b.t = 0;
   b.landed = false;
-  if (id !== "throwFire" && id !== "board") cue(id === "rise" || id === "rush" || id === "uppercut" ? id : "swing");
+  if (id !== "throwFire" && id !== "board") cue(id === "rise" || id === "rush" || id === "uppercut" ? id : id === "spinHigh" || id === "spinLow" ? "spin" : "swing");
   if (demo && id === "uppercut") shown = { text: "UPPERCUT: CROUCH + PUNCH", left: 80 };
+  else if (demo && id === "spinHigh") shown = { text: "SPINNING KICK: BACK + KICK", left: 80 };
+  else if (demo && id === "spinLow") shown = { text: "SPINNING SWEEP: CROUCH, BACK + KICK", left: 80 };
   else if (demo && id === ROSTER[b.id].special) shown = { text: `${ROSTER[b.id].call}: DOWN, FORWARD + HIGH PUNCH`, left: 80 };
 }
 
@@ -279,10 +305,24 @@ function control(b: Body, pad: Pad) {
     const crouched = pad.y < 0;
     if ((special || (move === "highPunch" && !crouched && quarterCircle(b))) && !shots.some((s) => s.owner === b.who)) {
       b.motion.length = 0;
-      return beginMove(b, own);
+      if (canSpecial(b)) {
+        if (!practising()) {
+          b.stamina -= SPECIAL_COST;
+          b.specials--;
+        }
+        return beginMove(b, own);
+      }
+      b.tired = 36;
+      cue("tired");
     }
+    // The one-touch special with nothing left does nothing; the motion still throws its punch.
+    if (!move) return;
     if (crouched && (move === "highPunch" || move === "lowPunch")) return beginMove(b, "uppercut");
-    return beginMove(b, move ?? "highPunch");
+    if (move === "highKick" || move === "lowKick") {
+      if (fwd < 0) return beginMove(b, crouched ? "spinLow" : "spinHigh");
+      if (crouched) return beginMove(b, "crouchKick");
+    }
+    return beginMove(b, move);
   }
   if (pad.y > 0) {
     b.action = "jump";
@@ -330,7 +370,7 @@ function think(b: Body, other: Body): Pad {
   if (!busy(b) && grounded(b)) {
     // Each special has its moment: waves and boards from afar, the rush from mid-range, the rising kick under a jump.
     const when = own === "rush" ? dist > 58 && dist < 120 : own === "rise" ? dist < 46 && !grounded(other) : dist > (demo ? 72 : 105);
-    if (when && r < special * (own === "rise" ? 9 : 1) && !shots.some((s) => s.owner === b.who)) pad.special = true;
+    if (when && canSpecial(b) && r < special * (own === "rise" ? 9 : 1) && !shots.some((s) => s.owner === b.who)) pad.special = true;
     else if (dist < 44 && r < attack) {
       // Now and then an uppercut, and mostly that against someone in the air.
       const pick = hash(frame + b.who * 41);
@@ -338,7 +378,15 @@ function think(b: Body, other: Body): Pad {
         pad.y = -1;
         pad.pressed[0] = true;
         pad.held.fill(false);
-      } else pad.pressed[[0, 2, 3, 5][Math.floor(hash(frame + b.who - 1) * 4)]] = true;
+      } else {
+        const button = [0, 2, 3, 5][Math.floor(hash(frame + b.who - 1) * 4)];
+        pad.pressed[button] = true;
+        // Kicks: some from a crouch, some spinning. Never by the accident of stepping back.
+        const way = hash(frame * 2.3 + b.who);
+        const kick = button === 2 || button === 5;
+        pad.x = (kick && way < (demo ? 0.35 : 0.2) ? -1 : 1) * b.face;
+        pad.y = kick && hash(frame * 5.9 + b.who) < 0.4 ? -1 : 0;
+      }
     }
     else if (dist < 90 && dist > 50 && r > 0.985) pad.y = 1;
   } else if (!grounded(b) && dist < 50 && r < 0.2) pad.pressed[5] = true;
@@ -353,6 +401,7 @@ function hurt(victim: Body, attacker: Body, dmg: number, push: number, low: bool
     victim.hp = Math.max(1, victim.hp - Math.ceil(dmg * 0.12));
     victim.stun = 10;
     victim.vx = dir * push * 0.6;
+    rest(victim, 3);
     sparks.push({ ...at, t: 0, block: true });
     freeze = 3;
     for (let i = 0; i < 5; i++) bits.add({ ...at, vx: -dir * (0.5 + Math.random() * 1.6), vy: Math.random() * 2.4 - 1.6, g: 0.1, life: 12, size: 1, color: "#9fd0ff" });
@@ -362,6 +411,8 @@ function hurt(victim: Body, attacker: Body, dmg: number, push: number, low: bool
   // A run of hits ends on the floor, so a corner is not a trap.
   attacker.combo = victim.action === "hit" ? attacker.combo + 1 : 1;
   attacker.comboT = 60;
+  rest(attacker, 6);
+  rest(victim, 4);
   if (attacker.combo >= 4) knockdown = true;
   const byCpu = demo || (cpu && attacker.who === 1);
   victim.hp = Math.max(0, victim.hp - Math.max(1, Math.round(dmg * ROSTER[attacker.id].power * (byCpu ? skill().power : 1))));
@@ -384,8 +435,6 @@ function hurt(victim: Body, attacker: Body, dmg: number, push: number, low: bool
     victim.stun = 46;
     victim.launched = launch;
     if (launch) {
-      // The picture holds with the fist all the way up.
-      attacker.pose = POSES.uppercut;
       victim.vy = -7.6;
       victim.vx = dir * 1.7;
       victim.stun = 64;
@@ -397,10 +446,16 @@ function hurt(victim: Body, attacker: Body, dmg: number, push: number, low: bool
   }
 }
 
+const isLow = (b: Body) => b.action === "crouch" || (b.action === "attack" && CROUCHED.includes(b.move));
+/** Mid-spin: turned away from the rival, leg coming round. */
+const spinning = (b: Body) => b.action === "attack" && (b.move === "spinHigh" || b.move === "spinLow") && b.t > 4 && b.t <= MOVES[b.move].startup;
+
 function simulate(b: Body, other: Body) {
   b.t++;
   if (b.flash) b.flash--;
   if (b.comboT) b.comboT--;
+  if (b.tired) b.tired--;
+  if (phase === "fight") rest(b, practising() ? STAMINA : BREATH);
   if (b.trail > b.hp) b.trail = Math.max(b.hp, b.trail - (b.action === "hit" || b.action === "down" ? 0.15 : 0.9));
   else b.trail = b.hp;
   if (b.action === "thrown") {
@@ -413,6 +468,8 @@ function simulate(b: Body, other: Body) {
   if (b.action === "attack" && b.move) {
     const m = MOVES[b.move];
     const total = m.startup + m.active + m.recovery;
+    // Hits land on the full stretch of the move, not on the way there.
+    if (b.t === m.startup + 1) b.pose = POSES[m.pose];
     const striking = b.t > m.startup && b.t <= m.startup + m.active;
     if (b.move === "rush" && striking) {
       b.vx = b.landed ? b.vx * 0.8 : b.face * 4.3;
@@ -431,10 +488,10 @@ function simulate(b: Body, other: Body) {
     }
     if (striking && !b.landed && m.reach) {
       const gap = (other.x - b.x) * b.face;
-      const height = b.move === "air" || b.move === "rise" || b.move === "uppercut" ? Math.abs(other.y - b.y) < 50 : m.low ? grounded(other) : other.y > FLOOR - 30 || b.move === "highKick";
+      const height = b.move === "air" || b.move === "rise" || b.move === "uppercut" ? Math.abs(other.y - b.y) < 50 : m.low ? grounded(other) : OVERHEAD.includes(b.move) ? !isLow(other) : other.y > FLOOR - 30;
       if (gap > -6 && gap < m.reach && height && other.action !== "down" && other.action !== "dizzy" && other.action !== "thrown") {
         b.landed = true;
-        hurt(other, b, m.dmg, m.push, !!m.low, !!m.knockdown, { x: b.x + b.face * (m.reach - 6), y: b.y - (m.low ? 12 : b.move === "highKick" ? 52 : b.move === "uppercut" ? 58 : 38) }, m.launch);
+        hurt(other, b, m.dmg, m.push, !!m.low, !!m.knockdown, { x: b.x + b.face * (m.reach - 6), y: b.y - (m.low ? 12 : OVERHEAD.includes(b.move) ? 58 : b.move === "uppercut" ? 58 : 38) }, m.launch);
       }
     }
     if (b.t >= total && ((b.move !== "air" && b.move !== "rise") || grounded(b))) {
@@ -493,11 +550,16 @@ function poseOf(b: Body): Pose {
       return POSES.jump;
     case "attack": {
       const m = MOVES[b.move!];
+      if (b.move === "spinHigh" || b.move === "spinLow") {
+        const low = b.move === "spinLow";
+        if (b.t <= 4) return low ? POSES.crouch : POSES.coil;
+        if (b.t <= m.startup) return low ? POSES.lowTurn : POSES.spinTurn;
+      }
       // Wind up from idle, hold the strike, then recover.
-      if (b.t <= m.startup) return lerpPose(m.low || b.move === "uppercut" ? POSES.crouch : POSES.idle, POSES[m.pose], b.t / m.startup);
+      if (b.t <= m.startup) return lerpPose(CROUCHED.includes(b.move) || b.move === "uppercut" ? POSES.crouch : POSES.idle, POSES[m.pose], b.t / m.startup);
       const hold = m.launch ? 10 : 2;
       if (b.t <= m.startup + m.active + hold) return POSES[m.pose];
-      return lerpPose(POSES[m.pose], POSES.idle, Math.min(1, (b.t - m.startup - m.active - hold) / Math.max(1, m.recovery - hold)));
+      return lerpPose(POSES[m.pose], CROUCHED.includes(b.move) ? POSES.crouch : POSES.idle, Math.min(1, (b.t - m.startup - m.active - hold) / Math.max(1, m.recovery - hold)));
     }
     case "hit":
       return POSES.hit;
@@ -747,10 +809,23 @@ function drawFighter(ctx: Ctx, b: Body, shadow = true) {
       rect(ctx, b.x + b.face * Math.sin(a) * 33 - s / 2, b.y - 40 + Math.cos(a) * 33 - s / 2, s, s, i > 15 ? "#ffffff" : i > 8 ? "#cfe0ff" : look.trim);
     }
   }
+  const face = spinning(b) ? ((-b.face) as 1 | -1) : b.face;
+  const swirl = b.action === "attack" && (b.move === "spinHigh" || b.move === "spinLow") ? b.move : null;
+  if (swirl && b.t > 7 && b.t < MOVES[swirl].startup + 9) {
+    // The foot's way round, from behind to the front
+    const till = Math.min(1, (b.t - 6) / (MOVES[swirl].startup - 5));
+    const from = Math.max(0, (b.t - MOVES[swirl].startup) / 9);
+    const [mid, deep] = swirl === "spinLow" ? [b.y - 7, 6] : [b.y - 57, 8];
+    for (let i = 0; i <= 26; i++) {
+      const a = Math.PI * (1 - (from + (till - from) * (i / 26)));
+      const s = 1 + (i / 26) * 4;
+      rect(ctx, b.x + b.face * Math.cos(a) * 38 - s / 2, mid + Math.sin(a) * deep - s / 2, s, s, i > 19 ? "#ffffff" : i > 10 ? "#cfe0ff" : look.trim);
+    }
+  }
   const hurting = b.action === "hit" || b.action === "down" || b.action === "dizzy" || b.action === "thrown";
   // A shiver while the picture holds on a hit
   const jolt = freeze > 0 && b.flash ? (freeze % 2 ? 1 : -1) : 0;
-  drawFigure(ctx, look, b.pose, b.face, b.x + jolt, b.y, { ...fin, flash: b.flash > 3, hurt: hurting });
+  drawFigure(ctx, look, b.pose, face, b.x + jolt, b.y, { ...fin, turned: spinning(b), flash: b.flash > 3, hurt: hurting });
 }
 
 function drawHud(ctx: Ctx) {
@@ -766,6 +841,27 @@ function drawHud(ctx: Ctx) {
   };
   bar(8, a, true);
   bar(W - 104, b, false);
+  // Stamina, with the mark a special needs, and the specials left
+  const breath = (x: number, f: Body, flip: boolean) => {
+    const w = Math.round((f.stamina / STAMINA) * 96);
+    const warn = f.tired > 0 && f.tired % 12 > 5;
+    rect(ctx, x - 1, 22, 98, 6, warn ? PAL.red : PAL.ink);
+    rect(ctx, x, 23, 96, 4, "#1a2038");
+    const color = f.specials <= 0 ? "#4a5068" : canSpecial(f) ? "#3f8cff" : "#2f4f94";
+    rect(ctx, flip ? x + 96 - w : x, 23, w, 4, color);
+    rect(ctx, flip ? x + 96 - w : x, 23, w, 1, shade(color, 1.45));
+    rect(ctx, x + 47, 23, 1, 4, PAL.ink);
+    if (practising()) return;
+    rect(ctx, x - 1, 28, 98, 10, "rgba(5,6,12,0.72)");
+    for (let i = 0; i < SPECIALS; i++) {
+      const px = flip ? x + i * 8 : x + 90 - i * 8;
+      rect(ctx, px, 30, 6, 6, PAL.ink);
+      rect(ctx, px + 1, 31, 4, 4, i < f.specials ? (canSpecial(f) ? "#7fb0ff" : "#3a5aa0") : "#2a2d38");
+    }
+    shadowText(ctx, "SPECIAL", flip ? x + 26 : x + 70, 30, warn ? PAL.red : f.specials > 0 ? "#c5cbea" : "#5a628a", 1, flip ? 0 : 1);
+  };
+  breath(8, a, true);
+  breath(W - 104, b, false);
   shadowText(ctx, ROSTER[a.id].name, 8, 5, PAL.ivory);
   shadowText(ctx, cpu && !demo ? `${ROSTER[b.id].name} CPU` : ROSTER[b.id].name, W - 8, 5, PAL.ivory, 1, 1);
   rect(ctx, 114, 9, 28, 17, PAL.ink);
@@ -776,13 +872,13 @@ function drawHud(ctx: Ctx) {
     shadowText(ctx, `${f.combo} HITS`, left ? 8 : W - 8, 40, "#f0c541", 2, left ? 0 : 1);
   }
   if (practising()) {
-    const tips = [`DOWN, FORWARD + HIGH PUNCH: ${ROSTER[a.id].call}`, "CROUCH + ANY PUNCH: UPPERCUT", "A BLOCK ONLY STOPS ITS OWN HEIGHT", "WIN BY K.O. TO THROW THEM OFF THE ROOF"];
+    const tips = [`DOWN, FORWARD + HIGH PUNCH: ${ROSTER[a.id].call}`, "CROUCH + ANY PUNCH: UPPERCUT", "BACK + ANY KICK: SPINNING KICK", "CROUCH, BACK + KICK: SPINNING SWEEP", "CROUCH AND HIGH KICKS MISS YOU", "A BLOCK ONLY STOPS ITS OWN HEIGHT", "WIN BY K.O. TO THROW THEM OFF THE ROOF"];
     text(ctx, tips[Math.floor(frame / 260) % tips.length], 128, H - 9, PAL.ivory, 1, 0.5);
     return;
   }
   for (let i = 0; i < 2; i++) {
-    rect(ctx, 92 - i * 9, 25, 6, 6, a.wins > i ? PAL.cobalt : "#2a2d38");
-    rect(ctx, W - 98 + i * 9, 25, 6, 6, b.wins > i ? PAL.cobalt : "#2a2d38");
+    rect(ctx, 98 - i * 9, 30, 6, 6, a.wins > i ? PAL.cobalt : "#2a2d38");
+    rect(ctx, W - 104 + i * 9, 30, 6, 6, b.wins > i ? PAL.cobalt : "#2a2d38");
   }
 }
 
@@ -1089,17 +1185,18 @@ function drawGame(ctx: Ctx) {
 }
 
 /** For the tests. */
-export const fighterState = () => bodies.map(({ x, y, hp, action, move }) => ({ x, y, hp, action, move }));
+export const fighterState = () => bodies.map(({ x, y, hp, action, move, stamina, specials }) => ({ x, y, hp, action, move, stamina, specials }));
 export const demoState = () => (demo ? { roof: roof().name, phase } : null);
 
 export const fighter: Game = {
   title: "Rooftop Rumble",
   controls: {
-    stick: "Blocks are held, and only stop attacks at their own height. Crouch and press any punch for an uppercut. Down, then forward + high punch is each fighter's special move. Win the fight by K.O., then get close and press any button to throw them off the roof.",
+    stick: "Blocks are held, and only stop attacks at their own height. Crouch and press any punch for an uppercut. Hold back and kick for a spinning kick, high or, from a crouch, along the floor. Down, then forward + high punch is each fighter's special move: three a round, when the blue bar is at least half full. Win the fight by K.O., then get close and press any button to throw them off the roof.",
     stickShort: "Move, jump, crouch",
     buttons: ["High punch", "High block", "High kick", "Low punch", "Low block", "Low kick"],
   },
   reset: toTitle,
+  special: () => phase !== "fight" || practising() || canSpecial(bodies[0]),
   // A demo is still the title: nothing to pause, no music.
   stage: () => (demo || phase === "title" ? "title" : phase === "menu" ? "menu" : phase === "match" ? "over" : "play"),
   menu,

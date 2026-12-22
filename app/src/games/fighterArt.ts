@@ -28,7 +28,15 @@ export const POSES = {
   launched: pose(-1.15, 8, [-2.2, -2.5], [-1.6, -1.9], [1.1, 0.6], [0.7, 0.1]),
   block: pose(-0.05, 6, [1.3, 2.9], [1.1, 2.8], [0.35, -0.4], [-0.4, -0.2]),
   blockLow: pose(0.2, 20, [1.3, 2.9], [1.1, 2.8], [1.3, -0.5], [-0.2, -1.7]),
-  kickHigh: pose(-0.32, 0, [0.3, 1.6], [-0.8, 0.9], [1.85, 1.8], [-0.1, -0.1]),
+  // Up at the head, leaning right back; the low one is a stab at the shin, standing tall.
+  kickHigh: pose(-0.5, -1, [0.2, 1.4], [-0.9, 0.5], [2.15, 2.1], [-0.12, -0.05]),
+  kickLow: pose(0.02, 2, [0.9, 2.3], [0.4, 2.1], [0.72, 0.62], [-0.22, -0.2]),
+  // Spinning kicks: coil, back to the rival with the leg coming round behind, and out
+  coil: pose(0.3, 7, [0.2, 1.7], [0.7, 2.2], [0.5, -0.7], [-0.2, -0.5]),
+  spinTurn: pose(0.28, 1, [-0.3, 0.9], [0.5, 1.9], [1.5, 1.2], [-0.1, -0.15]),
+  spinHigh: pose(-0.42, -3, [-0.7, -0.3], [-1.2, -0.7], [2.0, 1.95], [-0.1, 0]),
+  lowTurn: pose(0.55, 21, [0.6, 0.4], [-0.3, 0.6], [1.5, 1.35], [-0.2, -1.9]),
+  spinLow: pose(-0.5, 23, [-0.4, 0.3], [-0.75, -0.3], [1.56, 1.54], [0.5, -1.9]),
   sweep: pose(0.3, 22, [0.7, 2.0], [-0.6, 1.0], [1.5, 1.45], [-0.3, -1.8]),
   airKick: pose(0.15, 4, [0.5, 1.8], [-0.6, 1.0], [1.2, 1.15], [0.5, -1.6]),
   fire: pose(0.3, 8, [1.5, 1.5], [1.35, 1.45], [0.75, -0.55], [-0.7, -0.1]),
@@ -63,7 +71,7 @@ export type Look = {
   build: number;
   sleeves: boolean;
 };
-export type Finish = { alt?: boolean; flash?: boolean; hurt?: boolean; lying?: boolean; frame: number; rim: string; ghost?: string };
+export type Finish = { alt?: boolean; flash?: boolean; hurt?: boolean; /** Back to the viewer: no face. */ turned?: boolean; lying?: boolean; frame: number; rim: string; ghost?: string };
 
 const FW = 136;
 const FH = 124;
@@ -155,7 +163,10 @@ export function drawFigure(ctx: Ctx, look: Look, p: Pose, face: 1 | -1, x: numbe
     put(-7, -6, 5, 12, top);
     put(-2, -4, 7, 2, look.hair);
   }
-  if (fin.hurt) {
+  if (fin.turned) {
+    put(-5, -4, 10, 9, look.head === "hood" ? top : look.hair);
+    if (look.head !== "hood") put(-4, 3, 7, 3, shade(look.skin, 0.8));
+  } else if (fin.hurt) {
     put(1, -1, 4, 1, PAL.ink);
     put(2, 2, 3, 3, "#5b1418");
   } else {
