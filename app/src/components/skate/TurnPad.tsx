@@ -6,7 +6,8 @@ import { deckSpin, nudgeDeck, useZoom, ZOOM } from "@/stores/deckViewer";
 /**
  * Direction control for a piece on display, for turning it without dragging
  * over it: a tap on an arrow turns it a step that way, holding the arrow
- * keeps it turning, and the middle button stands it upright again.
+ * keeps it turning, and the middle button stands it upright again. A garment
+ * hangs, so it only has left and right.
  */
 
 /** Held this long, an arrow goes from one step to turning without stopping, ms. */
@@ -72,15 +73,15 @@ function TurnPad({ piece, tabIndex, onStraighten }: { piece: "deck" | "garment";
   };
 
   return (
-    <div className="deck-pad" role="group" aria-label={`Turn the ${piece}`} onContextMenu={(e) => e.preventDefault()}>
-      {ARROWS.map(([label, area, across, down, rotate]) => (
+    <div className={piece === "garment" ? "deck-pad deck-pad-row" : "deck-pad"} role="group" aria-label={`Turn the ${piece}`} onContextMenu={(e) => e.preventDefault()}>
+      {ARROWS.filter(([, , , down]) => piece === "deck" || down === 0).map(([label, area, across, down, rotate]) => (
         <button
           key={label}
           type="button"
           aria-label={label}
           data-cursor="hover"
           tabIndex={tabIndex}
-          style={{ gridArea: area }}
+          style={{ gridArea: piece === "deck" ? area : area.replace("2 /", "1 /") }}
           onPointerDown={(e) => press(e, across, down)}
           onPointerUp={stop}
           onPointerCancel={stop}
@@ -92,7 +93,7 @@ function TurnPad({ piece, tabIndex, onStraighten }: { piece: "deck" | "garment";
           </svg>
         </button>
       ))}
-      <button type="button" aria-label={`Straighten the ${piece}`} title="Straighten" data-cursor="hover" tabIndex={tabIndex} style={{ gridArea: "2 / 2" }} onClick={onStraighten}>
+      <button type="button" aria-label={piece === "deck" ? "Straighten the deck" : "Face the garment forward"} title={piece === "deck" ? "Straighten" : "Face forward"} data-cursor="hover" tabIndex={tabIndex} style={{ gridArea: piece === "deck" ? "2 / 2" : "1 / 2" }} onClick={onStraighten}>
         <span className="deck-pad-dot" aria-hidden />
       </button>
     </div>

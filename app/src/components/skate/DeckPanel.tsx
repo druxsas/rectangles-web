@@ -462,6 +462,7 @@ export function DeckPanel() {
 .deck-side{position:absolute;z-index:1;display:flex;flex-direction:column;align-items:center;gap:8px}
 .deck-pad{display:grid;grid-template:repeat(3,38px)/repeat(3,38px);border-radius:57px;touch-action:none;-webkit-touch-callout:none;
   border:1px solid rgba(247,247,243,.28);background:rgba(12,13,15,.45);backdrop-filter:blur(6px)}
+.deck-pad-row{grid-template:38px/repeat(3,38px)}
 .deck-pad button{display:flex;align-items:center;justify-content:center;border-radius:19px;touch-action:none;transition:background 140ms ease}
 .deck-pad button:hover{background:rgba(247,247,243,.14)}
 .deck-pad button:active{background:${COBALT}}
@@ -575,6 +576,7 @@ ${TABS.map(([id]) => `.deck-options[data-part="${id}"] .deck-option[data-part="$
   .deck-close{top:14px;right:14px}
   .deck-side{top:auto;bottom:calc(var(--foot, 230px) + 12px);flex-direction:column;left:auto;right:8px;gap:6px}
   .deck-pad{grid-template:repeat(3,36px)/repeat(3,36px)}
+  .deck-pad-row{grid-template:36px/repeat(3,36px)}
   .deck-zoom,.deck-seg{width:116px}
   .deck-head{top:22px;padding:0 60px}
   .deck-title{max-width:100%;font-size:clamp(26px,7.4vw,44px);line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

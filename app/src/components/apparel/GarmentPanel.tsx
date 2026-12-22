@@ -185,7 +185,7 @@ export function GarmentPanel() {
   /* It overlaps the sleeve: smaller, and the cloth shows through. */
   .garment-view .deck-side{left:auto;right:6px}
   .garment-view .deck-zoom{width:104px;background:rgba(12,13,15,.4);backdrop-filter:none}
-  .garment-view .deck-pad{grid-template:repeat(3,34px)/repeat(3,34px);background:rgba(12,13,15,.4);backdrop-filter:none}
+  .garment-view .deck-pad{grid-template:34px/repeat(3,34px);background:rgba(12,13,15,.4);backdrop-filter:none}
 }
 @media ${SIDEWAYS}{
   .garment-view .deck-title{font-size:26px}

@@ -9,20 +9,20 @@ What the store loads, in `app/public/models/opt` (built by `app/scripts/optimize
 | File | Used as | Source |
 |------|---------|--------|
 | `turntable` | Turntable | Poly by Google, CC-BY 3.0, https://poly.pizza/m/fuJ36BL9Yxe |
-| `tee`, `hoodie` | Garments on the wall | Purchased models |
-| `arcade_hq` | Arcade cabinets | To be confirmed |
-| `hokasu` | Ceiling lights | To be confirmed |
-| `imac` | iMac on the counter | To be confirmed |
-| `paper_bag` | Shopping bag | To be confirmed |
-| `plants_hq` | Plants | To be confirmed |
-| `record_player` | Record player | To be confirmed |
-| `rug` | Rug | To be confirmed |
-| `skate_hq` | Completes | To be confirmed |
-| `speaker_hq` | Speakers | To be confirmed |
-| `tv` | TV | To be confirmed |
-| `william` | Vendor | To be confirmed |
+| `tee`, `hoodie` | Garments on the wall | Envato Elements |
+| `arcade_hq` | Arcade cabinets | Envato Elements |
+| `hokasu` | Ceiling lights | Envato Elements |
+| `imac` | iMac on the counter | Envato Elements |
+| `paper_bag` | Shopping bag | Envato Elements |
+| `plants_hq` | Plants | Envato Elements |
+| `record_player` | Record player | Envato Elements |
+| `rug` | Rug | Envato Elements |
+| `skate_hq` | Completes | Envato Elements |
+| `speaker_hq` | Speakers | Envato Elements |
+| `tv` | TV | Envato Elements |
+| `william` | Vendor | Envato Elements |
 
-"To be confirmed": the licence of the original file is not recorded in this repository yet.
+Envato Elements items are licensed to Daniel Rolón for this project. They may not be redistributed or reused from here: https://elements.envato.com/license-terms
 
 ## Textures
 

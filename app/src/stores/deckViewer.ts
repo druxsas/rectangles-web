@@ -173,8 +173,9 @@ const START_YAW = 0.5;
  * first touches it (`auto`) the piece turns slowly by itself, like a product
  * on a display stand.
  *
- * Decks and garments alike turn freely, any way round: `q` is in the view's
- * axes (x to the right, y up, z to the eye).
+ * A deck turns freely, any way round. A garment hangs: it only turns left and
+ * right, about its hanger (`hanging`). `q` is in the view's axes (x to the
+ * right, y up, z to the eye).
  */
 export const deckSpin = {
   q: new Quaternion(),
@@ -182,6 +183,8 @@ export const deckSpin = {
   spin: 0,
   spinX: 0,
   dragging: false,
+  /** Stays upright: turning up or down does nothing. */
+  hanging: false,
   auto: true,
   /** Where the piece is turning to by itself, to show a part or stand upright, or null. A drag takes over. */
   goal: null as Quaternion | null,
@@ -195,7 +198,9 @@ const step = new Quaternion();
 
 /** Turns the piece as seen: `across` about the vertical of the view, `down` about its horizontal, whatever way round it is. */
 export function rollDeck(across: number, down: number) {
-  deckSpin.q.premultiply(step.setFromAxisAngle(Y, across)).premultiply(step.setFromAxisAngle(X, down)).normalize();
+  deckSpin.q.premultiply(step.setFromAxisAngle(Y, across));
+  if (!deckSpin.hanging) deckSpin.q.premultiply(step.setFromAxisAngle(X, down));
+  deckSpin.q.normalize();
 }
 
 /**
@@ -216,10 +221,10 @@ export const useZoom = create<ZoomState>((set) => ({
 }));
 
 /** A piece has just come off its wall: upright, turned by `yaw`, on its slow turn. */
-export function startTurning(yaw: number) {
+export function startTurning(yaw: number, hanging = false) {
   deckSpin.q.setFromAxisAngle(Y, yaw);
   useZoom.getState().reset();
-  Object.assign(deckSpin, { spin: 0, spinX: 0, dragging: false, auto: true, goal: null, push: null });
+  Object.assign(deckSpin, { hanging, spin: 0, spinX: 0, dragging: false, auto: true, goal: null, push: null });
 }
 
 /** One step of the turn pad, radians. */
