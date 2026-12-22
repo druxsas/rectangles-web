@@ -112,7 +112,7 @@ export const useGarmentViewer = create<GarmentViewerState>((set) => ({
     const shown = ITEMS.get(id);
     if (!shown) return;
     // Face on, then the slow turn.
-    startTurning(0);
+    startTurning(0, true);
     set({ item: id, shown, color: shown.color, size: shown.size });
   },
   close: () => set({ item: null }),

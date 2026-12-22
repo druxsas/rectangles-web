@@ -1,7 +1,9 @@
 """
 Collapse-decimate every mesh in a GLB (robust for foliage and kit-bashed
 models where meshoptimizer's conservative simplifier can't collapse
-open borders). Used as a pre-pass for scripts/optimize-models.mjs.
+open borders). Vertices at the same place are welded first: a model whose
+triangles are all loose (the plants) would lose whole triangles instead of
+having them merged, and end up full of holes. Used as a pre-pass for scripts/optimize-models.mjs.
 
 Usage:
   Blender --background --python app/scripts/blender/decimate_glb.py -- \
@@ -11,6 +13,7 @@ Usage:
 import argparse
 import sys
 
+import bmesh
 import bpy
 
 
@@ -23,6 +26,21 @@ def cli():
     return p.parse_args(argv)
 
 
+def weld(o):
+    """Merge coincident vertices and shade smooth except across sharp edges."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    size = max(max(v.co[i] for v in bm.verts) - min(v.co[i] for v in bm.verts) for i in range(3))
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=size * 1e-5)
+    bm.to_mesh(o.data)
+    bm.free()
+    if o.data.has_custom_normals:
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    o.data.shade_smooth()
+    o.data.set_sharp_from_angle(angle=0.7)
+
+
 def main():
     a = cli()
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -30,6 +48,7 @@ def main():
     before = after = 0
     for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
         before += sum(len(p.vertices) - 2 for p in o.data.polygons)
+        weld(o)
         mod = o.modifiers.new("decimate", "DECIMATE")
         mod.decimate_type = "COLLAPSE"
         mod.ratio = a.ratio

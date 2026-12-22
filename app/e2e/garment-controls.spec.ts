@@ -43,12 +43,22 @@ for (const [width, height] of [[396, 684], [375, 553], [360, 640], [430, 830], [
     else expect(g.bottom - g.top).toBeGreaterThan((foot.y - head.y - head.height) * 0.8);
   });
 
-test("the pad turns a garment and stands it up again", async ({ page }) => {
+test("a garment turns left and right only, and faces forward again", async ({ page }) => {
   await openGarment(page, 396, 684, "tee-1");
-  const up = () => page.evaluate(() => { const { x, z } = (window as unknown as Debug).__deckSpin.q; return 1 - 2 * (x * x + z * z); });
+  const turn = () => page.evaluate(() => { const { x, y, z } = (window as unknown as Debug).__deckSpin.q; return { tilt: Math.hypot(x, z), yaw: Math.abs(2 * Math.asin(y)) }; });
   const pad = page.getByRole("group", { name: "Turn the garment" });
-  for (let i = 0; i < 4; i++) await pad.getByRole("button", { name: "Turn down" }).click();
-  expect(await up()).toBeCloseTo(0.5, 1);
-  await pad.getByRole("button", { name: "Straighten the garment" }).click();
-  await expect.poll(up).toBeGreaterThan(0.999);
+  await expect(pad.getByRole("button")).toHaveCount(3);
+  for (let i = 0; i < 4; i++) await pad.getByRole("button", { name: "Turn right" }).click();
+  expect((await turn()).yaw).toBeGreaterThan(0.9);
+  // Dragged up and across: only the across counts.
+  const before = (await turn()).yaw;
+  await page.mouse.move(150, 300);
+  await page.mouse.down();
+  await page.mouse.move(210, 180, { steps: 6 });
+  await page.mouse.up();
+  const after = await turn();
+  expect(after.tilt).toBeLessThan(1e-6);
+  expect(Math.abs(after.yaw - before)).toBeGreaterThan(0.1);
+  await pad.getByRole("button", { name: "Face the garment forward" }).click();
+  await expect.poll(async () => (await turn()).yaw).toBeLessThan(0.05);
 });
