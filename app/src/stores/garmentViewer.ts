@@ -23,7 +23,7 @@ export type GarmentSize = "S" | "M" | "L" | "XL";
 /** The sizes as hung, against the model (an XL). */
 export const GARMENT_SCALE: Record<GarmentSize, number> = { S: 0.9, M: 0.935, L: 0.97, XL: 1 };
 /** Across the sleeves, and from hanger hook to hem, m (XL). */
-export const GARMENT_WIDTH: Record<GarmentKind, number> = { tee: 0.62, hoodie: 0.75 };
+export const GARMENT_WIDTH: Record<GarmentKind, number> = { tee: 0.62, hoodie: 0.77 };
 export const GARMENT_HEIGHT = 0.76;
 /** The hook stands above the cloth: the whole height, and how far its middle is above the point it turns about, m (XL). */
 export const GARMENT_FULL = { height: 0.87, above: 0.065 };

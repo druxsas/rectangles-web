@@ -7,6 +7,9 @@ for the apparel wall.
 
 (0.5 for the hoodie, 0.6 for the tee.)
 
+The site's tee is made here. Its hoodie no longer is: scripts/blender/hoodie.py
+cuts and hangs a heavier one, and takes only the hood and hanger of that source.
+
 Each OBJ is one garment on a wooden hanger, in centimetres, split in groups.
 This script:
 

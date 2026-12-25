@@ -3,8 +3,10 @@
  * Fabric textures for the apparel wall: public/textures/apparel/
  *   {desktop,arcade,vinyl,street}-{tee,hoodie}-{offwhite,black}-{front,back}.webp
  *   {tee,hoodie}-hanger.webp
+ *   hoodie-detail.webp  normal map: ribs, seams, stitches, grain (scripts/blender/hoodie.py)
+ *   hoodie-label.webp   the woven label on the waistband
  *
- * The garments (scripts/blender/garment_obj.py) are UV-mapped flat: the
+ * The garments (scripts/blender/garment_obj.py, hoodie.py) are UV-mapped flat: the
  * texture spans a box across the panel, neck at the top, and the back is
  * mirrored so its print reads from behind. Each texture is the fabric
  * colour with that collection's print laid on that pattern at its real
@@ -37,9 +39,9 @@ const KINDS = {
     wood: { left: 0.5102, right: 0.9898, top: 0.0404, bottom: 0.3431, size: [512, 320] },
   },
   hoodie: {
-    x0: -0.2103,
-    x1: 0.1998,
-    height: 0.5998,
+    x0: -0.2,
+    x1: 0.2,
+    height: 0.56,
     atlas: join(SOURCES, "Hoodie_OBJ", "[OBJ] Female_Fitted_Hoodie_Hanging_on_Hanger", "Hoodie_on_a_Hanger_Diffuse.png"),
     wood: { left: 0.0533, right: 0.9921, top: 0.0062, bottom: 0.0498, size: [1024, 48] },
   },
@@ -64,8 +66,8 @@ const PX_PER_M = 8000;
 /** Where each print sits: metres down from the top of the panel (`top`), centred on the hook plus `x`. */
 const PRINTS = {
   tee: { front: { x: 0, top: 0.165 }, back: { x: 0, top: 0.11 } },
-  // The hoodie's chest print sits below the ends of the drawstrings, which hang down the middle.
-  hoodie: { front: { x: 0, top: 0.235 }, back: { x: 0, top: 0.19 } },
+  // The hoodie's chest print sits between the drawstrings; its back print below the hood.
+  hoodie: { front: { x: 0, top: 0.155 }, back: { x: 0, top: 0.2 } },
 };
 
 mkdirSync(OUT, { recursive: true });
@@ -134,4 +136,20 @@ for (const [kind, k] of Object.entries(KINDS)) {
     .webp({ quality: 88 })
     .toFile(out);
   console.log(`${kind}-hanger.webp  ${(statSync(out).size / 1024).toFixed(0)} KB`);
+}
+
+// The hoodie's relief, as hoodie.py leaves it next to the sources.
+const relief = join(SOURCES, "Hoodie_OBJ", "hoodie-normal.png");
+if (existsSync(relief)) {
+  const out = join(OUT, "hoodie-detail.webp");
+  await sharp(relief).removeAlpha().webp({ quality: 82, smartSubsample: true }).toFile(out);
+  console.log(`hoodie-detail.webp  ${(statSync(out).size / 1024).toFixed(0)} KB`);
+}
+
+// The woven label: the brand's frame in white on cobalt, folded under a stitched top edge.
+{
+  const weave = Array.from({ length: 64 }, (_, i) => `<rect y="${i * 4}" width="256" height="1.4" fill="#000" opacity=".12"/>`).join("");
+  const stitches = Array.from({ length: 16 }, (_, i) => `<rect x="${8 + i * 15.4}" y="17" width="9" height="3" rx="1.5" fill="#7d9bff"/>`).join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#1238d6"/>${weave}${stitches}<rect x="62" y="98" width="132" height="66" fill="none" stroke="#fff" stroke-width="13"/></svg>`;
+  await sharp(Buffer.from(svg)).webp({ quality: 85 }).toFile(join(OUT, "hoodie-label.webp"));
 }

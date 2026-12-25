@@ -14,6 +14,7 @@ import {
   type Mesh,
   type Texture,
   TextureLoader,
+  Vector2,
 } from "three";
 import { isInside } from "@/canvas/lookAround";
 import { BackHalo } from "@/scenes/store/BackHalo";
@@ -30,9 +31,9 @@ import { useScroll } from "@/stores/scroll";
  * of the camera and follows the visitor's drag, like the decks on the
  * skate wall (WallDeck.tsx, whose motion and stage it shares).
  *
- * The garments are purchased models prepared by
- * scripts/blender/garment_obj.py (origin where the hanger's hook rests on
- * the peg, front toward +z) and take their fabric and prints from
+ * The tee is a purchased model prepared by scripts/blender/garment_obj.py;
+ * the hoodie is cut and hung by scripts/blender/hoodie.py. Both have their
+ * origin where the hanger's hook rests on the peg, front toward +z, and take their fabric and prints from
  * scripts/build-apparel-textures.mjs.
  */
 
@@ -60,8 +61,8 @@ const MIDDLE = 0.5;
  * off-white cloth burns out (and blooms) at full strength.
  */
 const FABRIC: Record<GarmentColor, { body: string; cord: string; dim: number }> = {
-  "off-white": { body: "#e4dfd4", cord: "#cfc9bd", dim: 0.78 },
-  black: { body: "#2a2b2f", cord: "#e4dfd4", dim: 1 },
+  "off-white": { body: "#e4dfd4", cord: "#dcd6ca", dim: 0.78 },
+  black: { body: "#2a2b2f", cord: "#303136", dim: 1 },
 };
 
 function configureFabric(t: Texture | Texture[]) {
@@ -71,6 +72,19 @@ function configureFabric(t: Texture | Texture[]) {
     tex.anisotropy = 8;
   }
 }
+
+/** The hoodie's relief and its label (scripts/blender/hoodie.py): shared by every hoodie, whatever its print. */
+const DETAIL_URLS = ["/textures/apparel/hoodie-detail.webp", "/textures/apparel/hoodie-label.webp"];
+function configureDetail(t: Texture | Texture[]) {
+  const [relief, label] = t as Texture[];
+  relief.flipY = false;
+  relief.channel = 1; // laid out on the pattern, not on the print
+  relief.anisotropy = 8;
+  label.colorSpace = SRGBColorSpace;
+  label.flipY = false;
+  label.anisotropy = 8;
+}
+const RELIEF = new Vector2(1, 1);
 
 const slug = (color: GarmentColor) => color.replace("-", "");
 
@@ -88,6 +102,7 @@ const frontUrls = (collection: GarmentCollection, kind: GarmentKind, color: Garm
 ];
 function useFabric(collection: GarmentCollection, kind: GarmentKind, color: GarmentColor, withBack: boolean) {
   const [front, wood] = useTexture(frontUrls(collection, kind, color), configureFabric);
+  const [relief, label] = useTexture(DETAIL_URLS, configureDetail);
   const backUrl = `/textures/apparel/${collection}-${kind}-${slug(color)}-back.webp`;
   // The back print that has arrived, with the address it came from: a
   // colour change asks for another, and the old one must not stay on.
@@ -116,18 +131,27 @@ function useFabric(collection: GarmentCollection, kind: GarmentKind, color: Garm
     const tone = FABRIC[color];
     const dim = new Color().setScalar(tone.dim);
     // Double-sided: the inside of the back shows through the neck.
-    const cloth = { roughness: 0.94, metalness: 0, side: DoubleSide };
+    // The hoodie also brings its own shade, baked into the vertices.
+    const cloth = {
+      roughness: 0.94,
+      metalness: 0,
+      side: DoubleSide,
+      ...(kind === "hoodie" && { vertexColors: true, normalMap: relief, normalScale: RELIEF }),
+    };
     return {
       Front: new MeshStandardMaterial({ map: front, color: dim, ...cloth }),
       Back: backOf
         ? new MeshStandardMaterial({ map: backOf, color: dim, ...cloth })
         : new MeshStandardMaterial({ color: new Color(tone.body).multiply(dim), ...cloth }),
       Body: new MeshStandardMaterial({ color: new Color(tone.body).multiply(dim), ...cloth }),
-      Cord: new MeshStandardMaterial({ color: new Color(tone.cord).multiplyScalar(tone.dim), ...cloth }),
+      Cord: new MeshStandardMaterial({ color: new Color(tone.cord).multiplyScalar(tone.dim), roughness: 0.9, vertexColors: true }),
+      Trim: new MeshStandardMaterial({ color: "#b9bcc1", roughness: 0.3, metalness: 0.9 }),
+      Label: new MeshStandardMaterial({ map: label, color: "#c8c8c8", roughness: 0.7, side: DoubleSide, vertexColors: true }),
+      NeckLabel: new MeshStandardMaterial({ color: "#0b259a", roughness: 0.7, side: DoubleSide }),
       HangerWood: new MeshStandardMaterial({ map: wood, color: "#c9a27a", roughness: 0.5 }),
       HangerMetal: new MeshStandardMaterial({ color: "#9a9da1", roughness: 0.35, metalness: 0.9 }),
     };
-  }, [front, backOf, wood, color]);
+  }, [front, backOf, wood, relief, label, kind, color]);
 }
 
 function Garment({ item, home }: { item: RackItem; home: [number, number, number] }) {
@@ -264,4 +288,5 @@ export function ApparelZone() {
 
 useGLTF.preload("/models/opt/tee.glb");
 useGLTF.preload("/models/opt/hoodie.glb");
+useTexture.preload(DETAIL_URLS);
 useTexture.preload([...new Set(RACK.flat().flatMap((item) => frontUrls(item.collection, item.kind, item.color)))]);
