@@ -35,6 +35,7 @@ const OUT = join(APP, "public", "models", "opt");
  * drop:  node names removed before joining (e.g. material-preview spheres)
  * ratio: target share of triangles kept (1 = no simplification)
  * error: max simplification error, relative to mesh extent
+ * draco: options for the Draco pass, where its defaults are too coarse
  * tex / data: max texture edge for base colour / data maps
  */
 const MODELS = {
@@ -57,10 +58,10 @@ const MODELS = {
   paper_bag: { ratio: 1 },
   turntable: { ratio: 1 },
   // Apparel wall: eight garments, seen whole in the garment viewer.
-  // Purchased models, decimated and re-mapped by scripts/blender/garment_obj.py;
-  // the scene supplies the fabric and wood textures.
+  // The tee: a purchased model, decimated and re-mapped by scripts/blender/garment_obj.py;
+  // the hoodie: cut and hung by scripts/blender/hoodie.py. The scene supplies the textures.
   tee: { ratio: 1 },
-  hoodie: { ratio: 1 },
+  hoodie: { ratio: 1, draco: { quantizeTexcoord: 14 } }, // finer, or the prints' straight lines wobble
 };
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
@@ -123,7 +124,7 @@ for (const name of names) {
   // keepAttributes: the scene assigns its own textures to some materials
   // (e.g. the record label), so UVs that look unused here must survive —
   // dropping them makes those shaders produce NaN (black frame via bloom).
-  steps.push(prune({ keepAttributes: true }), draco());
+  steps.push(prune({ keepAttributes: true }), draco(cfg.draco));
   await doc.transform(...steps);
   await io.write(out, doc);
 
