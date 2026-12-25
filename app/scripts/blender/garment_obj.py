@@ -3,7 +3,9 @@ Purchased garments on hangers (3D_Objects/Hoodie_OBJ, TShirt_OBJ) -> GLBs
 for the apparel wall.
 
   blender --background --python scripts/blender/garment_obj.py -- \
-      --kind hoodie|tee --src <.obj> --out <kind.glb> [--ratio 0.3]
+      --kind hoodie|tee --src <.obj> --out <kind.glb> --ratio 0.5|0.6
+
+(0.5 for the hoodie, 0.6 for the tee.)
 
 Each OBJ is one garment on a wooden hanger, in centimetres, split in groups.
 This script:
@@ -71,7 +73,19 @@ PRESS = {
 }[args.kind]
 # The pressing fades out over this distance around the area, m.
 PRESS_FADE = 0.07
+# ... but across the garment it has to be gone before the cloth turns the
+# corner to the sides and the sleeves: moved there, it crumples (tee).
+PRESS_FADE_ACROSS = {"tee": 0.035, "hoodie": 0.07}[args.kind]
+# The hoodie's panels are separate pieces that only meet at their seams. The
+# cloth stays put within SEAM_CLEAR of one and fades in over SEAM_FADE: a
+# panel pressed at its edge leaves the sleeve behind and the seam gapes.
+SEAM_TOUCH = 0.008
+SEAM_CLEAR = 0.008
+SEAM_FADE = 0.04
+# Folds of front and back can touch in the middle; seams are further out, m.
+SEAM_FROM = 0.1
 PRESS_ROUNDS = 2500
+SPREAD_ROUNDS = 60
 # The cloth within this distance of the hanger is left as it hangs, m.
 HANGER_CLEAR = 0.012
 HANGER_FADE = 0.03
@@ -140,6 +154,21 @@ box_src = panel or cloth_parts[0]
 bx = [v.co.x for v in box_src.data.vertices]
 bz = [v.co.z for v in box_src.data.vertices]
 box = {"x0": min(bx), "x1": max(bx), "top": max(bz), "bottom": min(bz)}
+
+# Where the panels meet each other and the sleeves (the hood and the pocket
+# only lie on them), found before the pieces become one mesh.
+seams = []
+if panel:
+    panels = [o for o in cloth_parts if kind_of[o.name][0] in ("Front", "Back")]
+    sewn = [*panels, *(o for o in cloth_parts if "Sleeve" in o.name)]
+    for o in panels:
+        others = [v.co for q in sewn if q is not o for v in q.data.vertices]
+        tree = KDTree(len(others))
+        for i, c in enumerate(others):
+            tree.insert(c, i)
+        tree.balance()
+        seams += [v.co.copy() for v in o.data.vertices if abs(v.co.x) > SEAM_FROM and tree.find(v.co)[2] < SEAM_TOUCH]
+    print(f"SEAMS {len(seams)} points")
 
 cloth = join(cloth_parts, args.kind.capitalize())
 hanger = join(hanger_parts, "Hanger")
@@ -217,7 +246,7 @@ for f in bm.faces:
     for v in f.verts:
         dx = max(abs(v.co.x) - half, 0)
         dz = max(v.co.z - (box["top"] - z0), (box["top"] - z1) - v.co.z, 0)
-        t = min(math.hypot(dx, dz) / PRESS_FADE, 1)
+        t = min(math.hypot(dx / PRESS_FADE_ACROSS, dz / PRESS_FADE), 1)
         weight[v.index] = max(weight[v.index], 1 - t * t * (3 - 2 * t))
 inside = weight > 0
 # Not where the cloth lies on the hanger: flattened there, the wood would
@@ -230,6 +259,15 @@ for v in bm.verts:
     if weight[v.index] > 0:
         t = min(max((wood_tree.find(v.co)[2] - HANGER_CLEAR) / HANGER_FADE, 0), 1)
         weight[v.index] *= t * t * (3 - 2 * t)
+if seams:
+    seam_tree = KDTree(len(seams))
+    for i, c in enumerate(seams):
+        seam_tree.insert(c, i)
+    seam_tree.balance()
+    for v in bm.verts:
+        if weight[v.index] > 0:
+            t = min(max((seam_tree.find(v.co)[2] - SEAM_CLEAR) / SEAM_FADE, 0), 1)
+            weight[v.index] *= t * t * (3 - 2 * t)
 ei = np.array([e.verts[0].index for e in bm.edges])
 ej = np.array([e.verts[1].index for e in bm.edges])
 count = np.maximum(np.bincount(ei, minlength=n) + np.bincount(ej, minlength=n), 1)
@@ -237,6 +275,15 @@ y = co[:, 1].copy()
 for _ in range(PRESS_ROUNDS):
     mean = (np.bincount(ei, weights=y[ej], minlength=n) + np.bincount(ej, weights=y[ei], minlength=n)) / count
     y += weight * 0.6 * (mean - y)
+# A fold that hung over itself is still doubled up once its depth is gone, and
+# shows as a dark nick: spread the cloth evenly in its plane too. Only well
+# inside the area: pulled down from the shoulders, it would bare the hanger.
+well = np.clip(weight * 2 - 1, 0, 1)
+flat = co[:, [0, 2]].copy()
+for _ in range(SPREAD_ROUNDS):
+    for k in (0, 1):
+        mean = (np.bincount(ei, weights=flat[ej, k], minlength=n) + np.bincount(ej, weights=flat[ei, k], minlength=n)) / count
+        flat[:, k] += well * 0.6 * (mean - flat[:, k])
 # Relaxed all the way, front and back would meet in the middle. Each side is
 # set back as a flat plateau, fading out with the weight, at the depth its
 # outermost folds hung at: nothing from the other side can poke through it.
@@ -262,6 +309,7 @@ for v in riders:
     ride[v] = moved[index] if dist < 0.04 else 0.0
 for v in bm.verts:
     v.co.y += ride[v] if v in ride else moved[v.index]
+    v.co.x, v.co.z = flat[v.index]
 bm.normal_update()
 
 # Only the cloth of the print areas, seen from outside, takes the print:
