@@ -186,8 +186,7 @@ function buildTruck(base: BufferGeometry, axle: BufferGeometry, scale: number, e
   // The kingpin to the front.
   const loose = splitBushings(atEnd(axle, end, stand))[1];
   loose.computeBoundingBox();
-  const turned = middle(loose).z < middle(atEnd(base, end, stand)).z;
-  if (turned) stand.premultiply(new Matrix4().makeRotationY(Math.PI));
+  if (middle(loose).z < middle(atEnd(base, end, stand)).z) stand.premultiply(new Matrix4().makeRotationY(Math.PI));
   const box = atEnd(base, end, stand).boundingBox!.union(atEnd(axle, end, stand).boundingBox!);
   const c = box.getCenter(new Vector3());
   stand.premultiply(new Matrix4().makeTranslation(-c.x, -box.min.y, -c.z));
@@ -213,9 +212,8 @@ function buildTruck(base: BufferGeometry, axle: BufferGeometry, scale: number, e
   for (let i = 0; i < b.count; i++) if (Math.abs(b.getX(i)) > 0.022) top = Math.max(top, b.getY(i));
   const solid = new Mesh(plate, new MeshStandardMaterial({ side: DoubleSide }));
   const slopes = [1, -1].flatMap((dir) => printOn(solid, "rectangle", SLOPE_WIDTH, new Vector3(0, top + 0.0072, dir * 0.1), new Vector3(dir, 0, 0), new Vector3(0, 1, 0)) ?? []);
-  // Seen from over the plate they read along the board, the same way as its graphic.
-  const way = turned ? -1 : 1;
-  const sides = [1, -1].flatMap((side) => printOn(solid, "framed", SIDE_MARK.width, new Vector3(side * SIDE_MARK.x, 0.1, 0), new Vector3(0, 0, way), new Vector3(way, 0, 0)) ?? []);
+  // Each reads from its own side of the board: turned half round, the far one is upright again.
+  const sides = [1, -1].flatMap((side) => printOn(solid, "framed", SIDE_MARK.width, new Vector3(side * SIDE_MARK.x, 0.1, 0), new Vector3(0, 0, side), new Vector3(side, 0, 0)) ?? []);
   const marks = [...slopes, ...sides];
   return { plate, hanger, bushings, fittings: mergeGeometries(fittings), marks: marks.length ? mergeGeometries(marks) : new BufferGeometry(), place: stand.invert() };
 }
