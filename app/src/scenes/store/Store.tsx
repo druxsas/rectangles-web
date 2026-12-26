@@ -15,6 +15,7 @@ import { BackHalo } from "@/scenes/store/BackHalo";
 import { RaisedSign } from "@/scenes/store/RaisedSign";
 import { perforatedTexture } from "@/scenes/store/perforated";
 import { Stickers } from "@/scenes/store/Stickers";
+import { MusicParts } from "@/scenes/store/MusicParts";
 import { RecordCrate } from "@/scenes/store/RecordCrate";
 import { useListening } from "@/stores/listening";
 import { Deck, WALL_DECKS } from "@/scenes/store/DeckArt";
@@ -454,6 +455,8 @@ function MusicZone() {
         <meshStandardMaterial color="#1c120c" roughness={0.6} />
       </mesh>
       <RecordCrate position={[wallX - 0.47, 0.48, cz - 1.2]} rotation={[0, -Math.PI / 2 - 0.12, 0]} />
+      {/* Over it, the records and what they need */}
+      <MusicParts />
       {/* Somebody's own board, left against the back wall past the records: tail on the floor, nose on the wall */}
       <group position={[4.75, 0, -HALF_D + 0.23]} rotation={[0, 0.14, 0]}>
         <group rotation={[-Math.PI / 2 - 0.22, 0, 0]} position={[0, 0.02, 0]}>

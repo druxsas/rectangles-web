@@ -67,8 +67,9 @@ export const KEYFRAMES: Keyframe[] = [
     id: "music",
     title: "Music",
     body: "A turntable between two towers. Click or tap it to pick what plays.",
-    position: [2.9, 1.45, -1],
-    lookAt: [5.65, 1.05, -1],
+    // Room on the left for the records' panel.
+    position: [2.55, 1.5, -1.4],
+    lookAt: [5.65, 1.32, -1.4],
     fov: 50,
     phone: { position: [3, 1.2, -1], lookAt: [5.65, 0.65, -1], span: 1.75 },
   },
