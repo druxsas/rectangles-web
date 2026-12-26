@@ -1,4 +1,5 @@
 import "@/canvas/retryDownloads";
+import { printWheels } from "@/scenes/store/wheelPrint";
 import { BackSide, BufferGeometry, Color, FrontSide, MeshStandardMaterial, SRGBColorSpace, TextureLoader, Vector3, type Mesh, type Object3D } from "three";
 
 /**
@@ -211,6 +212,11 @@ export function deckParts(root: Object3D): DeckPart[] {
       twin.userData = { ...mesh.userData, side: 1 };
       mesh.parent!.add(twin);
       meshes.push(twin);
+      // The shop's mark on the outer faces.
+      if (name === "Wheels") {
+        printWheels(mesh, -1);
+        printWheels(twin, 1);
+      }
     }
     parts.push({ mesh, name, offset: new Vector3((spread.x ?? 0) * ((mesh.userData.side as number | undefined) ?? 0), 0, spread.z) });
   }

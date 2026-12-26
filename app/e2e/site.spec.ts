@@ -114,7 +114,7 @@ test.describe("without WebGL", () => {
   };
 
   for (const [device, width, height] of [["a computer", 1280, 720], ["a phone", 390, 844]] as const)
-    test(`the store still sells on ${device}: browse, bag, check out`, async ({ page }) => {
+    test(`the store still sells on ${device}: browse, fill the cart, check out`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       let sent: { name: string; email: string; lines: unknown[] } | undefined;
       await page.route("**/api/orders", (route) => {
@@ -222,7 +222,7 @@ test.describe("without WebGL", () => {
         for (const file of ["card", "main", "main-2", "main-3", "main-4"]) expect((await request.get(`/shop/p/${c}-${kind}-${file}.jpg`)).ok()).toBe(true);
   });
 
-  test("an order that fails says so and keeps the bag", async ({ page }) => {
+  test("an order that fails says so and keeps the cart", async ({ page }) => {
     await page.route("**/api/orders", (route) => route.fulfill({ status: 429, json: { error: "rate_limited" } }));
     const store = await fill(page);
     await store.locator('button[type="submit"]').click();

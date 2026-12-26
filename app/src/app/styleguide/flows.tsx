@@ -146,6 +146,21 @@ const FLOWS: Flow[] = [
     kept: "Saved setups: this browser, and the link. The purchase: your receipt and your profile.",
   },
   {
+    id: "flow-parts",
+    title: "Look at a part and buy it",
+    stop: "04 Skate",
+    anchor: "skate",
+    intro: "The panel beside the boards has what the online store sells for skating besides completes: a bare deck, grip tape, trucks and wheels.",
+    steps: [
+      ["Go to the panel", "It is to the left of the boards. On a phone, See the parts takes you there and Back to the boards returns."],
+      ["Pick a part", "Click it. It floats in front of you; drag, or use the arrows and the zoom beside it, to see it from every side."],
+      ["Add to cart", "The price pill under the part. Add another to take more than one."],
+      ["Watch the count", "The cart in the navigation says how many items you carry, from anywhere in the shop. Click it to walk to the counter with the cart open."],
+    ],
+    result: "The part in your cart, the same product the online store lists.",
+    kept: "The cart lasts for this visit. The purchase: your receipt and your profile.",
+  },
+  {
     id: "flow-music",
     title: "Play music",
     stop: "05 Music",

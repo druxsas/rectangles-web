@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { SavedSetup } from "@/stores/deckViewer";
+import { SWATCH, TRUCK_FINISHES, WHEEL_COLORS, type Finish, type SavedSetup } from "@/stores/deckViewer";
 
 /**
  * Rectangle's demo store — catalog + cart + in-iMac navigation.
@@ -44,6 +44,14 @@ export type Product = {
   /** Kept for the 3D iMac screen art. */
   accent: string;
 };
+
+/** The finishes of the custom setups, sold by themselves too: one picture each, in the same order (scripts/build-store-shots.mjs). */
+const finishes = (id: string, list: Finish[]) => ({
+  image: `/shop/p/${id}-card.jpg`,
+  gallery: list.map((_, i) => `/shop/p/${id}-main${i ? `-${i + 1}` : ""}.jpg`),
+  colors: list.map((f) => ({ id: f.id, label: f.label, swatch: SWATCH[f.id] ?? f.color })),
+  colorShots: Object.fromEntries(list.map((f, i) => [f.id, i])),
+});
 
 export const PRODUCTS: Product[] = [
   {
@@ -118,13 +126,12 @@ export const PRODUCTS: Product[] = [
     id: "ivory-wheels",
     collection: "skate",
     index: "06",
-    title: "Ivory Wheels — 53 mm",
-    shortTitle: "Ivory Wheels 53 mm",
+    title: "Rectangle's Wheels — 53 mm",
+    shortTitle: "Rectangle's Wheels",
     price: 28,
     tagline: "Set of four. Hard enough for the street, quiet enough for the shop floor.",
-    details: ["53 mm / 99A", "Set of 4", "Ivory urethane", "Printed frame mark"],
-    image: "/shop/p/ivory-wheels-card.jpg",
-    gallery: ["/shop/p/ivory-wheels-main.jpg"],
+    details: ["53 mm / 99A", "Set of 4", "Cast urethane, ivory or in colour", "Printed frame mark"],
+    ...finishes("ivory-wheels", WHEEL_COLORS),
     accent: "#2a2622",
   },
   {
@@ -215,13 +222,12 @@ export const PRODUCTS: Product[] = [
     id: "raw-trucks",
     collection: "skate",
     index: "13",
-    title: "Raw Silver Trucks",
-    shortTitle: "Raw Silver Trucks",
+    title: "Rectangle's Trucks",
+    shortTitle: "Rectangle's Trucks",
     price: 42,
-    tagline: "A pair of raw aluminium trucks. No paint to chip, nothing to hide.",
-    details: ["5.25\" hanger, 8.25\" axle", "Sold as a pair", "Raw cast aluminium", "Bushings and pivot cups installed"],
-    image: "/shop/p/raw-trucks-card.jpg",
-    gallery: ["/shop/p/raw-trucks-main.jpg"],
+    tagline: "A pair of cast aluminium trucks. All raw, or with the baseplate in colour.",
+    details: ["5.25\" hanger, 8.25\" axle", "Sold as a pair", "Raw cast aluminium hanger", "Bushings and pivot cups installed"],
+    ...finishes("raw-trucks", TRUCK_FINISHES),
     accent: "#24272b",
   },
   {
@@ -565,6 +571,13 @@ export const useCheckout = create<CheckoutState>()(
 export function productById(id: string | null): Product | undefined {
   if (!id) return undefined;
   return PRODUCTS.find((p) => p.id === id);
+}
+
+/** The picture of a product in the colour of a cart variant ("Black · M"), or its usual one. */
+export function variantImage(p: Product, variant?: string) {
+  const color = p.colors?.find((c) => c.label === variant?.split(" · ")[0]);
+  const shot = color && p.colorShots?.[color.id];
+  return (shot === undefined ? undefined : p.gallery?.[shot]) ?? p.image;
 }
 
 // Screenshot / test aid, like `window.__r3f`: always in dev, `?debug=1` in production.

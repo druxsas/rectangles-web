@@ -9,8 +9,7 @@ import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { PaperBagHQ } from "@/scenes/store/models";
 import { useArcade } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
-import { useDeckViewer } from "@/stores/deckViewer";
-import { useGarmentViewer } from "@/stores/garmentViewer";
+import { onDisplay } from "@/stores/onDisplay";
 import { useListening } from "@/stores/listening";
 import { useScroll } from "@/stores/scroll";
 
@@ -211,8 +210,7 @@ export function PurchaseBag() {
       isOpen ||
       useListening.getState().isOpen ||
       useArcade.getState().cabinet !== null ||
-      useDeckViewer.getState().art !== null ||
-      useGarmentViewer.getState().item !== null;
+      onDisplay() !== null;
     const gone = m.away === 1;
     g.visible = !closeUp && !gone;
     g.position.copy(counterPos).lerp(heldPos, h);

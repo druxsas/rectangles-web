@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { scrollToSection } from "@/components/smooth-scroll";
 import overlay from "@/lib/overlay.json";
+import { CartIcon } from "@/components/cart-icon";
+import { viewCartOnImac } from "@/components/skate/displayControls";
 import { SoundButton } from "@/components/shop-sound";
 import { SITE_VERSION } from "@/lib/version";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
@@ -17,7 +19,8 @@ import { useTravel } from "@/stores/travel";
  * - Left: logo (back to the facade).
  * - Desktop: section jumps that glide (via Lenis) to the matching stop.
  * - Phones and upright tablets: the same items inside a hamburger menu (full-screen sheet).
- * - Right: version tag.
+ * - Right: the cart with how many items are in it (it opens on the counter
+ *   iMac), and the version tag.
  *
  * The bag handoff and the way out are never menu items — they're reached by
  * completing the demo checkout on the iMac. Once there is an order, a
@@ -32,17 +35,34 @@ import { useTravel } from "@/stores/travel";
 const ITEMS = KEYFRAMES.map((kf, i) => ({ ...kf, index: i })).filter((kf) => !HIDDEN_IN_MENU.has(kf.id));
 
 /** What the visitor carries after a purchase: takes it out, or puts it away. */
-function CarryButton({ label, out, onClick }: { label: string; out: boolean; onClick: () => void }) {
+function CarryButton({ label, out, onClick, className = "" }: { label: string; out: boolean; onClick: () => void; className?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={out}
       data-cursor="hover"
-      className="px-2.5 md:px-3 font-mono text-mono-sm uppercase tracking-wide"
+      className={`px-2.5 md:px-3 font-mono text-mono-sm uppercase tracking-wide ${className}`}
       style={{ height: 30, borderRadius: 15, border: "1px solid rgba(247,247,243,.45)", color: "#f7f7f3" }}
     >
       {label}
+    </button>
+  );
+}
+
+/** The cart, from anywhere in the shop, with a count of what is in it. */
+function CartButton({ onClick }: { onClick: () => void }) {
+  const items = useCheckout((s) => s.cart.reduce((n, c) => n + c.qty, 0));
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-cursor="hover"
+      aria-label={items === 0 ? "Cart, empty" : `Cart, ${items} ${items === 1 ? "item" : "items"}`}
+      className="relative flex shrink-0 items-center justify-center -my-1.5"
+      style={{ width: 40, height: 44, color: "#f7f7f3" }}
+    >
+      <CartIcon items={items} />
     </button>
   );
 }
@@ -109,8 +129,9 @@ export function SiteNav() {
                   className="px-1 xl:px-2.5 py-1.5 tracking-wide transition-opacity"
                   style={{ color: active ? "#f7f7f3" : "#c8cacf" }}
                 >
-                  <span style={{ color: active ? overlay.text.cobalt : overlay.text.muted }}>{String(n + 1).padStart(2, "0")}</span>
-                  <span className="ml-1.5">{kf.id}</span>
+                  {/* No room for the numbers on the narrowest of these. */}
+                  <span className="hidden xl:inline mr-1.5" style={{ color: active ? overlay.text.cobalt : overlay.text.muted }}>{String(n + 1).padStart(2, "0")}</span>
+                  <span>{kf.id}</span>
                 </button>
               </li>
             );
@@ -120,8 +141,15 @@ export function SiteNav() {
         {/* Right cluster */}
         <div className="flex items-center gap-1.5 min-[390px]:gap-2 md:gap-4 lg:gap-2 xl:gap-4 pointer-events-auto relative z-10">
           {/* After a demo purchase: the receipt, from anywhere in the shop */}
-          {hasOrder && <CarryButton label="Receipt" out={receiptOut} onClick={toggleReceipt} />}
+          {/* On a phone, with the bag in hand too, it moves to the menu: there is no room for both. */}
+          {hasOrder && <CarryButton label="Receipt" out={receiptOut} onClick={toggleReceipt} className={bagInHand ? "hidden sm:block" : ""} />}
           {bagInHand && <CarryButton label="Bag" out={!bagAway} onClick={toggleBag} />}
+          <CartButton
+            onClick={() => {
+              setOpen(false);
+              viewCartOnImac();
+            }}
+          />
           <SoundButton size={30} className="hidden lg:flex" />
           {/* Always there: a visitor with a profile signs in from here on any device. */}
                       <button
@@ -236,6 +264,21 @@ export function SiteNav() {
             {handle ? `Profile · ${handle}` : hasOrder || signedIn ? "Profile" : "Sign in"}
           </button>
           <SoundButton size={44} tabIndex={open ? 0 : -1} />
+          {hasOrder && bagInHand && (
+            <button
+              type="button"
+              tabIndex={open ? 0 : -1}
+              onClick={() => {
+                setOpen(false);
+                toggleReceipt();
+              }}
+              aria-pressed={receiptOut}
+              className="sm:hidden font-mono text-mono-sm uppercase tracking-wide"
+              style={{ height: 40, padding: "0 16px", borderRadius: 20, border: "1px solid rgba(247,247,243,.45)", color: "#f7f7f3" }}
+            >
+              Receipt
+            </button>
+          )}
         </div>
         <p className="font-mono text-mono-sm uppercase mt-10" style={{ color: overlay.text.muted }}>
           Rectangle&apos;s · {SITE_VERSION}

@@ -7,12 +7,14 @@ import { isInside } from "@/canvas/lookAround";
 import { Deck, type DeckArtName } from "@/scenes/store/DeckArt";
 import { DeckBackdrop, scrimMaterial } from "@/scenes/store/deckBackdrop";
 import { deckParts, markGrip, tintPart, type DeckPart } from "@/scenes/store/deckParts";
-import { DECK_FOV, DECK_SECONDS, displayFrame, framing, SHOTS, stageView, widestView, type StageKind } from "@/scenes/store/deckPose";
+import { DECK_FOV, DECK_SECONDS, displayFrame, floatOf, framing, SHOTS, sideOf, stageView, widestView, type StageKind } from "@/scenes/store/deckPose";
 import { useArcade } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
 import { deckSpin, deckTop, gripMark, rollDeck, truckFinish, useDeckViewer, useZoom, wheelColor } from "@/stores/deckViewer";
 import { rackGarments, useGarmentViewer } from "@/stores/garmentViewer";
 import { useListening } from "@/stores/listening";
+import { onDisplay } from "@/stores/onDisplay";
+import { panelParts, partKey, usePartViewer } from "@/stores/partViewer";
 import { useScroll } from "@/stores/scroll";
 
 /**
@@ -32,8 +34,6 @@ const HOVER_LIFT = 0.06;
 const AUTO_SPIN = 0.5;
 /** Turn speed of a piece while an arrow of the turn pad is held, rad/s. */
 const PUSH_SPIN = 2.2;
-/** How far a piece on display bobs up and down, m. */
-const FLOAT = 0.012;
 /** The end of the model that hangs uppermost on the wall, along its own y: the nose. */
 const NOSE = 1 as 1 | -1;
 /** Time the complete takes to come apart, s. */
@@ -45,11 +45,10 @@ const wallDecks = new Map<DeckArtName, Group>();
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-/** Something else has the camera (store, playlist, cabinet, a deck or garment on display). */
+/** Something else has the camera (store, playlist, cabinet, a piece on display). */
 export function busy() {
   return (
-    useDeckViewer.getState().art !== null ||
-    useGarmentViewer.getState().item !== null ||
+    onDisplay() !== null ||
     useCheckout.getState().isOpen ||
     useListening.getState().isOpen ||
     useArcade.getState().cabinet !== null
@@ -63,8 +62,8 @@ const ON_WALL = new Quaternion();
  * Moves a piece between its place on a wall and the display: `outer` flies
  * from `home` to where the display floats (deckPose.ts) while `turn`
  * follows the visitor's drag (`deckSpin`), then both go back. Shared by the
- * decks and the garments on the apparel wall (Apparel.tsx). `side` is the
- * way the wall faces along x (+1 the skate wall, −1 the apparel wall).
+ * decks, the garments on the apparel wall (Apparel.tsx) and the parts panel
+ * (SkateParts.tsx).
  * Returns a setter for "the pointer is over it" (the piece leans out).
  */
 export function useDisplayMotion(
@@ -75,7 +74,7 @@ export function useDisplayMotion(
   isSelected: () => boolean,
 ) {
   const anim = useRef<Motion>({ t: 0, hover: 0, hovered: false, q: new Quaternion() });
-  const side = kind === "deck" ? 1 : -1;
+  const side = sideOf(kind);
   const reducedMotion = useMemo(
     () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     [],
@@ -126,7 +125,7 @@ export function useDisplayMotion(
     const w = ease(a.t);
     g.position.set(
       MathUtils.lerp(home[0] + a.hover * HOVER_LIFT * side, view.x, w),
-      MathUtils.lerp(home[1], view.y + (reducedMotion ? 0 : Math.sin(state.clock.elapsedTime * 1.3) * FLOAT), w),
+      MathUtils.lerp(home[1], view.y + (reducedMotion ? 0 : Math.sin(state.clock.elapsedTime * 1.3) * floatOf(kind)), w),
       MathUtils.lerp(home[2], view.z, w),
     );
     s.quaternion.copy(a.q);
@@ -234,7 +233,7 @@ export function WallDeck({ art, home }: { art: DeckArtName; home: [number, numbe
  * the number of lights in the scene constant: no shader rebuild when a
  * display opens, no extra per-pixel cost while it is closed.
  *
- * For a deck the light simply swings round from the wall. The apparel wall
+ * For a deck or a part the light simply swings round from the wall. The apparel wall
  * is across the shop, so there it goes dark, moves, and comes up again
  * instead of sweeping through the room.
  */
@@ -274,10 +273,11 @@ export function DeckStage({ glowAt }: { glowAt: [number, number, number] }) {
     if (!l || !m) return;
     const art = useDeckViewer.getState().art;
     const garment = useGarmentViewer.getState().item;
-    const piece = art ?? garment;
+    const { item: part, unit } = usePartViewer.getState();
+    const piece = art ?? garment ?? (part && partKey(part, unit));
     const target = piece !== null ? 1 : 0;
     if (st.amount === target && target === 0 && !m.visible) return;
-    if (piece !== null) st.kind = art !== null ? "deck" : "garment";
+    st.kind = onDisplay() ?? st.kind;
     const aspect = state.size.width / state.size.height;
     // Closer to the trucks or the wheels while they are being changed, and as close as the visitor asks.
     const { closeUp, exploded } = useDeckViewer.getState();
@@ -291,8 +291,7 @@ export function DeckStage({ glowAt }: { glowAt: [number, number, number] }) {
     framing.height += (st.height - framing.height) * k;
     framing.zoom += (zoom - framing.zoom) * (reducedMotion ? 1 : 1 - Math.exp(-9 * dt));
     framing.turn.slerp(deckSpin.q, 1 - Math.exp(-16 * dt));
-    // Which way the piece faces: the skate wall looks toward +x, the apparel wall toward −x.
-    const side = st.kind === "deck" ? 1 : -1;
+    const side = sideOf(st.kind);
 
     // A new piece (or a resized window): take the out-of-focus picture of
     // the shop from where the camera is heading, without that piece.
@@ -300,7 +299,7 @@ export function DeckStage({ glowAt }: { glowAt: [number, number, number] }) {
     const key = piece === null ? "" : `${piece}:${state.size.width}x${state.size.height}:${frame.top}-${frame.bottom}-${frame.x}`;
     if (piece !== null && key !== st.pictured) {
       st.pictured = key;
-      const lifted = art !== null ? wallDecks.get(art) : rackGarments.get(piece);
+      const lifted = art !== null ? wallDecks.get(art) : part !== null ? panelParts.get(piece) : rackGarments.get(piece);
       backdrop.capture(state.gl, state.scene, state.camera, widestView(st.kind, aspect), DECK_FOV, aspect, [m, lifted]);
     }
     const view = stageView(st.kind, aspect);
@@ -310,7 +309,7 @@ export function DeckStage({ glowAt }: { glowAt: [number, number, number] }) {
     const w = ease(st.amount);
 
     keyPos.set(KEY.offset.x * side, KEY.offset.y, KEY.offset.z).add(view.deck);
-    if (st.kind === "deck") {
+    if (st.kind !== "garment") {
       l.position.lerpVectors(home, keyPos, w);
       l.color.lerpColors(GLOW.color, KEY.color, w);
       l.intensity = MathUtils.lerp(GLOW.intensity, KEY.intensity, w);

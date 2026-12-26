@@ -7,12 +7,12 @@ import { applyStorePage, DIVE_FILL, sceneBlur, UNZOOM_SECONDS, ZOOM_SECONDS } fr
 import { setScrollLocked } from "@/components/smooth-scroll";
 import { ARROW_DEG, MAX_DEG, isInside, pointer, useLook } from "@/canvas/lookAround";
 import { SCREEN, screenFrame } from "@/scenes/store/imacPose";
-import { DECK_FOV, DECK_SECONDS, stageView } from "@/scenes/store/deckPose";
+import { DECK_FOV, DECK_SECONDS, stageView, PARTS } from "@/scenes/store/deckPose";
 import { DOOR_CLEAR, DOOR_PASS, KEYFRAMES, type Keyframe } from "@/scenes/store/keyframes";
 import { CABINETS, useArcade } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
-import { useDeckViewer } from "@/stores/deckViewer";
-import { useGarmentViewer } from "@/stores/garmentViewer";
+import { onDisplay, type StageKind } from "@/stores/onDisplay";
+import { usePartViewer } from "@/stores/partViewer";
 import { useListening } from "@/stores/listening";
 import { useScroll } from "@/stores/scroll";
 import { useQuality } from "@/canvas/quality";
@@ -100,6 +100,13 @@ const ARCADE = { x: -4.34, y: 1.92, lookX: -5.6, lookY: 1.2 };
 const arcadePos = new Vector3();
 const arcadeLook = new Vector3();
 
+/** In front of the parts panel: `span` metres fill the width, and the panel stands `low` (a share of the height) above the middle, clear of the caption. */
+const ASIDE_SECONDS = 0.9;
+const ASIDE = { x: -5.93, y: 1.82, span: 1.95, low: 0.1 };
+const SKATE = KEYFRAMES.findIndex((k) => k.id === "skate");
+const asidePos = new Vector3();
+const asideLook = new Vector3();
+
 /** Field of view used when looking at the iMac display. */
 const SCREEN_FOV = 34;
 /** Share of the viewport the display should fill — leaves the bezel visible. */
@@ -144,7 +151,9 @@ type RigState = {
   arcadeZ: number;
   /** 0 walking → 1 looking at a piece on display (deck or garment, see deckPose.ts). */
   deck: number;
-  deckKind: "deck" | "garment";
+  deckKind: StageKind;
+  /** 0 at the stop → 1 over at the parts panel. */
+  aside: number;
 };
 
 /** Keyframe fovs are authored for a 16:10 desktop viewport. */
@@ -281,10 +290,10 @@ function step(
   const listening = useListening.getState().isOpen;
   const cabinet = useArcade.getState().cabinet;
   const playing = cabinet !== null;
-  // A piece on display: a deck off the skate wall or a garment off the apparel wall.
-  const viewingGarment = useGarmentViewer.getState().item !== null;
-  const viewingDeck = useDeckViewer.getState().art !== null || viewingGarment;
-  if (viewingDeck) rig.deckKind = viewingGarment ? "garment" : "deck";
+  // A piece on display: a deck, a garment or a part off its wall.
+  const piece = onDisplay();
+  const viewingDeck = piece !== null;
+  if (piece) rig.deckKind = piece;
   const open0 = useCheckout.getState().isOpen || listening || playing || viewingDeck;
   const yawTarget =
     pointer.active && isInside(stop) && !open0
@@ -294,6 +303,18 @@ function step(
   if (Math.abs(rig.yaw) > 1e-4) {
     lookDir.copy(pathLook).sub(pathPos).applyAxisAngle(WORLD_UP, rig.yaw);
     pathLook.copy(pathPos).add(lookDir);
+  }
+
+  // --- At the Skate stop, over to the parts panel (narrow screens) and back
+  const parts = usePartViewer.getState();
+  if (parts.aside && Math.abs(stop - SKATE) > 0.3) parts.setAside(false);
+  rig.aside = reducedMotion ? Number(parts.aside) : MathUtils.clamp(rig.aside + Math.sign(Number(parts.aside) - rig.aside) * (dt / ASIDE_SECONDS), 0, 1);
+  if (rig.aside > 0) {
+    const across = ease(rig.aside);
+    // As far back as it takes for the panel to fit the width.
+    const back = ASIDE.span / (2 * Math.tan(MathUtils.degToRad(pathFov / 2)) * aspect);
+    pathPos.lerp(asidePos.set(ASIDE.x + back, ASIDE.y, PARTS.z), across);
+    pathLook.lerp(asideLook.set(ASIDE.x, ASIDE.y - ASIDE.low * (ASIDE.span / aspect), PARTS.z), across);
   }
 
   // --- Shopping blend
@@ -409,6 +430,7 @@ export function CameraRig() {
     arcadeZ: 0,
     deck: 0,
     deckKind: "deck",
+    aside: 0,
     locked: false,
     yaw: 0,
     traveling: false,

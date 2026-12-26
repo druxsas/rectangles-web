@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
+import type { StageKind } from "@/stores/onDisplay";
 import { deckSpin, nudgeDeck, useZoom, ZOOM } from "@/stores/deckViewer";
 
 /**
@@ -42,7 +43,7 @@ function Zoom({ tabIndex }: { tabIndex: number }) {
 }
 
 /** The controls beside a piece on display, top to bottom: what only this piece has (`children`), the zoom and the turn pad. */
-export function DisplayControls({ children, ...pad }: { piece: "deck" | "garment"; tabIndex: number; onStraighten: () => void; children?: ReactNode }) {
+export function DisplayControls({ children, ...pad }: { piece: StageKind; tabIndex: number; onStraighten: () => void; children?: ReactNode }) {
   return (
     <div className="deck-side">
       {children}
@@ -52,7 +53,7 @@ export function DisplayControls({ children, ...pad }: { piece: "deck" | "garment
   );
 }
 
-function TurnPad({ piece, tabIndex, onStraighten }: { piece: "deck" | "garment"; tabIndex: number; onStraighten: () => void }) {
+function TurnPad({ piece, tabIndex, onStraighten }: { piece: StageKind; tabIndex: number; onStraighten: () => void }) {
   const timer = useRef(0);
   const stop = () => {
     window.clearTimeout(timer.current);
@@ -74,14 +75,14 @@ function TurnPad({ piece, tabIndex, onStraighten }: { piece: "deck" | "garment";
 
   return (
     <div className={piece === "garment" ? "deck-pad deck-pad-row" : "deck-pad"} role="group" aria-label={`Turn the ${piece}`} onContextMenu={(e) => e.preventDefault()}>
-      {ARROWS.filter(([, , , down]) => piece === "deck" || down === 0).map(([label, area, across, down, rotate]) => (
+      {ARROWS.filter(([, , , down]) => piece !== "garment" || down === 0).map(([label, area, across, down, rotate]) => (
         <button
           key={label}
           type="button"
           aria-label={label}
           data-cursor="hover"
           tabIndex={tabIndex}
-          style={{ gridArea: piece === "deck" ? area : area.replace("2 /", "1 /") }}
+          style={{ gridArea: piece !== "garment" ? area : area.replace("2 /", "1 /") }}
           onPointerDown={(e) => press(e, across, down)}
           onPointerUp={stop}
           onPointerCancel={stop}
@@ -93,7 +94,7 @@ function TurnPad({ piece, tabIndex, onStraighten }: { piece: "deck" | "garment";
           </svg>
         </button>
       ))}
-      <button type="button" aria-label={piece === "deck" ? "Straighten the deck" : "Face the garment forward"} title={piece === "deck" ? "Straighten" : "Face forward"} data-cursor="hover" tabIndex={tabIndex} style={{ gridArea: piece === "deck" ? "2 / 2" : "1 / 2" }} onClick={onStraighten}>
+      <button type="button" aria-label={piece === "garment" ? "Face the garment forward" : `Straighten the ${piece}`} title={piece === "garment" ? "Face forward" : "Straighten"} data-cursor="hover" tabIndex={tabIndex} style={{ gridArea: piece === "garment" ? "1 / 2" : "2 / 2" }} onClick={onStraighten}>
         <span className="deck-pad-dot" aria-hidden />
       </button>
     </div>

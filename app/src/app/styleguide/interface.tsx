@@ -1,3 +1,4 @@
+import { CartIcon } from "@/components/cart-icon";
 import type { CSSProperties, ReactNode } from "react";
 import { SiteCredit } from "@/components/site-credit";
 import { Label, Section, Specimen } from "./parts";
@@ -138,6 +139,13 @@ export function InterfaceSections() {
             <Pill>Bag</Pill>
             <Pill>Profile</Pill>
             <Pill active>nightshift_01</Pill>
+          </Specimen>
+          <Specimen name="Cart" source="components/cart-icon.tsx" surface="scene">
+            {[0, 3].map((items) => (
+              <span key={items} className="relative flex items-center justify-center" style={{ width: 40, height: 44, color: PAPER }}>
+                <CartIcon items={items} />
+              </span>
+            ))}
           </Specimen>
           <Specimen name="Section jumps" source="components/site-nav.tsx" surface="scene">
             {["facade", "games", "skate"].map((id, i) => (
