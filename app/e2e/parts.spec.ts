@@ -1,0 +1,99 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/** The parts panel beside the skate wall: each piece can be looked at and bought, and the nav's cart keeps count. */
+
+type Debug = {
+  __part: { getState: () => { item: string | null; open: (id: string, unit?: number) => void } };
+  __deckSpin: { q: { x: number; y: number; z: number } };
+  __panelParts: Map<string, unknown>;
+};
+const open = (page: Page, id: string) => page.evaluate((i) => (window as unknown as Debug).__part.getState().open(i), id);
+const item = (page: Page) => page.evaluate(() => (window as unknown as Debug).__part.getState().item);
+const view = (page: Page) => page.locator(".part-view");
+
+async function enter(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await page.goto("/?debug=1");
+  await expect(page.locator(".scene-skeleton")).toHaveCount(0, { timeout: 60_000 });
+}
+
+test("every part is looked at, turned and bought, and the cart counts them", async ({ page }) => {
+  await enter(page, 1280, 720);
+  await expect(page.getByRole("button", { name: "Cart, empty" })).toBeVisible();
+  // One deck, one grip, four pairs of trucks, five sets of wheels.
+  expect(await page.evaluate(() => (window as unknown as Debug).__panelParts.size)).toBe(11);
+  for (const [id, title] of [["black-frame-deck", "Black Frame Deck"], ["classic-grip", "Classic Grip Tape"], ["raw-trucks", "Rectangle's Trucks"], ["ivory-wheels", "Rectangle's Wheels"]]) {
+    await open(page, id);
+    await expect(view(page)).toHaveCSS("opacity", "1");
+    await expect(view(page).getByRole("heading", { name: title })).toBeVisible();
+    await view(page).getByRole("button", { name: /Add to cart/ }).click();
+    await expect(view(page).getByRole("status")).toContainText(`1 × ${title}`);
+    await page.keyboard.press("Escape");
+    expect(await item(page)).toBeNull();
+  }
+  await open(page, "raw-trucks");
+  await expect(view(page)).toHaveCSS("opacity", "1");
+  // Free to turn any way, like a board.
+  for (let i = 0; i < 3; i++) await view(page).getByRole("button", { name: "Turn up" }).click();
+  expect(await page.evaluate(() => Math.abs((window as unknown as Debug).__deckSpin.q.x))).toBeGreaterThan(0.2);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Cart, 4 items" }).click();
+  const store = page.getByRole("heading", { name: "Your cart." }).filter({ visible: true });
+  await expect(store).toBeVisible({ timeout: 15_000 });
+  for (const title of ["Rectangle's Trucks", "Classic Black Grip Tape"]) await expect(page.getByText(title).filter({ visible: true }).first()).toBeVisible();
+});
+
+test("trucks and wheels come in the setups' colours, in the shop and in the online store", async ({ page }) => {
+  await enter(page, 1280, 720);
+  await page.evaluate(() => (window as unknown as Debug).__part.getState().open("raw-trucks", 2));
+  await expect(view(page)).toHaveCSS("opacity", "1");
+  const colours = view(page).getByRole("radiogroup", { name: "Colour" });
+  await expect(colours.getByRole("radio")).toHaveCount(5);
+  // The pair picked up is the red one.
+  await expect(colours.getByRole("radio", { name: "Red" })).toHaveAttribute("aria-checked", "true");
+  await colours.getByRole("radio", { name: "Gold" }).click();
+  await view(page).getByRole("button", { name: /Add to cart/ }).click();
+  await expect(view(page).getByRole("status")).toContainText("Gold");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    const store = (window as unknown as { __checkout: { getState: () => { select: (id: string) => void; open: () => void } } }).__checkout.getState();
+    store.select("raw-trucks");
+    store.open();
+  });
+  const chip = page.getByRole("button", { name: "Gold" }).filter({ visible: true });
+  await expect(chip).toBeVisible({ timeout: 15_000 });
+  await chip.click();
+  await expect(page.getByRole("button", { name: /In cart \(1\)/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Rectangle's Trucks" }).filter({ visible: true }).first()).toHaveAttribute("src", /raw-trucks-main-5/);
+});
+
+for (const [held, width, height] of [["upright", 390, 750], ["on its side", 844, 390]] as const)
+  test(`on a phone ${held} the camera goes over to the parts and back`, async ({ page }) => {
+  await enter(page, width, height);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.locator("#mobile-menu").getByRole("button", { name: /Skate/ }).click();
+  const over = page.getByRole("button", { name: /See the parts/ });
+  await expect(over).toBeVisible();
+  await page.waitForTimeout(3_500);
+  const z = () => page.evaluate(() => (window as unknown as { __r3f: { camera: { position: { z: number } } } }).__r3f.camera.position.z);
+  expect(await z()).toBeLessThan(-1.5);
+  await over.click();
+  await expect.poll(z).toBeGreaterThan(0.3);
+  await page.getByRole("button", { name: "Back to the boards" }).click();
+  await expect.poll(z).toBeLessThan(-1.5);
+});
+
+for (const [width, height] of [[375, 640], [430, 830], [1440, 810]])
+  test(`the parts' controls stay on screen at ${width} × ${height}`, async ({ page }) => {
+    await enter(page, width, height);
+    await open(page, "ivory-wheels");
+    await expect(view(page)).toHaveCSS("opacity", "1");
+    for (const part of [".deck-title", ".deck-pill", ".deck-side", ".deck-close"]) {
+      const box = (await view(page).locator(part).boundingBox())!;
+      expect(box.x, part).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, part).toBeLessThanOrEqual(width);
+      expect(box.y, part).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, part).toBeLessThanOrEqual(height);
+    }
+  });

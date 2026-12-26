@@ -13,6 +13,8 @@ import { useCheckout } from "@/stores/checkout";
 import { useDeckViewer } from "@/stores/deckViewer";
 import { RACK, useGarmentViewer } from "@/stores/garmentViewer";
 import { useListening } from "@/stores/listening";
+import { useOnDisplay } from "@/stores/onDisplay";
+import { PART_IDS, usePartViewer } from "@/stores/partViewer";
 import { useScroll } from "@/stores/scroll";
 
 /**
@@ -37,6 +39,10 @@ type Spot = {
   /** On a wall the invitation is a chip on the top edge of its frame, in these words for a finger. */
   tap?: string;
   chipAt?: [number, number, number];
+  /** Where that chip goes for a finger, if not there. */
+  tapAt?: [number, number, number];
+  /** Shown at its own stop only: another spot already leads there. */
+  hereOnly?: boolean;
   /** Arcade cabinet this ring starts (Games stop only). */
   cabinet?: CabinetId;
 };
@@ -51,10 +57,11 @@ const SPOTS: Spot[] = [
   { stop: "games", label: "Games", at: [-5.84, 1.9, 2.125] },
   // At the Games stop: one ring per cabinet, above its top (clear of the
   // screen and the artwork) — pick one to play.
-  { stop: "games", label: "Play at cabinet 01", action: "Play", cabinet: 0, at: [-5.84, 1.91, 2.55] },
-  { stop: "games", label: "Play at cabinet 02", action: "Play", cabinet: 1, at: [-5.84, 1.91, 1.7] },
+  { stop: "games", label: "Play at cabinet 01", action: "Play", hereOnly: true, cabinet: 0, at: [-5.84, 1.91, 2.55] },
+  { stop: "games", label: "Play at cabinet 02", action: "Play", hereOnly: true, cabinet: 1, at: [-5.84, 1.91, 1.7] },
   // Above the lightbox's frame (its top edge is at 2.87 m), not over a deck.
   { stop: "skate", label: "Take a board off the wall", action: "Pick a board", tap: "Tap a board", chipAt: [-5.75, 2.87, -2.0], run: () => useDeckViewer.getState().open(WALL_DECKS[0][0]), at: [-5.75, 3.0, -2.0] },
+  { stop: "skate", label: "Take a part off the panel", action: "Pick a part", tap: "Tap a part", hereOnly: true, chipAt: [-5.75, 2.87, 0.38], tapAt: [-5.75, 0.78, 0.38], run: () => usePartViewer.getState().open(PART_IDS[0]), at: [-5.75, 3.0, 0.38] },
   { stop: "music", label: "Play the shop playlist", action: "Click to play", at: [5.6, 1.0, -1.0] },
   { stop: "apparel", label: "Take a garment off the wall", action: "Pick a piece", tap: "Tap a piece", chipAt: [5.8, 2.84, 1.6], run: () => useGarmentViewer.getState().open(RACK[0][0].id), at: [5.8, 2.95, 1.6] },
   { stop: "shop", label: "Open the store", at: [IMAC.position[0], IMAC.position[1] + SCREEN.offset[1] + 0.02, IMAC.position[2]] },
@@ -145,17 +152,16 @@ export function Hotspots() {
   const musicOn = useListening((s) => s.playing);
   const playing = useArcade((s) => s.cabinet !== null);
   const openCabinet = useArcade((s) => s.open);
-  const viewingGarment = useGarmentViewer((s) => s.item !== null);
-  const viewingDeck = useDeckViewer((s) => s.art !== null) || viewingGarment;
+  const viewing = useOnDisplay();
   const musicIndex = KEYFRAMES.findIndex((k) => k.id === "music");
 
-  if (shopping || listening || playing || viewingDeck) return null;
+  if (shopping || listening || playing || viewing) return null;
 
   // Touch devices keep the scroll-only walkthrough, with one exception: at
   // each stop with something to pick, a chip says it can be tapped.
   if (!desktop) {
-    const wall = SPOTS.find((s) => s.tap && s.stop === KEYFRAMES[section]?.id);
-    if (wall) return <WallChip spot={wall} text={wall.tap} />;
+    const walls = SPOTS.filter((s) => s.tap && s.stop === KEYFRAMES[section]?.id);
+    if (walls.length) return walls.map((wall) => <WallChip key={wall.label} spot={{ ...wall, chipAt: wall.tapAt ?? wall.chipAt }} text={wall.tap} />);
     if (KEYFRAMES[section]?.id === "games") return <CabinetChips />;
     if (section !== musicIndex) return null;
     return (
@@ -185,11 +191,10 @@ export function Hotspots() {
         // At the current stop only the action rings stay: the iMac (opens
         // the store) and the turntable (opens the playlist).
         if (here && spot.stop !== "shop" && !spot.action) return null;
-        // The cabinet rings only exist at the Games stop.
-        if (spot.cabinet !== undefined && !here) return null;
+        if (spot.hereOnly && !here) return null;
         const acting = here && !!spot.action;
         const pausing = acting && spot.stop === "music" && musicOn;
-        if (acting && spot.chipAt) return <WallChip key={spot.stop} spot={spot} text={spot.action} />;
+        if (acting && spot.chipAt) return <WallChip key={spot.label} spot={spot} text={spot.action} />;
         // The bag is only there to take between the demo checkout and the pick-up.
         if (spot.stop === "handoff" && !bagWaiting) return null;
         return (

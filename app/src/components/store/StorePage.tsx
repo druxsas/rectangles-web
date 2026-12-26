@@ -14,7 +14,7 @@ import {
   SETUP_PARTS,
   keyOf,
   productById,
-  useCheckout,
+  useCheckout, variantImage,
   type Collection,
   type Product,
 } from "@/stores/checkout";
@@ -368,8 +368,7 @@ function ProductCard({ p }: { p: Product }) {
       const setup = setupOf(STOCK, built);
       add(p.id, setupVariant(setup, built?.name), 1, toSaved(setup, built?.name));
     }
-    else if (p.sizes) add(p.id, `${p.colors?.[0].label} · M`);
-    else add(p.id);
+    else add(p.id, [p.colors?.[0].label, p.sizes && "M"].filter(Boolean).join(" · ") || undefined);
   };
   const m = useCompact();
   return (
@@ -964,7 +963,7 @@ function CartScreen() {
       <BackToSpace right={<Breadcrumb items={["Shop", "Cart"]} />} />
       <div style={{ padding: m ? "8px 16px 0" : "18px 40px 0" }}>
         <Display as="h1" size={m ? 48 : 76}>
-          Your bag.
+          Your cart.
         </Display>
       </div>
       {cart.length === 0 ? (
@@ -982,7 +981,7 @@ function CartScreen() {
               if (m)
                 return (
                   <li key={c.key} className="grid" style={{ gridTemplateColumns: "92px minmax(0, 1fr)", gap: 12, padding: "14px 0", borderBottom: `1px solid ${C.line}`, fontFamily: sans }}>
-                    {c.setup ? <SetupPicture setup={setupOf(c.setup.graphic, c.setup)} ratio="356 / 223" width={92} /> : <ProductImage p={p} ratio="356 / 223" width={92} scale={0.36} />}
+                    {c.setup ? <SetupPicture setup={setupOf(c.setup.graphic, c.setup)} ratio="356 / 223" width={92} /> : <ProductImage p={p} src={variantImage(p, c.variant)} ratio="356 / 223" width={92} scale={0.36} />}
                     <div>
                       <div className="flex items-start justify-between" style={{ gap: 8 }}>
                         <p style={{ fontWeight: 700, fontSize: 16, lineHeight: 1.25, margin: 0 }}>{p.title}</p>
@@ -1011,7 +1010,7 @@ function CartScreen() {
                 );
               return (
                 <li key={c.key} className="grid items-center" style={{ gridTemplateColumns: "150px 1fr 140px 90px 28px", gap: 18, padding: "14px 0", borderBottom: `1px solid ${C.line}`, fontFamily: sans }}>
-                  {c.setup ? <SetupPicture setup={setupOf(c.setup.graphic, c.setup)} ratio="356 / 223" width={150} /> : <ProductImage p={p} ratio="356 / 223" width={150} scale={0.55} />}
+                  {c.setup ? <SetupPicture setup={setupOf(c.setup.graphic, c.setup)} ratio="356 / 223" width={150} /> : <ProductImage p={p} src={variantImage(p, c.variant)} ratio="356 / 223" width={150} scale={0.55} />}
                   <div>
                     <p style={{ fontWeight: 700, fontSize: 18, margin: 0 }}>{p.title}</p>
                     <p style={{ fontSize: 14, color: C.muted, margin: "2px 0 0" }}>

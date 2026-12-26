@@ -9,8 +9,10 @@
  *   public/shop/setup/backdrop.jpg                   what they stand on
  *   public/shop/p/<garment>-{card,main}[-n].jpg      the apparel wall: front and
  *       back of each colour, in the frames of scripts/optimize-shop.mjs
+ *   public/shop/p/{raw-trucks,ivory-wheels,black-frame-deck}-{card,main}[-n].jpg
+ *       the parts panel, a picture for each finish
  *
- * Usage: node scripts/build-store-shots.mjs [setup|apparel|all] [http://localhost:3000] [only]
+ * Usage: node scripts/build-store-shots.mjs [setup|apparel|parts|all] [http://localhost:3000] [only] [layer]
  */
 import { chromium } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -23,6 +25,8 @@ const what = process.argv[2] ?? "all";
 const SITE = process.argv[3] ?? "http://localhost:3000";
 /** Only what has this in its name, to redo a part. */
 const only = process.argv[4] ?? "";
+/** Of a setup, only this layer: deck, trucks or wheels. */
+const onlyLayer = process.argv[5] ?? "";
 
 /** Graphics that read from the other end of the board: turned round, or lying down they would be upside down. */
 const OTHER_WAY = ["03-inverted-paper", "04-offset-label", "05-repeat-type", "11-sticker-composition"];
@@ -67,7 +71,16 @@ const shot = (job) =>
     pivot.rotation.set(...job.turn);
     pivot.position.set(...(job.at ?? [0, 0, 0]));
     stage.add(pivot);
-    if (job.garment) {
+    if (job.part) {
+      const copy = window.__panelParts.get(`${job.part}:0`).children[0].clone(true);
+      copy.position.set(0, 0, 0);
+      copy.quaternion.identity();
+      job.spots?.forEach(([x, y, z, yaw], i) => {
+        copy.children[i].position.set(x, y, z);
+        copy.children[i].rotation.set(0, yaw, 0);
+      });
+      pivot.add(copy);
+    } else if (job.garment) {
       // Not by its place: changing colour puts the model after its click target.
       const copy = window.__rackGarments.get(job.garment).children[0].children.find((o) => !o.isMesh).clone(true);
       copy.scale.setScalar(1);
@@ -132,7 +145,7 @@ async function cutOut(job) {
   return sharp(px, { raw: { width: job.w, height: job.h, channels: 4 } });
 }
 
-if (what !== "apparel") {
+if (what === "setup" || what === "all") {
   const [W, H] = [1200, 658];
   mkdirSync(join(SHOP, "setup"), { recursive: true });
   await sharp(await backdrop(W, H)).jpeg({ quality: 82, mozjpeg: true }).toFile(join(SHOP, "setup", "backdrop.jpg"));
@@ -153,6 +166,7 @@ if (what !== "apparel") {
     const jobs = [...decks.map((d) => ["deck", ...d]), ...trucks.map((id) => ["trucks", id, { trucks: id }]), ...wheels.map((id) => ["wheels", id, { wheels: id }])];
     const seen = new Map();
     for (const [layer, id, choice] of jobs) {
+      if (onlyLayer && layer !== onlyLayer) continue;
       const setup = { name: "", graphic: wall, trucks: trucks[0], wheels: wheels[0], top: tops[0], mark: "none", ...choice };
       await page.evaluate(
         ([wall, setup, apart]) => {
@@ -178,7 +192,7 @@ if (what !== "apparel") {
   await page.evaluate(() => (window.__deck.getState().close(), window.__deck.setState({ saved: {} })));
 }
 
-if (what !== "setup") {
+if (what === "apparel" || what === "all") {
   const rack = [["arcade", "2"], ["vinyl", "3"], ["street", "4"]].flatMap(([slug, n]) => ["tee", "hoodie"].map((kind) => [`${slug}-${kind}`, `${kind}-${n}`]));
   // Off-white first, then black: the order of the colours in the catalog.
   const sides = ["off-white", "black"].flatMap((color) => [[color, 0], [color, Math.PI]]);
@@ -208,5 +222,34 @@ if (what !== "setup") {
     }
     console.log(id);
   }
+}
+if (what === "parts" || what === "all") {
+  const wall = await backdrop(1706, 1026);
+  const { trucks, wheels } = await page.evaluate(() => window.__deckChoices);
+  const PARTS = {
+    // Standing on the same ground, one ahead of the other.
+    "raw-trucks": { finishes: trucks, turn: [0.42, 0.12, 0], distance: 0.62, spots: [[-0.045, -0.045, 0.045, 0.3], [0.05, -0.045, -0.075, -0.28]] },
+    "ivory-wheels": { finishes: wheels, turn: [0.2, 0.08, 0], distance: 0.36 },
+    "black-frame-deck": { finishes: [null], turn: [-0.5, 0.25, 1.86], distance: 1.55 },
+  };
+  for (const [id, { finishes, ...pose }] of Object.entries(PARTS)) {
+    if (!id.includes(only)) continue;
+    for (const [i, finish] of finishes.entries()) {
+      await page.evaluate(([id, finish]) => {
+        const list = window.__partFinishes[id];
+        window.__part.setState({ item: id, unit: 0, shown: id, finish: list?.find((f) => f.id === finish) ?? null });
+      }, [id, finish]);
+      await page.waitForTimeout(500);
+      const cut = await (await cutOut({ part: id, w: 1706, h: 1026, env: 1, ambient: 0.5, lights: [["#fff1de", 2.6, [-1.6, 1.8, 1.8]], ["#9db9dd", 0.9, [1.8, 0.4, -0.6]]], ...pose })).png().toBuffer();
+      // Its shadow, falling away from the light.
+      const alpha = await sharp(cut).extractChannel(3).blur(30).linear(0.7, 0).raw().toBuffer({ resolveWithObject: true });
+      const shadow = await sharp({ create: { width: 1706, height: 1026, channels: 3, background: "#060606" } }).joinChannel(alpha.data, { raw: { width: 1706, height: 1026, channels: alpha.info.channels } }).extract({ left: 0, top: 0, width: 1676, height: 1000 }).png().toBuffer();
+      const whole = await sharp(wall).composite([{ input: shadow, left: 30, top: 26 }, { input: cut }]).png().toBuffer();
+      if (i === 0) await sharp(whole).resize(712, 446, { fit: "cover" }).jpeg({ quality: 80, mozjpeg: true }).toFile(join(SHOP, "p", `${id}-card.jpg`));
+      await sharp(whole).jpeg({ quality: 80, mozjpeg: true }).toFile(join(SHOP, "p", `${id}-main${i ? `-${i + 1}` : ""}.jpg`));
+    }
+    console.log(id, finishes.length);
+  }
+  await page.evaluate(() => window.__part.getState().close());
 }
 await browser.close();

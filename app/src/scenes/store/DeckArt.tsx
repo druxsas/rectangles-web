@@ -1,8 +1,9 @@
 "use client";
 
 import { useTexture } from "@/scenes/store/useTexture";
-import { useMemo } from "react";
-import { SRGBColorSpace, type Texture } from "three";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { SRGBColorSpace, type Group, type Texture } from "three";
+import { deckParts } from "@/scenes/store/deckParts";
 import { SkateHQ, type ModelProps } from "@/scenes/store/models";
 
 /**
@@ -55,10 +56,18 @@ export function useDeckArt(name: DeckArtName) {
   return useMemo(() => ({ Deck_Bottom: tex }), [tex]);
 }
 
-/** A complete skateboard with the given bottom graphic. */
+/** A complete skateboard with the given bottom graphic and the shop's wheels, printed (deckParts.ts). */
 export function Deck({ art, ...props }: { art: DeckArtName } & Omit<ModelProps, "maps">) {
   const maps = useDeckArt(art);
-  return <SkateHQ {...props} maps={maps} />;
+  const root = useRef<Group>(null);
+  useLayoutEffect(() => {
+    if (root.current) deckParts(root.current);
+  }, [maps]);
+  return (
+    <group ref={root}>
+      <SkateHQ {...props} maps={maps} />
+    </group>
+  );
 }
 
 useTexture.preload(DECK_ARTS.map((name) => `/textures/decks/${name}.webp`));

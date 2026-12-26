@@ -7,8 +7,7 @@ import { useListening } from "@/stores/listening";
 import { useSceneLoad } from "@/stores/sceneLoad";
 import { useScroll } from "@/stores/scroll";
 import { useArcade } from "@/stores/arcade";
-import { useDeckViewer } from "@/stores/deckViewer";
-import { useGarmentViewer } from "@/stores/garmentViewer";
+import { useOnDisplay } from "@/stores/onDisplay";
 
 /**
  * Desktop-only edge arrows that turn the view left/right inside the store,
@@ -24,10 +23,9 @@ export function LookArrows() {
   const right = useLook((s) => s.right);
   const listening = useListening((s) => s.isOpen);
   const playing = useArcade((s) => s.cabinet !== null);
-  const viewingGarment = useGarmentViewer((s) => s.item !== null);
-  const viewingDeck = useDeckViewer((s) => s.art !== null) || viewingGarment;
+  const viewing = useOnDisplay();
   const flat = useSceneLoad((s) => s.flat);
-  const visible = desktop && inside && !shopping && !listening && !playing && !viewingDeck && !flat;
+  const visible = desktop && inside && !shopping && !listening && !playing && !viewing && !flat;
 
   useEffect(() => {
     const mq = window.matchMedia("(pointer: coarse)");

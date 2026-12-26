@@ -8,7 +8,8 @@ import { useScroll } from "@/stores/scroll";
 
 /**
  * Shared by the panels laid over a piece on display (DeckPanel for the
- * skate wall, apparel/GarmentPanel for the apparel wall).
+ * skate wall, PartPanel for the parts panel, apparel/GarmentPanel for the
+ * apparel wall).
  */
 
 /** Radians per pixel dragged. */
@@ -66,10 +67,12 @@ export function useTurnDrag() {
   );
 }
 
-/** The cart lives on the counter iMac: put the piece back, walk there and open it on the cart. */
-export function viewCartOnImac(close: () => void) {
-  close();
+/** The cart lives on the counter iMac: put the piece back (`close`), walk there and open it on the cart. */
+export function viewCartOnImac(close?: () => void) {
+  close?.();
   useCheckout.getState().goTo("cart");
+  // Already at the counter.
+  if (Math.abs(useScroll.getState().stop - SHOP) < 0.01) return useCheckout.getState().open();
   // The walkthrough scroll is released a frame after the display closes.
   window.setTimeout(() => {
     scrollToSection(SHOP);

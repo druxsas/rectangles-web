@@ -57,7 +57,7 @@ export const KEYFRAMES: Keyframe[] = [
   {
     id: "skate",
     title: "Skate",
-    body: "Completes on the wall. Pick one to turn it around and see what it is made of.",
+    body: "Completes on the wall, parts beside them. Pick one to turn it around and see what it is made of.",
     position: [-2.3, 1.6, -2],
     lookAt: [-6, 1.7, -2],
     fov: 52,

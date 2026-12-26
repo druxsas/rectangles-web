@@ -16,6 +16,7 @@ import { ListeningPanel } from "@/components/music/ListeningPanel";
 import { Arcade } from "@/components/games/Arcade";
 import { GarmentPanel } from "@/components/apparel/GarmentPanel";
 import { DeckPanel } from "@/components/skate/DeckPanel";
+import { PartPanel } from "@/components/skate/PartPanel";
 
 /**
  * The walkthrough always fits the screen: zoomed in, even slightly, its fixed
@@ -44,6 +45,7 @@ export default function Home() {
       <Arcade />
       <ShopSound />
       <DeckPanel />
+      <PartPanel />
       <GarmentPanel />
       <LookArrows />
       <HideWhenShopping>

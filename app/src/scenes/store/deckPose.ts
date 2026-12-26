@@ -1,8 +1,10 @@
 import { Quaternion, Vector3 } from "three";
 import { GARMENT_FULL, GARMENT_SCALE, GARMENT_WIDTH, useGarmentViewer } from "@/stores/garmentViewer";
 import { ZOOM } from "@/stores/deckViewer";
+import type { StageKind } from "@/stores/onDisplay";
+import { PART_VIEW, usePartViewer } from "@/stores/partViewer";
 
-export type StageKind = "deck" | "garment";
+export type { StageKind };
 
 /**
  * Where a deck floats while it is being looked at, and the camera that
@@ -34,6 +36,7 @@ type Frame = { top: number | null; bottom: number; x: number };
 export const displayFrame: Record<StageKind, Frame> = {
   deck: { top: null, bottom: 1, x: 0.5 },
   garment: { top: null, bottom: 1, x: 0.5 },
+  part: { top: null, bottom: 1, x: 0.5 },
 };
 
 const HALF_FOV = Math.tan((DECK_FOV / 2) * (Math.PI / 180));
@@ -110,8 +113,24 @@ export const garmentView = (aspect: number, zoom = framing.zoom) => {
   return fit(GARMENT, displayFrame.garment, aspect, GARMENT_FULL.height * room, GARMENT_WIDTH[kind] * room, -1, GARMENT_FULL.above * scale);
 };
 
+/** The parts panel's frame (scenes/store/SkateParts): where its middle is, and its size, m. The print inside is 1.16 × 1.96 (Images/Skate_Arts, 1740 × 2940 px). */
+export const PARTS = { z: 0.38, y: 1.82, width: 1.3, height: 2.1 };
+
+/** In front of the parts panel. The parts go from a deck to a set of wheels: the camera comes as close as each needs. */
+const PART = new Vector3(-4.55, 1.6, PARTS.z);
+const partView = (aspect: number, zoom = framing.zoom) => {
+  const { height, width } = PART_VIEW[usePartViewer.getState().shown];
+  return fit(PART, displayFrame.part, aspect, height / zoom, width / zoom, 1);
+};
+
+/** The way a piece faces along x: the skate wall and the parts panel look toward +x, the apparel wall toward −x. */
+export const sideOf = (kind: StageKind) => (kind === "garment" ? -1 : 1);
+
+/** How far a piece on display bobs up and down, m: less for a small one, seen from closer. */
+export const floatOf = (kind: StageKind) => 0.012 * (kind === "part" ? PART_VIEW[usePartViewer.getState().shown].height / SHOTS.whole.height : 1);
+
 /** Pose of whichever display is up: `deck` is where the piece floats. */
-export const stageView = (kind: StageKind, aspect: number) => (kind === "garment" ? garmentView(aspect) : deckView(aspect));
+export const stageView = (kind: StageKind, aspect: number) => (kind === "garment" ? garmentView(aspect) : kind === "part" ? partView(aspect) : deckView(aspect));
 
 /** The widest a display gets: whole, and zoomed all the way out. The picture behind the piece is taken from here. */
-export const widestView = (kind: StageKind, aspect: number) => (kind === "garment" ? garmentView(aspect, ZOOM.min) : deckView(aspect, SHOTS.whole, ZOOM.min));
+export const widestView = (kind: StageKind, aspect: number) => (kind === "garment" ? garmentView(aspect, ZOOM.min) : kind === "part" ? partView(aspect, ZOOM.min) : deckView(aspect, SHOTS.whole, ZOOM.min));

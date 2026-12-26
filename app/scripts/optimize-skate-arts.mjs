@@ -58,3 +58,13 @@ if (wall) {
   await sharp(src).resize({ width: 2048 }).removeAlpha().webp({ quality: 88, effort: 6, smartSubsample: true }).toFile(out);
   console.log(`${wall}  ${Math.round(statSync(src).size / 1024)}K → ${Math.round(statSync(out).size / 1024)}K`);
 }
+
+// Lightbox backdrop behind the parts panel (1740 × 2940 = 1.16 × 1.96 m), same rule for versions.
+const parts = readdirSync(SRC)
+  .filter((f) => /^rectangles-skate-parts-1740x2940(-v\d+)?\.png$/.test(f))
+  .sort((x, y) => version(y) - version(x))[0];
+if (parts) {
+  const out = join(APP, "public", "textures", "skate-parts-wall.webp");
+  await sharp(join(SRC, parts)).resize({ width: 1024 }).removeAlpha().webp({ quality: 88, effort: 6, smartSubsample: true }).toFile(out);
+  console.log(`${parts}  → ${Math.round(statSync(out).size / 1024)}K`);
+}

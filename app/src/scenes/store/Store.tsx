@@ -20,6 +20,8 @@ import { useListening } from "@/stores/listening";
 import { Deck, WALL_DECKS } from "@/scenes/store/DeckArt";
 import { ApparelZone } from "@/scenes/store/Apparel";
 import { DeckStage, WallDeck } from "@/scenes/store/WallDeck";
+import { PARTS } from "@/scenes/store/deckPose";
+import { SkateParts } from "@/scenes/store/SkateParts";
 import { WallPosters } from "@/scenes/store/Posters";
 import { LedStrips, TrackLighting } from "@/scenes/store/Lighting";
 import { PurchaseBag } from "@/scenes/store/PurchaseBag";
@@ -377,7 +379,8 @@ function SkateZone() {
     <group>
       {/* LED strip behind the lightbox, washing the wall around it */}
       <group position={[wallX + 0.006, boxY, cz]} rotation={[0, Math.PI / 2, 0]}>
-        <BackHalo width={2.9} height={boxH + 0.14} spread={0.8} />
+        {/* Its light and the parts panel's are one: they are 28 cm apart. */}
+        <BackHalo width={2.9} height={boxH + 0.14} spread={0.8} beside={{ at: cz - PARTS.z, width: PARTS.width, height: PARTS.height }} />
       </group>
       {/* Lightbox: black frame + backlit editorial print */}
       <mesh position={[wallX + 0.04, boxY, cz]} rotation={[0, Math.PI / 2, 0]}>
@@ -543,6 +546,7 @@ export function Store() {
       <Hotspots />
       <BackWallHero />
       <SkateZone />
+      <SkateParts />
       <MusicZone />
       <ApparelZone />
       <GamesZone />
