@@ -145,7 +145,7 @@ test("only the grip tape leaves the deck: trucks and bolts stay, and do not show
   await tab(page, "Top").click();
   await page.waitForTimeout(1_500);
   const seen = await page.evaluate(() => {
-    type Part = { userData: { part?: string }; position: { length: () => number }; geometry: { index: { array: number[] }; attributes: { position: { getX: (i: number) => number; getY: (i: number) => number; getZ: (i: number) => number } } } };
+    type Part = { userData: { part?: string }; position: { length: () => number }; geometry: { index: { array: number[] } | null; attributes: { position: { count: number; getX: (i: number) => number; getY: (i: number) => number; getZ: (i: number) => number } } } };
     const moved = new Set<string>();
     const z = { wood: -9, plate: 9 };
     (window as unknown as { __r3f: { scene: { traverse: (f: (o: Part) => void) => void } } }).__r3f.scene.traverse((o) => {
@@ -154,7 +154,7 @@ test("only the grip tape leaves the deck: trucks and bolts stay, and do not show
       if (o.position.length() > 1e-4) moved.add(part);
       if (part !== "Deck_Top" && part !== "TruckBase") return;
       const at = o.geometry.attributes.position;
-      for (const i of o.geometry.index.array) {
+      for (const i of o.geometry.index?.array ?? Array(at.count).keys()) {
         if (part === "TruckBase") z.plate = Math.min(z.plate, at.getZ(i));
         else if (Math.abs(at.getX(i)) < 0.03 && Math.abs(Math.abs(at.getY(i)) - 0.2) < 0.06) z.wood = Math.max(z.wood, at.getZ(i));
       }
