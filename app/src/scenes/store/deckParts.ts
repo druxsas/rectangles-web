@@ -1,4 +1,5 @@
 import "@/canvas/retryDownloads";
+import { dressTrucks, plateFinish } from "@/scenes/store/truck";
 import { printWheels } from "@/scenes/store/wheelPrint";
 import { BackSide, BufferGeometry, Color, FrontSide, MeshStandardMaterial, SRGBColorSpace, TextureLoader, Vector3, type Mesh, type Object3D } from "three";
 
@@ -182,7 +183,7 @@ export function deckParts(root: Object3D): DeckPart[] {
         mesh.parent!.add(twin);
         meshes.push(twin);
       };
-      if (name === "Trucks") cut(splitTruckBase(mesh.geometry), ["TruckBase", "TruckAxle"]);
+      if (name === "Trucks") cut(splitTruckBase(mesh.geometry), ["TruckBase", "TruckAxle"], (axle) => dressTrucks(mesh, axle));
       else if (name === "Deck_Bottom") {
         // One sheet for the whole deck: the graphic keeps its outer side,
         // and a twin shows bare maple from the other.
@@ -231,6 +232,11 @@ export function deckParts(root: Object3D): DeckPart[] {
 export function tintPart(parts: DeckPart[], name: string, color: string, flat = false) {
   for (const { mesh, name: part } of parts) {
     if (part !== name) continue;
+    // Painted metal, the same as the pairs on the parts panel.
+    if (name === "TruckBase") {
+      mesh.material = plateFinish(color);
+      continue;
+    }
     const stock = (mesh.userData.stock as MeshStandardMaterial | undefined) ?? (mesh.material as MeshStandardMaterial);
     mesh.userData.stock = stock;
     const current = mesh.material as MeshStandardMaterial;

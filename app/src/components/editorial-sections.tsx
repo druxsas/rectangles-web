@@ -116,16 +116,16 @@ function WallList({ id, enabled }: { id: string; enabled: boolean }) {
   );
 }
 
-/** Narrow screens have no room for the parts panel beside the boards: the camera goes over to it, and back. */
+/** Narrow screens have no room for the parts panel beside the boards, and on short ones the caption covers it: the camera goes over to it, and back. */
 function PartsSwitch({ enabled }: { enabled: boolean }) {
   const aside = usePartViewer((s) => s.aside);
   const setAside = usePartViewer((s) => s.setAside);
   return (
     <div className="parts-switch mt-5" style={{ pointerEvents: enabled ? "auto" : "none" }}>
-      <CaptionButton onClick={() => setAside(!aside)} enabled={enabled}>
-        {aside ? "Back to the boards" : "See the parts"}
+      <CaptionButton primary={!aside} onClick={() => setAside(!aside)} enabled={enabled}>
+        {aside ? "Back to the boards" : "See the parts →"}
       </CaptionButton>
-      <style>{`.parts-switch{display:none}@media (max-aspect-ratio:8/5){.parts-switch{display:block}}`}</style>
+      <style>{`.parts-switch{display:none}@media (max-aspect-ratio:8/5),(max-height:500px){.parts-switch{display:block}}`}</style>
     </div>
   );
 }
@@ -193,7 +193,7 @@ function Caption({ id, title, body, index, total, opacity, shift, active }: { id
   const aside = usePartViewer((s) => s.aside) && id === "skate";
   return (
     <div
-      className="max-w-xl mx-6 md:mx-12 mb-24 md:mb-28 transition-opacity duration-500 ease-out"
+      className={`max-w-xl mx-6 md:mx-12 mb-24 md:mb-28 transition-opacity duration-500 ease-out ${id === "skate" ? "[@media(max-height:500px)]:mb-8" : ""}`}
       style={{ opacity, transform: `translateY(${shift}px)` }}
     >
       <p className="font-mono text-mono-sm uppercase tracking-wide" style={{ color: MUTED }}>

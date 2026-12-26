@@ -11,25 +11,22 @@ import {
   FrontSide,
   LatheGeometry,
   MathUtils,
-  Matrix4,
   Mesh,
   MeshStandardMaterial,
-  PlaneGeometry,
-  Quaternion,
   Raycaster,
   RepeatWrapping,
   SRGBColorSpace,
   Vector2,
   Vector3,
   type Group,
-  type Material,
   type Texture,
 } from "three";
 import { isInside } from "@/canvas/lookAround";
-import { displayFont, drawLogo, LOGO_RATIO, sansFont, whenBrandReady, type LogoKey } from "@/scenes/store/brandCanvas";
+import { displayFont, drawLogo, sansFont, whenBrandReady, type LogoKey } from "@/scenes/store/brandCanvas";
 import { Deck } from "@/scenes/store/DeckArt";
 import { deckParts } from "@/scenes/store/deckParts";
 import { PARTS } from "@/scenes/store/deckPose";
+import { cast, plateFinish, rubber, steel, truckInk, truckOf, type Truck } from "@/scenes/store/truck";
 import { useTexture } from "@/scenes/store/useTexture";
 import { busy, useDisplayMotion } from "@/scenes/store/WallDeck";
 import { printRing, wheelInk } from "@/scenes/store/wheelPrint";
@@ -168,223 +165,38 @@ function Bore({ at, length, color, metalness = 0 }: { at: Vector3; length: numbe
   );
 }
 
-type Piece = { geometry: BufferGeometry; material: Material };
-/** Raw cast aluminium, and the black steel of nuts and bushings. */
-const cast = new MeshStandardMaterial({ color: "#b4b7bb", roughness: 0.36, metalness: 0.82, envMapIntensity: 2.4, emissive: "#3a3632", emissiveIntensity: 0.35 });
-const steel = new MeshStandardMaterial({ color: "#1b1c1f", roughness: 0.4, metalness: 0.7, envMapIntensity: 1.6 });
+/** The baseplate in each finish, with its bolt holes. */
+const baseplate = finishMaterials(TRUCK_FINISHES, (f) => drilled(plateFinish(f.color), "z", 0));
 
-/** One truck of the complete by itself, standing on its baseplate: axle along x, y up. */
-function truckPieces(root: Group): Piece[] {
-  root.updateWorldMatrix(true, true);
-  const back = root.matrixWorld.clone().invert();
-  const pieces = deckParts(root)
-    .filter((p) => p.name === "TruckBase" || p.name === "TruckAxle")
-    .map(({ mesh }) => {
-      const m = new Matrix4().multiplyMatrices(back, mesh.matrixWorld);
-      const flat = mesh.geometry.toNonIndexed();
-      const [from, normal, uv] = [flat.getAttribute("position"), flat.getAttribute("normal"), flat.getAttribute("uv")];
-      const [at, no, tx]: [number[], number[], number[]] = [[], [], []];
-      const v = [new Vector3(), new Vector3(), new Vector3()];
-      const n = new Vector3();
-      for (let i = 0; i < from.count; i += 3) {
-        v.forEach((p, k) => p.fromBufferAttribute(from, i + k).applyMatrix4(m));
-        // The complete lies along z: this half has the one truck.
-        if (v[0].z + v[1].z + v[2].z < 0) continue;
-        v.forEach((p, k) => {
-          at.push(p.x, p.y, p.z);
-          no.push(...n.fromBufferAttribute(normal, i + k).transformDirection(m).toArray());
-          if (uv) tx.push(uv.getX(i + k), uv.getY(i + k));
-        });
-      }
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new Float32BufferAttribute(at, 3));
-      geometry.setAttribute("normal", new Float32BufferAttribute(no, 3));
-      geometry.setAttribute("uv", new Float32BufferAttribute(tx, 2));
-      // Wheels down under a board; upside down it stands on its plate.
-      geometry.rotateX(Math.PI);
-      geometry.computeBoundingBox();
-      return { geometry, material: cast };
-    });
-  const box = pieces[0].geometry.boundingBox!.clone();
-  for (const p of pieces) box.union(p.geometry.boundingBox!);
-  const c = box.getCenter(new Vector3());
-  for (const p of pieces) p.geometry.translate(-c.x, -box.min.y, -c.z);
-  return pieces;
-}
+type LooseTruck = Truck & { bores: { at: Vector3; length: number }[] };
 
-/** The baseplate takes the colour, as on the custom setups; the hanger stays raw. */
-const baseplate = finishMaterials(TRUCK_FINISHES, (f, stock) => drilled(stock ? cast : new MeshStandardMaterial({ color: f.color, roughness: 0.38, metalness: 0.35, envMapIntensity: 1.2 }), "z", 0));
-
-/** Rubber of the bushings. */
-const rubber = new MeshStandardMaterial({ color: "#141416", roughness: 0.55, metalness: 0.05 });
-
-/** Loose pieces of the hanger's mesh: the hanger itself is the one that runs the length of the axle, the rest are the bushings on the kingpin. */
-function splitBushings(geometry: BufferGeometry): [hanger: BufferGeometry, bushings: BufferGeometry] {
-  const at = geometry.getAttribute("position");
-  const ids = new Map<string, number>();
-  const parent: number[] = [];
-  const own: number[] = [];
-  for (let i = 0; i < at.count; i++) {
-    const key = [at.getX(i), at.getY(i), at.getZ(i)].map((v) => Math.round(v * 2e4)).join();
-    if (!ids.has(key)) {
-      ids.set(key, parent.length);
-      parent.push(parent.length);
-    }
-    own.push(ids.get(key)!);
-  }
-  const find = (x: number) => {
-    while (parent[x] !== x) x = parent[x] = parent[parent[x]];
-    return x;
-  };
-  for (let i = 0; i < at.count; i += 3) {
-    parent[find(own[i + 1])] = find(own[i]);
-    parent[find(own[i + 2])] = find(own[i]);
-  }
-  const reach = new Map<number, number>();
-  for (let i = 0; i < at.count; i++) reach.set(find(own[i]), Math.max(reach.get(find(own[i])) ?? 0, Math.abs(at.getX(i))));
-  const lists: [number[], number[]] = [[], []];
-  for (let i = 0; i < at.count; i++) lists[reach.get(find(own[i]))! > 0.05 ? 0 : 1].push(i);
-  return lists.map((list) => {
-    const g = new BufferGeometry();
-    for (const [name, a] of Object.entries(geometry.attributes)) g.setAttribute(name, a);
-    g.setIndex(list);
-    return g;
-  }) as [BufferGeometry, BufferGeometry];
-}
-
-type Truck = {
-  pieces: Piece[];
-  /** Where the hardware goes, measured on the model. */
-  half: number;
-  axle: number;
-  axleZ: number;
-  /** The bolt holes of the baseplate. */
-  bores: { at: Vector3; length: number }[];
-  /** Where the kingpin's nut sits, and the way the pin leans. */
-  nut: { at: Vector3; lean: Quaternion };
-  /** The mark on each sloping face of the base. */
-  marks: BufferGeometry[];
-};
-
-/** The framed mark, printed on the trucks: how wide, m. */
-const MARK_WIDTH = 0.0195;
-
-/**
- * A label that follows the round of the metal: a small grid, each point where
- * a ray from the front (`dir` 1) or the back (−1) meets the piece. Null where
- * there is no face to print on.
- */
-function printOn(solid: BufferGeometry, dir: number, middle: number) {
-  const [w, h] = [MARK_WIDTH, MARK_WIDTH / LOGO_RATIO["framed-black"]];
-  const target = new Mesh(solid, new MeshStandardMaterial({ side: DoubleSide }));
-  const g = new PlaneGeometry(w, h, 10, 6);
-  const at = g.getAttribute("position");
-  const [from, to, out] = [new Vector3(), new Vector3(0, 0, -dir), new Vector3()];
-  for (let i = 0; i < at.count; i++) {
-    // Seen from the back, right is the other way.
-    const hit = new Raycaster(from.set(at.getX(i) * dir, middle + at.getY(i), dir * 0.1), to).intersectObject(target)[0];
-    if (!hit?.face) return null;
-    out.copy(hit.face.normal);
-    if (out.z * dir < 0) out.negate();
-    hit.point.addScaledVector(out, 0.00025);
-    at.setXYZ(i, hit.point.x, hit.point.y, hit.point.z);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-/** Where the nut presses on the bushings. The pin leans, square to the cup washer under the nut, and only fore and aft: the truck is the same on both sides. */
-function kingpin(bushings: BufferGeometry) {
-  const at = bushings.getAttribute("position");
-  const points = Array.from(new Set(bushings.index!.array), (i) => new Vector3().fromBufferAttribute(at, i));
-  const highest = (of: Vector3[]) => of.reduce((y, p) => Math.max(y, p.y), -Infinity);
-  // The cup's edge, front and back: the slope between them is the pin's.
-  const crown = points.filter((p) => p.y > highest(points) - 0.011);
-  const back = crown.reduce((m, p) => (p.z < m.z ? p : m));
-  const front = crown.reduce((m, p) => (p.z > m.z ? p : m));
-  const lean = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.atan2(front.y - back.y, front.z - back.z));
-  const upright = lean.clone().invert();
-  const edge = [back, front].map((p) => p.clone().applyQuaternion(upright));
-  const top = highest(points.map((p) => p.clone().applyQuaternion(upright)));
-  return { at: new Vector3(0, top, (edge[0].z + edge[1].z) / 2).applyQuaternion(lean), lean };
-}
-
-function buildTruck(root: Group): Truck {
-  const [base, whole] = truckPieces(root);
-  const [hanger, bushings] = splitBushings(whole.geometry);
-  const at = whole.geometry.getAttribute("position");
-  let [half, y, z, n] = [0, 0, 0, 0];
-  for (let i = 0; i < at.count; i++) half = Math.max(half, Math.abs(at.getX(i)));
-  for (let i = 0; i < at.count; i++) if (Math.abs(at.getX(i)) > half - 0.012) [y, z, n] = [y + at.getY(i), z + at.getZ(i), n + 1];
-  // The top of the plate at its corners.
-  const b = base.geometry.getAttribute("position");
-  let plate = 0;
-  for (let i = 0; i < b.count; i++) if (Math.abs(b.getX(i)) > 0.022) plate = Math.max(plate, b.getY(i));
-  const marks = [1, -1].flatMap((dir) => printOn(base.geometry, dir, plate + 0.0072) ?? []);
-  const solid = new Mesh(base.geometry, new MeshStandardMaterial({ side: DoubleSide }));
+/** One truck of the complete by itself (truck.ts), and the bolt holes of its plate. */
+function looseTruck(root: Group): LooseTruck | null {
+  const base = deckParts(root).find((p) => p.name === "TruckBase");
+  const truck = base && truckOf(base.mesh.geometry);
+  if (!truck) return null;
+  const solid = new Mesh(truck.plate, new MeshStandardMaterial({ side: DoubleSide }));
   const bores = BOLTS.map(([x, z]) => {
-    const top = new Raycaster(new Vector3(x, 1, z), new Vector3(0, -1, 0)).intersectObject(solid)[0]?.point.y ?? plate;
+    const top = new Raycaster(new Vector3(x, 1, z), new Vector3(0, -1, 0)).intersectObject(solid)[0]?.point.y ?? 0;
     return { at: new Vector3(x, top / 2, z), length: top };
   });
-  return {
-    pieces: [base, { geometry: hanger, material: cast }, { geometry: bushings, material: rubber }],
-    half,
-    axle: y / n,
-    axleZ: z / n,
-    bores,
-    nut: kingpin(bushings),
-    marks,
-  };
+  return { ...truck, bores };
 }
 
-function OneTruck({ truck, mark, finish }: { truck: Truck; mark: Texture; finish: Finish }) {
+function OneTruck({ truck, finish }: { truck: LooseTruck; finish: Finish }) {
   return (
     <>
-      {truck.pieces.map((p, i) => (
-        <mesh key={i} geometry={p.geometry} material={i === 0 ? baseplate[finish.id] : p.material} castShadow receiveShadow />
-      ))}
-      {/* Axle ends with their nuts */}
-      {[-1, 1].map((s) => (
-        <group key={s} position={[s * (truck.half - 0.012), truck.axle, truck.axleZ]} rotation={[0, 0, Math.PI / 2]}>
-          <mesh material={steel}>
-            <cylinderGeometry args={[0.004, 0.004, 0.036, 20]} />
-          </mesh>
-          <mesh material={steel} position={[0, -s * 0.012, 0]} castShadow>
-            <cylinderGeometry args={[0.0068, 0.0068, 0.0065, 6]} />
-          </mesh>
-          <mesh material={steel} position={[0, -s * 0.0075, 0]}>
-            <cylinderGeometry args={[0.0074, 0.0074, 0.0012, 24]} />
-          </mesh>
-        </group>
-      ))}
-      {/* The kingpin's washer, nut and end */}
-      <group position={truck.nut.at} quaternion={truck.nut.lean}>
-        <mesh material={steel}>
-          <cylinderGeometry args={[0.0105, 0.0105, 0.0016, 28]} />
-        </mesh>
-        <mesh material={steel} position={[0, 0.0038, 0]} castShadow>
-          <cylinderGeometry args={[0.0074, 0.0074, 0.0062, 6]} />
-        </mesh>
-        <mesh material={steel} position={[0, 0.0075, 0]}>
-          <cylinderGeometry args={[0.0042, 0.0044, 0.003, 18]} />
-        </mesh>
-      </group>
+      <mesh geometry={truck.plate} material={baseplate[finish.id]} castShadow receiveShadow />
+      <mesh geometry={truck.hanger} material={cast} castShadow receiveShadow />
+      <mesh geometry={truck.bushings} material={rubber} castShadow receiveShadow />
+      <mesh geometry={truck.fittings} material={steel} castShadow />
+      <mesh geometry={truck.marks} material={truckInk()} />
       {truck.bores.map((bore, i) => (
         <Bore key={i} {...bore} color="#2c2d30" metalness={0.4} />
-      ))}
-      {truck.marks.map((g, i) => (
-        <mesh key={i} geometry={g}>
-          <meshStandardMaterial map={mark} transparent depthWrite={false} roughness={0.6} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} />
-        </mesh>
       ))}
     </>
   );
 }
-
-const drawMark = (ctx: CanvasRenderingContext2D, logos?: Logos) => {
-  ctx.clearRect(0, 0, 512, 140);
-  if (logos) drawLogo(ctx, logos["framed-black"], "framed-black", 256, 70, 506);
-};
 
 /** On the shelf the two of a pair stand one behind the other; on display one over the other, in line. */
 const TRUCK_HEIGHT = 0.061;
@@ -394,11 +206,11 @@ const PAIR: { shelf: Spot; display: Spot }[] = [
 ];
 
 /** One pair in its finish. */
-function TruckPair({ truck, mark, unit }: { truck: Truck; mark: Texture; unit: number }) {
+function TruckPair({ truck, unit }: { truck: LooseTruck; unit: number }) {
   const finish = useFinish("raw-trucks", unit);
   return PAIR.map(({ shelf, display }, i) => (
     <Settle key={i} id="raw-trucks" unit={unit} home={shelf} display={display}>
-      <OneTruck truck={truck} mark={mark} finish={finish} />
+      <OneTruck truck={truck} finish={finish} />
     </Settle>
   ));
 }
@@ -410,10 +222,9 @@ function WheelSet({ unit }: { unit: number }) {
 /** The pairs in stock, a finish each. */
 function Trucks() {
   const source = useRef<Group>(null);
-  const [truck, setTruck] = useState<Truck | null>(null);
-  const mark = useDrawn(512, 140, drawMark);
+  const [truck, setTruck] = useState<LooseTruck | null>(null);
   useLayoutEffect(() => {
-    if (source.current) setTruck(buildTruck(source.current));
+    if (source.current) setTruck(looseTruck(source.current));
   }, []);
   return (
     <>
@@ -422,7 +233,7 @@ function Trucks() {
       </group>
       {[-0.39, -0.13, 0.13, 0.39].map((x, unit) => (
         <Part key={x} id="raw-trucks" unit={unit} home={[x, SHELF.trucks + TRUCK_HEIGHT / 2, SHELF_MIDDLE]} box={[0.25, 0.11, 0.18]}>
-          {truck && <TruckPair truck={truck} mark={mark} unit={unit} />}
+          {truck && <TruckPair truck={truck} unit={unit} />}
         </Part>
       ))}
     </>

@@ -68,11 +68,12 @@ test("trucks and wheels come in the setups' colours, in the shop and in the onli
   await expect(page.getByRole("img", { name: "Rectangle's Trucks" }).filter({ visible: true }).first()).toHaveAttribute("src", /raw-trucks-main-5/);
 });
 
-test("on a phone the camera goes over to the parts and back", async ({ page }) => {
-  await enter(page, 390, 750);
+for (const [held, width, height] of [["upright", 390, 750], ["on its side", 844, 390]] as const)
+  test(`on a phone ${held} the camera goes over to the parts and back`, async ({ page }) => {
+  await enter(page, width, height);
   await page.getByRole("button", { name: "Open menu" }).click();
   await page.locator("#mobile-menu").getByRole("button", { name: /Skate/ }).click();
-  const over = page.getByRole("button", { name: "See the parts" });
+  const over = page.getByRole("button", { name: /See the parts/ });
   await expect(over).toBeVisible();
   await page.waitForTimeout(3_500);
   const z = () => page.evaluate(() => (window as unknown as { __r3f: { camera: { position: { z: number } } } }).__r3f.camera.position.z);

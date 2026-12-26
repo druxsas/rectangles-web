@@ -100,9 +100,9 @@ const ARCADE = { x: -4.34, y: 1.92, lookX: -5.6, lookY: 1.2 };
 const arcadePos = new Vector3();
 const arcadeLook = new Vector3();
 
-/** In front of the parts panel: `span` metres fill the width, and the panel stands `low` (a share of the height) above the middle, clear of the caption. */
+/** In front of the parts panel: at least `span` metres fill the width, and the whole panel shows between the nav (`top` px) and what is under it: the caption on an upright screen, only the panel's own chip on a wide one. */
 const ASIDE_SECONDS = 0.9;
-const ASIDE = { x: -5.93, y: 1.82, span: 1.95, low: 0.1 };
+const ASIDE = { x: -5.93, span: 1.95, top: 64, under: { upright: 205, wide: 44 } };
 const SKATE = KEYFRAMES.findIndex((k) => k.id === "skate");
 const asidePos = new Vector3();
 const asideLook = new Vector3();
@@ -311,10 +311,13 @@ function step(
   rig.aside = reducedMotion ? Number(parts.aside) : MathUtils.clamp(rig.aside + Math.sign(Number(parts.aside) - rig.aside) * (dt / ASIDE_SECONDS), 0, 1);
   if (rig.aside > 0) {
     const across = ease(rig.aside);
-    // As far back as it takes for the panel to fit the width.
-    const back = ASIDE.span / (2 * Math.tan(MathUtils.degToRad(pathFov / 2)) * aspect);
-    pathPos.lerp(asidePos.set(ASIDE.x + back, ASIDE.y, PARTS.z), across);
-    pathLook.lerp(asideLook.set(ASIDE.x, ASIDE.y - ASIDE.low * (ASIDE.span / aspect), PARTS.z), across);
+    // As far back as it takes for the panel to fit, both ways.
+    const under = aspect < 1 ? ASIDE.under.upright : ASIDE.under.wide;
+    const px = window.innerHeight;
+    const tall = Math.max(ASIDE.span / aspect, (PARTS.height * px) / Math.max(px - ASIDE.top - under, px / 3));
+    const back = tall / (2 * Math.tan(MathUtils.degToRad(pathFov / 2)));
+    pathPos.lerp(asidePos.set(ASIDE.x + back, PARTS.y, PARTS.z), across);
+    pathLook.lerp(asideLook.set(ASIDE.x, PARTS.y - ((under - ASIDE.top) / 2 / px) * tall, PARTS.z), across);
   }
 
   // --- Shopping blend
