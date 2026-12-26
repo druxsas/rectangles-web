@@ -14,16 +14,14 @@ export const KINDS: Kind[] = [
   { id: "boards", label: "Skateboards", words: "decks completes boards sk8", products: ["complete-01", "black-frame-deck"] },
   { id: "parts", label: "Skate parts", words: "trucks wheels grip tape spares sk8", products: ["ivory-wheels", "raw-trucks", "classic-grip"] },
   { id: "turntable", label: "Turntable gear", words: "record player accessories needle slipmat crate", products: ["framed-slipmat", "needle-stylus", "record-crate"] },
-  { id: "clothing", label: "Clothing", words: "apparel clothes tees t-shirt tshirt hoodies sweatshirt", products: ["desktop-tee", "desktop-hoodie"] },
+  { id: "clothing", label: "Clothing", words: "apparel clothes tees t-shirt tshirt hoodies sweatshirt", products: ["desktop", "arcade", "vinyl", "street"].flatMap((c) => [`${c}-tee`, `${c}-hoodie`]) },
   { id: "night-shift", label: "Everything Night Shift", words: "game series", products: ["night-shift-cart", "night-shift-poster", "night-shift-ost"] },
   { id: "gaming", label: "Gaming gear", words: "controller gamepad case accessories", products: ["ivory-pad", "cartridge-case"] },
   { id: "desk", label: "Desk setup", words: "keyboard mouse computer office", products: ["technical-mousepad", "beige-keycaps"] },
   { id: "wall", label: "Posters & stickers", words: "print decoration art", products: ["night-shift-poster", "old-hardware-stickers"] },
 ];
 
-/** Everything listed here. What hangs on the apparel wall is sold there. */
-const LISTED = PRODUCTS.filter((p) => !p.floorOnly);
-const COLLECTIONS = (Object.keys(COLLECTION_LABEL) as Collection[]).map((c): Kind => ({ id: c, label: COLLECTION_LABEL[c], words: "", collection: c, products: LISTED.filter((p) => p.collection === c).map((p) => p.id) }));
+const COLLECTIONS = (Object.keys(COLLECTION_LABEL) as Collection[]).map((c): Kind => ({ id: c, label: COLLECTION_LABEL[c], words: "", collection: c, products: PRODUCTS.filter((p) => p.collection === c).map((p) => p.id) }));
 
 /** Other words for a product, besides those in its name, collection and colours. */
 const ALSO: Record<string, string> = {
@@ -42,7 +40,7 @@ const ALSO: Record<string, string> = {
   "raw-trucks": "skateboard aluminium axle",
   "classic-grip": "griptape skateboard sandpaper",
   "needle-stylus": "needle turntable cartridge record player",
-  "record-crate": "box storage vinyl lp wood",
+  "record-crate": "box storage vinyl lp steel metal",
   "night-shift-ost": "original soundtrack cassette tape music",
   "cartridge-case": "box storage games",
   "technical-mousepad": "mouse pad mat desk",
@@ -71,10 +69,10 @@ const split = (s: string) => plain(s).split(" ").filter(Boolean);
 type Entry = { suggestion: Suggestion; label: string[]; words: string[] };
 const ENTRIES: Entry[] = [
   ...[...KINDS, ...COLLECTIONS].map((kind): Entry => ({ suggestion: { type: "kind", id: kind.id, label: kind.label, kind }, label: split(kind.label), words: split(kind.words) })),
-  ...LISTED.map((p): Entry => ({
+  ...PRODUCTS.map((p): Entry => ({
     suggestion: { type: "product", id: p.id, label: p.shortTitle, product: p },
     label: split(p.shortTitle),
-    words: split([p.title, COLLECTION_LABEL[p.collection], ALSO[p.id] ?? "", ...(p.colors ?? []).map((c) => c.label)].join(" ")),
+    words: split([p.title, COLLECTION_LABEL[p.collection], ALSO[p.id] ?? ALSO[p.id.replace(/^(arcade|vinyl|street)/, "desktop")] ?? "", ...(p.colors ?? []).map((c) => c.label)].join(" ")),
   })),
 ];
 

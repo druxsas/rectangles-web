@@ -139,6 +139,7 @@ const FLOWS: Flow[] = [
       ["Name and save", "Type a name and press Save setup. Close without saving and the store asks first."],
       ["Share it", "Share gives a link that shows your setup on the wall to whoever opens it."],
       ["Add to cart", "The price pill under the deck. It goes in as the Complete, with your choices listed."],
+      ["Find it online", "The online store shows your board as the Complete, opens Build your setup on it, and pictures it in the cart. The same graphics and colours can be changed there."],
       ["Pay at the counter", "Checkout happens on the iMac — see Buy from the store."],
     ],
     result: "Your setup hanging on the wall in place of the stock one, and a Complete in the cart described exactly as you built it.",

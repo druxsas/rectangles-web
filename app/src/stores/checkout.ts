@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { SavedSetup } from "@/stores/deckViewer";
 
 /**
  * Rectangle's demo store — catalog + cart + in-iMac navigation.
@@ -42,8 +43,6 @@ export type Product = {
   configurable?: boolean;
   /** Kept for the 3D iMac screen art. */
   accent: string;
-  /** Sold from the shop floor only (the apparel wall): not listed on the iMac store, but it can be in the cart. */
-  floorOnly?: boolean;
 };
 
 export const PRODUCTS: Product[] = [
@@ -258,8 +257,8 @@ export const PRODUCTS: Product[] = [
     title: "Rectangle's Record Crate",
     shortTitle: "Record Crate",
     price: 48,
-    tagline: "Stackable plywood crate for about eighty records. Stencilled, not stickered.",
-    details: ["Holds ~80 LPs", "12 mm birch plywood", "Stencilled framed mark", "Ships flat-packed"],
+    tagline: "Perforated steel crate for about eighty records, like the one by the turntable.",
+    details: ["Holds ~80 LPs", "Perforated, brushed steel", "Riveted plate with the framed mark", "Handle slots and rubber feet"],
     image: "/shop/p/record-crate-card.jpg",
     gallery: ["/shop/p/record-crate-main.jpg"],
     accent: "#2b2218",
@@ -321,12 +320,18 @@ export const PRODUCTS: Product[] = [
 /** The four hero products (first row of the home; drawn on the idle iMac screen). */
 export const FEATURED = PRODUCTS.slice(0, 4);
 
-/** The apparel wall's other collections: the Desktop Culture tee and hoodie with another print. */
+/** The apparel wall's other collections: the Desktop Culture tee and hoodie with another print. Pictures: scripts/build-store-shots.mjs. */
 const FLOOR_GARMENTS: [slug: string, collection: Collection, name: string, front: string, back: string][] = [
   ["arcade", "games", "Arcade Culture", "arcade stick", "exploded arcade stick"],
   ["vinyl", "music", "Vinyl Culture", "turntable", "exploded turntable"],
   ["street", "skate", "Street Culture", "skateboard", "exploded skateboard"],
 ];
+/** Front and back, off-white then black. */
+const garmentPhotos = (id: string) => ({
+  image: `/shop/p/${id}-card.jpg`,
+  gallery: ["", "-2", "-3", "-4"].map((n) => `/shop/p/${id}-main${n}.jpg`),
+  colorShots: { "off-white": 0, black: 2 },
+});
 for (const [slug, collection, name, front, back] of FLOOR_GARMENTS) {
   const sizes = ["S", "M", "L", "XL"];
   const colors = [
@@ -336,8 +341,9 @@ for (const [slug, collection, name, front, back] of FLOOR_GARMENTS) {
   PRODUCTS.push(
     {
       id: `${slug}-tee`,
+      ...garmentPhotos(`${slug}-tee`),
       collection,
-      index: "",
+      index: String(PRODUCTS.length + 1),
       title: `${name} Tee`,
       shortTitle: `${name} Tee`,
       price: 35,
@@ -346,12 +352,12 @@ for (const [slug, collection, name, front, back] of FLOOR_GARMENTS) {
       colors,
       sizes,
       accent: "#2a4fa0",
-      floorOnly: true,
     },
     {
       id: `${slug}-hoodie`,
+      ...garmentPhotos(`${slug}-hoodie`),
       collection,
-      index: "",
+      index: String(PRODUCTS.length + 2),
       title: `${name} Hoodie`,
       shortTitle: `${name} Hoodie`,
       price: 70,
@@ -360,7 +366,6 @@ for (const [slug, collection, name, front, back] of FLOOR_GARMENTS) {
       colors,
       sizes,
       accent: "#1c2740",
-      floorOnly: true,
     },
   );
 }
@@ -368,30 +373,26 @@ for (const [slug, collection, name, front, back] of FLOOR_GARMENTS) {
 
 // ---- Build your setup (mockup 03) ------------------------------------------
 
+/** `option` follows the finish chosen, where there is one to choose. */
 export type SetupPart = { id: string; label: string; option: string; price: number };
 
 export const SETUP_PARTS: SetupPart[] = [
   { id: "deck", label: "Deck", option: "8.25 in", price: 45 },
   { id: "grip", label: "Grip tape", option: "Classic black · 1 sheet", price: 8 },
-  { id: "trucks", label: "Trucks", option: "Raw silver · pair", price: 28 },
-  { id: "wheels", label: "Wheels", option: "Ivory · set of 4", price: 20 },
+  { id: "trucks", label: "Trucks", option: "pair", price: 28 },
+  { id: "wheels", label: "Wheels", option: "set of 4", price: 20 },
   { id: "bearings", label: "Bearings", option: "Set of 8", price: 12 },
   { id: "hardware", label: "Hardware", option: "Complete set", price: 7 },
 ];
-
-export const DECK_GRAPHICS = [
-  { id: "black-frame", label: "Black Frame", image: "/shop/deck-black-frame.jpg" },
-  { id: "archive", label: "Archive", image: "/shop/deck-archive.jpg" },
-] as const;
-
-export type DeckGraphic = (typeof DECK_GRAPHICS)[number]["id"];
 
 // ---- Cart ---------------------------------------------------------------------
 
 export type CartItem = {
   key: string; // productId + variant
   productId: string;
-  variant?: string; // e.g. "Off-white · M" or "Black Frame"
+  variant?: string; // e.g. "Off-white · M" or "Blue Label · Gold trucks"
+  /** A complete as it was built, for its picture. */
+  setup?: SavedSetup;
   qty: number;
 };
 
@@ -446,7 +447,7 @@ type CheckoutState = {
   close: () => void;
   goTo: (screen: ShopScreen) => void;
   select: (productId: string) => void;
-  addToCart: (productId: string, variant?: string, qty?: number) => void;
+  addToCart: (productId: string, variant?: string, qty?: number, setup?: SavedSetup) => void;
   /** Set a line's total quantity (the product page's counter is the cart quantity). */
   setLineQty: (productId: string, variant: string | undefined, qty: number) => void;
   incQty: (key: string) => void;
@@ -497,14 +498,14 @@ export const useCheckout = create<CheckoutState>()(
     set({ selectedId: productId, screen: p?.configurable ? "setup" : "product" });
   },
 
-  addToCart: (productId, variant, qty = 1) =>
+  addToCart: (productId, variant, qty = 1, setup) =>
     set((state) => {
       const key = keyOf(productId, variant);
       const existing = state.cart.find((c) => c.key === key);
       if (existing) {
         return { cart: state.cart.map((c) => (c.key === key ? { ...c, qty: c.qty + qty } : c)) };
       }
-      return { cart: [...state.cart, { key, productId, variant, qty }] };
+      return { cart: [...state.cart, { key, productId, variant, qty, setup }] };
     }),
 
   setLineQty: (productId, variant, qty) =>

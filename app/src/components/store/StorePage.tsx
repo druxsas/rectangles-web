@@ -4,21 +4,40 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { create } from "zustand";
 import { scrollToSection } from "@/components/smooth-scroll";
 import type { Kind } from "@/components/store/search";
+import { SetupPicture } from "@/components/store/SetupPicture";
 import { C } from "@/components/store/storeColors";
 import { SearchIcon, StoreSearch } from "@/components/store/StoreSearch";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import {
   COLLECTION_LABEL,
-  DECK_GRAPHICS,
   PRODUCTS,
   SETUP_PARTS,
   keyOf,
   productById,
   useCheckout,
   type Collection,
-  type DeckGraphic,
   type Product,
 } from "@/stores/checkout";
+import {
+  COMPLETE_ID,
+  DECK_INFO,
+  DECK_TOPS,
+  GRIP_MARKS,
+  MARK_LABEL,
+  SWATCH,
+  TRUCK_FINISHES,
+  WHEEL_COLORS,
+  mySetup,
+  sameSetup,
+  setupOf,
+  setupVariant,
+  toSaved,
+  useDeckViewer,
+  type Finish,
+  type SavedSetup,
+  type Setup,
+  type SetupView,
+} from "@/stores/deckViewer";
 import { useProfile } from "@/stores/profile";
 
 /**
@@ -165,6 +184,7 @@ function Header() {
   const go = (f: Collection | "all") => {
     setFilter(f);
     goTo("home");
+    scrollStoreTop();
   };
   const search = searching && (
     <StoreSearch
@@ -173,12 +193,10 @@ function Header() {
       onClose={closeSearch}
       onProduct={select}
       onKind={(kind) => {
-        // The shelf is below the fold: go down to it, once the page is the home.
-        const home = useCheckout.getState().screen === "home";
         if (kind.collection) setFilter(kind.collection);
         else showKind(kind);
         goTo("home");
-        window.setTimeout(() => scrollStoreTo("selected-finds"), home ? 0 : PAGE_OUT_MS + 60);
+        scrollStoreTop();
       }}
     />
   );
@@ -299,13 +317,16 @@ const useStoreFilter = create<{
   value: Collection | "all";
   /** A kind of product chosen in the search, instead of a collection. */
   kind: Kind | null;
-  set: (v: Collection | "all") => void;
+  /** Past the shop window: a collection or a kind was asked for, so the products come first and the hero is gone until the logo or "Shop". */
+  browsing: boolean;
+  set: (v: Collection | "all", browsing?: boolean) => void;
   showKind: (kind: Kind) => void;
 }>((set) => ({
   value: "all",
   kind: null,
-  set: (value) => set({ value, kind: null }),
-  showKind: (kind) => set({ value: "all", kind }),
+  browsing: false,
+  set: (value, browsing = value !== "all") => set({ value, kind: null, browsing }),
+  showKind: (kind) => set({ value: "all", kind, browsing: true }),
 }));
 
 /**
@@ -324,7 +345,13 @@ function scrollStoreTo(id: string) {
   root.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
 }
 
+/** The top of the page, at once: what was on it has just changed. */
+const scrollStoreTop = () => document.querySelector("[data-store-root]")?.scrollTo({ top: 0, behavior: "instant" });
+
 // ---- Screens ---------------------------------------------------------------------
+
+/** The deck a new setup starts from. */
+const STOCK = "01-classic-ivory";
 
 function ProductCard({ p }: { p: Product }) {
   const select = useCheckout((s) => s.select);
@@ -333,17 +360,23 @@ function ProductCard({ p }: { p: Product }) {
   // One click adds one; after that the button shows the quantity and opens
   // the cart (where it can be changed) instead of piling more on.
   const inCart = useCheckout((s) => s.cart.reduce((n, c) => (c.productId === p.id ? n + c.qty : n), 0));
+  // The complete is shown, and sold, as the visitor last built it.
+  const built = useDeckViewer((s) => (p.configurable ? mySetup(s) : undefined));
   const quickAdd = () => {
     if (inCart) return goTo("cart");
-    if (p.configurable) add(p.id, "Black Frame");
+    if (p.configurable) {
+      const setup = setupOf(STOCK, built);
+      add(p.id, setupVariant(setup, built?.name), 1, toSaved(setup, built?.name));
+    }
     else if (p.sizes) add(p.id, `${p.colors?.[0].label} · M`);
     else add(p.id);
   };
   const m = useCompact();
   return (
     <li style={{ background: C.card, border: `1px solid ${C.line}` }}>
-      <button type="button" onClick={() => select(p.id)} data-cursor="hover" className="block w-full" aria-label={`View ${p.title}`}>
-        <ProductImage p={p} ratio="356 / 223" />
+      <button type="button" onClick={() => select(p.id)} data-cursor="hover" className="relative block w-full" aria-label={`View ${p.title}`}>
+        {built ? <SetupPicture setup={setupOf(STOCK, built)} ratio="356 / 223" /> : <ProductImage p={p} ratio="356 / 223" />}
+        {built && <span style={{ position: "absolute", left: 10, top: 10, background: C.cobalt, color: "#fff", fontFamily: sans, fontWeight: 700, fontSize: 11, lineHeight: "20px", padding: "0 8px" }}>Your setup</span>}
       </button>
       <div style={{ padding: m ? "10px 10px 10px" : "12px 14px 14px" }}>
         <div className="flex items-start justify-between" style={{ gap: 6 }}>
@@ -396,37 +429,46 @@ function HomeScreen() {
   const setFilter = useStoreFilter((s) => s.set);
   const select = useCheckout((s) => s.select);
   const kind = useStoreFilter((s) => s.kind);
-  const items = PRODUCTS.filter((p) => !p.floorOnly && (kind ? kind.products.includes(p.id) : filter === "all" || p.collection === filter));
+  const browsing = useStoreFilter((s) => s.browsing);
+  const items = PRODUCTS.filter((p) => (kind ? kind.products.includes(p.id) : filter === "all" || p.collection === filter));
   const tabs: (Collection | "all")[] = ["all", "skate", "music", "games", "retro"];
   const m = useCompact();
   return (
     <>
-      <div className="grid" style={{ gridTemplateColumns: m ? "1fr" : "430px 1fr", gap: m ? 20 : 28, padding: m ? "14px 16px 0" : "4px 40px 0" }}>
-        <div>
+      {browsing ? (
+        <div style={{ padding: m ? 0 : "4px 40px 0" }}>
           <BackToSpaceInline />
-          <div style={{ marginTop: m ? 0 : 30 }}>
-            <Display as="h1" size={m ? 58 : 88}>
-              Find your next obsession.
-            </Display>
-          </div>
-          <p style={{ fontFamily: sans, fontSize: m ? 16 : 18, lineHeight: 1.35, margin: m ? "12px 0 16px" : "16px 0 22px" }}>
-            Boards, records, games and old machines.
-            <br />
-            Same place. Your next find.
-          </p>
-          <PrimaryButton size="md" onClick={() => scrollStoreTo("selected-finds")}>
-            <span style={{ fontSize: 18, padding: "4px 18px", display: "inline-block" }}>Explore the collection</span>
-          </PrimaryButton>
         </div>
-        <button type="button" onClick={() => select("complete-01")} data-cursor="hover" aria-label="Build your setup" style={{ alignSelf: "end" }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/shop/hero.jpg" alt="Rectangle's Complete, Sessions Vol. 01, a game controller and an iMac G3" style={{ width: "100%", display: "block" }} />
-        </button>
-      </div>
+      ) : (
+        <div className="grid" style={{ gridTemplateColumns: m ? "1fr" : "430px 1fr", gap: m ? 20 : 28, padding: m ? "14px 16px 0" : "4px 40px 0" }}>
+          <div>
+            <BackToSpaceInline />
+            <div style={{ marginTop: m ? 0 : 30 }}>
+              <Display as="h1" size={m ? 58 : 88}>
+                Find your next obsession.
+              </Display>
+            </div>
+            <p style={{ fontFamily: sans, fontSize: m ? 16 : 18, lineHeight: 1.35, margin: m ? "12px 0 16px" : "16px 0 22px" }}>
+              Boards, records, games and old machines.
+              <br />
+              Same place. Your next find.
+            </p>
+            <PrimaryButton size="md" onClick={() => scrollStoreTo("selected-finds")}>
+              <span style={{ fontSize: 18, padding: "4px 18px", display: "inline-block" }}>Explore the collection</span>
+            </PrimaryButton>
+          </div>
+          <button type="button" onClick={() => select("complete-01")} data-cursor="hover" aria-label="Build your setup" style={{ alignSelf: "end" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/shop/hero.jpg" alt="Rectangle's Complete, Sessions Vol. 01, a game controller and an iMac G3" style={{ width: "100%", display: "block" }} />
+          </button>
+        </div>
+      )}
 
-      <section id="selected-finds" style={{ padding: m ? "28px 16px 0" : "34px 40px 0" }}>
+      <section id="selected-finds" style={{ padding: m ? `${browsing ? 10 : 28}px 16px 0` : `${browsing ? 18 : 34}px 40px 0` }}>
         <div className={m ? "flex flex-col" : "flex items-end justify-between"} style={{ gap: m ? 10 : undefined }}>
-          <Display size={m ? 40 : 52}>{kind ? kind.label : "Selected finds"}</Display>
+          <Display as={browsing ? "h1" : "h2"} size={m ? 40 : 52}>
+            {kind ? kind.label : filter === "all" ? "Selected finds" : COLLECTION_LABEL[filter]}
+          </Display>
           <div className="flex" role="tablist" style={{ gap: m ? 22 : 40, fontFamily: sans, fontSize: m ? 16 : 19, overflowX: m ? "auto" : undefined, scrollbarWidth: "none", whiteSpace: "nowrap" }}>
             {tabs.map((t) => (
               <button
@@ -434,7 +476,11 @@ function HomeScreen() {
                 type="button"
                 role="tab"
                 aria-selected={!kind && filter === t}
-                onClick={() => setFilter(t)}
+                onClick={() => {
+                  if (!browsing && t === "all") return;
+                  setFilter(t, true);
+                  scrollStoreTop();
+                }}
                 data-cursor="hover"
                 style={{
                   fontWeight: !kind && filter === t ? 700 : 500,
@@ -692,16 +738,92 @@ function ProductScreen() {
   );
 }
 
+const DECKS = Object.keys(DECK_INFO) as Setup["graphic"][];
+const VIEWS: [SetupView, string][] = [["graphic", "Graphic"], ["grip", "Grip"], ["apart", "Exploded"]];
+
+/** The colours a part comes in. */
+function Swatches({ label, list, chosen, pick }: { label: string; list: Finish[]; chosen: Finish; pick: (f: Finish) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center" style={{ gap: 10 }}>
+      {list.map((f) => (
+        <button
+          key={f.id}
+          type="button"
+          role="radio"
+          aria-checked={f === chosen}
+          aria-label={f.label}
+          title={f.label}
+          data-cursor="hover"
+          onClick={() => pick(f)}
+          style={{ width: 34, height: 34, borderRadius: 17, background: SWATCH[f.id] ?? f.color, border: `1px solid ${C.muted}`, boxShadow: f === chosen ? `0 0 0 2px ${C.card}, 0 0 0 4px ${C.cobalt}` : undefined }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The skate wall's complete, with the wall's own choices (stores/deckViewer).
+ * It opens on the setup the visitor built there, if there is one.
+ */
 function SetupScreen() {
   const add = useCheckout((s) => s.addToCart);
   const goTo = useCheckout((s) => s.goTo);
-  const [view, setView] = useState<"assembled" | "exploded">("exploded");
-  const [graphic, setGraphic] = useState<DeckGraphic>("black-frame");
+  const pick = useDeckViewer((s) => s.pick);
+  const saved = useDeckViewer((s) => s.saved);
+  const picked = useDeckViewer((s) => s.picked);
+  const [{ setup, name }, setBuilt] = useState(() => {
+    const mine = mySetup(useDeckViewer.getState());
+    return { setup: setupOf(STOCK, mine), name: mine?.name ?? "" };
+  });
+  const [view, setView] = useState<SetupView>("graphic");
   const [open, setOpen] = useState("deck");
+  /** Changes a part, and shows the side it is on. */
+  const change = (part: Partial<Setup>, on: SetupView) => {
+    setBuilt((b) => ({ ...b, setup: { ...b.setup, ...part } }));
+    setView(on);
+  };
+  const load = (s: SavedSetup) => {
+    setBuilt({ setup: setupOf(s.graphic, s), name: s.name });
+    setView("graphic");
+  };
+  const own = Object.values(saved);
+  if (picked && !own.some((s) => sameSetup(s, setupOf(picked.graphic, picked), picked.name))) own.push(picked);
+  own.reverse();
+
   const total = SETUP_PARTS.reduce((s, p) => s + p.price, 0);
-  const graphicLabel = DECK_GRAPHICS.find((g) => g.id === graphic)!.label;
-  const added = useCheckout((s) => s.cart.some((c) => c.key === keyOf("complete-01", graphicLabel)));
+  const variant = setupVariant(setup, name);
+  const added = useCheckout((s) => s.cart.some((c) => c.key === keyOf(COMPLETE_ID, variant)));
   const m = useCompact();
+  const option: Record<string, string> = {
+    deck: `${DECK_INFO[setup.graphic].title}${setup.top === DECK_TOPS[0] ? "" : ` · ${setup.top.label.toLowerCase()} top`}`,
+    grip: setup.mark === "none" ? "" : `${MARK_LABEL[setup.mark]} mark`,
+    trucks: setup.trucks.label,
+    wheels: setup.wheels.label,
+  };
+  const chip = (on: boolean) => ({ border: `${on ? 2 : 1}px solid ${on ? C.cobalt : C.ink}`, background: "#fff", borderRadius: 2, height: 36, padding: "0 14px", fontFamily: sans, fontWeight: 600, fontSize: 14 });
+  const choices: Record<string, ReactNode> = {
+    deck: (
+      <>
+        <p style={{ margin: "0 0 8px" }}>Top of the deck, under the grip</p>
+        <Swatches label="Top" list={DECK_TOPS} chosen={setup.top} pick={(top) => change({ top }, "apart")} />
+      </>
+    ),
+    grip: (
+      <>
+        <p style={{ margin: "0 0 8px" }}>A cut that shows the top of the deck</p>
+        <div role="radiogroup" aria-label="Grip mark" className="flex" style={{ gap: 8 }}>
+          {GRIP_MARKS.map((mark) => (
+            <button key={mark} type="button" role="radio" aria-checked={mark === setup.mark} data-cursor="hover" onClick={() => change({ mark }, "grip")} style={chip(mark === setup.mark)}>
+              {MARK_LABEL[mark]}
+            </button>
+          ))}
+        </div>
+      </>
+    ),
+    trucks: <Swatches label="Trucks" list={TRUCK_FINISHES} chosen={setup.trucks} pick={(trucks) => change({ trucks }, "graphic")} />,
+    wheels: <Swatches label="Wheels" list={WHEEL_COLORS} chosen={setup.wheels} pick={(wheels) => change({ wheels }, "graphic")} />,
+  };
 
   return (
     <>
@@ -713,55 +835,59 @@ function SetupScreen() {
         {!m && <span style={{ width: 1, height: 40, background: C.ink }} />}
         <Breadcrumb items={["Shop", "Skate", "Custom setup"]} />
       </div>
-      <div className="grid" style={{ gridTemplateColumns: m ? "minmax(0, 1fr)" : "1.6fr 1fr", gap: m ? 14 : 18, padding: m ? "0 12px" : "0 28px" }}>
-        <div style={{ position: "relative", background: "#2b2b2b" }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={view === "exploded" ? "/shop/setup-exploded.jpg" : "/shop/card-complete.jpg"}
-            alt={view === "exploded" ? "Exploded view: deck, grip, trucks, wheels, bearings and hardware" : "Assembled complete"}
-            style={{ width: "100%", aspectRatio: "905 / 496", objectFit: "cover", display: "block" }}
-          />
-          <div className="flex" style={{ gap: m ? 8 : 12, position: "absolute", top: m ? 10 : 22, left: m ? 10 : 26 }}>
-            {(["assembled", "exploded"] as const).map((v) => (
+      {own.length > 0 && (
+        <div className="flex flex-wrap items-center" role="group" aria-label="Your setups" style={{ gap: 10, padding: m ? "0 12px 14px" : "0 28px 16px", fontFamily: sans, fontWeight: 600, fontSize: 15 }}>
+          <span style={{ marginRight: 4 }}>Your setups</span>
+          {own.map((s, i) => {
+            const on = sameSetup(s, setup, name);
+            return (
+              <button key={i} type="button" aria-pressed={on} data-cursor="hover" onClick={() => load(s)} style={chip(on)}>
+                {s.name || DECK_INFO[s.graphic].title}
+              </button>
+            );
+          })}
+          <button type="button" data-cursor="hover" className="hover:underline underline-offset-4" style={{ height: 36, padding: "0 6px", fontSize: 14 }} onClick={() => load(toSaved(setupOf(STOCK)))}>
+            Start from stock
+          </button>
+        </div>
+      )}
+      <div className="grid" style={{ gridTemplateColumns: m ? "minmax(0, 1fr)" : "minmax(0, 1.6fr) minmax(0, 1fr)", gap: m ? 14 : 18, padding: m ? "0 12px" : "0 28px" }}>
+        <div style={{ position: "relative", background: "#1c1d1f", alignSelf: "start" }}>
+          <SetupPicture setup={setup} view={view} ratio="905 / 496" alt={`${VIEWS.find(([v]) => v === view)![1]} view: ${variant}`} />
+          <div className="flex" role="group" aria-label="View" style={{ gap: m ? 8 : 12, position: "absolute", top: m ? 10 : 22, left: m ? 10 : 26 }}>
+            {VIEWS.map(([v, label]) => (
               <button
                 key={v}
                 type="button"
                 onClick={() => setView(v)}
                 aria-pressed={view === v}
                 data-cursor="hover"
-                style={{
-                  background: C.ink,
-                  color: "#fff",
-                  border: `2px solid ${view === v ? C.cobalt : "#3a3c40"}`,
-                  padding: m ? "5px 12px" : "6px 22px",
-                  fontFamily: sans,
-                  fontWeight: 600,
-                  fontSize: m ? 13 : 15,
-                  borderRadius: 3,
-                  textTransform: "capitalize",
-                }}
+                style={{ background: C.ink, color: "#fff", border: `2px solid ${view === v ? C.cobalt : "#3a3c40"}`, padding: m ? "5px 12px" : "6px 22px", fontFamily: sans, fontWeight: 600, fontSize: m ? 13 : 15, borderRadius: 3 }}
               >
-                {v}
+                {label}
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center" style={{ gap: m ? 8 : 32, background: "#1c1d1f", color: "#fff", padding: m ? "10px 12px 12px" : "14px 26px", fontFamily: sans, fontWeight: 600, fontSize: m ? 14 : 15 }}>
-            <span style={{ width: m ? "100%" : undefined }}>Deck graphic:</span>
-            {DECK_GRAPHICS.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => setGraphic(g.id)}
-                aria-pressed={graphic === g.id}
-                data-cursor="hover"
-                className="flex flex-col items-center gap-1"
-                style={{ padding: 6, border: `2px solid ${graphic === g.id ? C.cobalt : "transparent"}`, borderRadius: 4 }}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={g.image} alt="" style={{ width: m ? 132 : 210, height: m ? 36 : 58, objectFit: "contain" }} />
-                <span style={{ fontSize: m ? 12 : 14 }}>{g.label}</span>
-              </button>
-            ))}
+          <div style={{ color: "#fff", padding: m ? "10px 12px 12px" : "14px 22px 18px", fontFamily: sans, fontWeight: 600, fontSize: m ? 14 : 15 }}>
+            <p style={{ margin: "0 0 8px" }}>Deck graphic: {DECK_INFO[setup.graphic].title}</p>
+            <div role="radiogroup" aria-label="Deck graphic" className="grid" style={{ gridTemplateColumns: `repeat(${m ? 4 : 7}, minmax(0, 1fr))`, gap: 6 }}>
+              {DECKS.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  role="radio"
+                  aria-checked={setup.graphic === g}
+                  aria-label={DECK_INFO[g].title}
+                  title={DECK_INFO[g].title}
+                  onClick={() => change({ graphic: g }, "graphic")}
+                  data-cursor="hover"
+                  style={{ border: `2px solid ${setup.graphic === g ? C.cobalt : "transparent"}`, borderRadius: 4, background: "#34363a", overflow: "hidden" }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/shop/setup/graphic/deck/${g}.webp`} alt="" style={{ width: "100%", aspectRatio: "2.4", objectFit: "cover", display: "block" }} />
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -778,38 +904,27 @@ function SetupScreen() {
                   style={{ gridTemplateColumns: m ? "92px minmax(0, 1fr) 46px 16px" : "118px 1fr 34px 58px 20px", columnGap: m ? 6 : undefined, padding: m ? "10px 12px" : "9px 16px", textAlign: "left" }}
                 >
                   <span style={{ fontFamily: display, fontWeight: 800, fontSize: m ? 22 : 28 }}>{part.label}</span>
-                  <span style={{ fontFamily: sans, fontSize: m ? 13 : 14 }}>{part.id === "deck" ? `${graphicLabel} · ${part.option}` : part.option}</span>
+                  <span style={{ fontFamily: sans, fontSize: m ? 13 : 14 }}>{part.id === "grip" ? [part.option, option.grip].filter(Boolean).join(" · ") : [option[part.id], part.option].filter(Boolean).join(" · ")}</span>
                   {!m && <span style={{ fontFamily: sans, fontSize: 15 }}>1 ×</span>}
                   <span style={{ fontFamily: display, fontWeight: 900, fontSize: m ? 22 : 28 }}>${part.price}</span>
                   <span>{open === part.id ? "⌃" : "⌄"}</span>
                 </button>
-                {open === part.id && part.id === "deck" && (
-                  <div className="flex flex-wrap" style={{ gap: m ? 8 : 16, padding: m ? "0 12px 12px" : "0 16px 12px" }}>
-                    {DECK_GRAPHICS.map((g) => (
-                      <button
-                        key={g.id}
-                        type="button"
-                        onClick={() => setGraphic(g.id)}
-                        data-cursor="hover"
-                        className="flex flex-col items-center"
-                        style={{ border: `2px solid ${graphic === g.id ? C.cobalt : "transparent"}`, borderRadius: 4, padding: 4, fontFamily: sans, fontSize: 13 }}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={g.image} alt="" style={{ width: m ? 132 : 170, height: m ? 36 : 46, objectFit: "contain" }} />
-                        {g.label} · 8.25 in
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {open === part.id && part.id !== "deck" && (
-                  <p style={{ fontFamily: sans, fontSize: 14, color: C.muted, padding: "0 16px 10px", margin: 0 }}>
-                    Standard Rectangle&apos;s spec — included in every complete.
-                  </p>
+                {open === part.id && (
+                  <div style={{ fontFamily: sans, fontSize: 14, color: C.muted, padding: m ? "2px 12px 14px" : "2px 16px 14px" }}>{choices[part.id] ?? <>Standard Rectangle&apos;s spec — included in every complete.</>}</div>
                 )}
               </div>
             ))}
           </div>
           <div style={{ background: C.card, border: `1px solid ${C.line}`, padding: "14px 16px 10px" }}>
+            <input
+              type="text"
+              value={name}
+              maxLength={24}
+              placeholder="Name your setup (optional)"
+              aria-label="Name your setup"
+              onChange={(e) => setBuilt((b) => ({ ...b, name: e.target.value }))}
+              style={{ width: "100%", height: 42, border: `1px solid ${C.ink}`, borderRadius: 2, background: "#fff", padding: "0 12px", marginBottom: 12, fontFamily: sans, fontSize: 16 }}
+            />
             <div className="flex items-center justify-between">
               <Display size={m ? 28 : 40}>Your setup total</Display>
               <span style={{ fontFamily: display, fontWeight: 900, fontSize: m ? 38 : 48 }}>${total}</span>
@@ -820,7 +935,8 @@ function SetupScreen() {
                 size="lg"
                 onClick={() => {
                   if (added) return goTo("cart");
-                  add("complete-01", graphicLabel);
+                  add(COMPLETE_ID, variant, 1, toSaved(setup, name));
+                  pick(toSaved(setup, name));
                 }}
               >
                 {added ? "View cart" : "Add setup to cart"}
@@ -866,7 +982,7 @@ function CartScreen() {
               if (m)
                 return (
                   <li key={c.key} className="grid" style={{ gridTemplateColumns: "92px minmax(0, 1fr)", gap: 12, padding: "14px 0", borderBottom: `1px solid ${C.line}`, fontFamily: sans }}>
-                    <ProductImage p={p} ratio="356 / 223" width={92} scale={0.36} />
+                    {c.setup ? <SetupPicture setup={setupOf(c.setup.graphic, c.setup)} ratio="356 / 223" width={92} /> : <ProductImage p={p} ratio="356 / 223" width={92} scale={0.36} />}
                     <div>
                       <div className="flex items-start justify-between" style={{ gap: 8 }}>
                         <p style={{ fontWeight: 700, fontSize: 16, lineHeight: 1.25, margin: 0 }}>{p.title}</p>
@@ -895,7 +1011,7 @@ function CartScreen() {
                 );
               return (
                 <li key={c.key} className="grid items-center" style={{ gridTemplateColumns: "150px 1fr 140px 90px 28px", gap: 18, padding: "14px 0", borderBottom: `1px solid ${C.line}`, fontFamily: sans }}>
-                  <ProductImage p={p} ratio="356 / 223" width={150} scale={0.55} />
+                  {c.setup ? <SetupPicture setup={setupOf(c.setup.graphic, c.setup)} ratio="356 / 223" width={150} /> : <ProductImage p={p} ratio="356 / 223" width={150} scale={0.55} />}
                   <div>
                     <p style={{ fontWeight: 700, fontSize: 18, margin: 0 }}>{p.title}</p>
                     <p style={{ fontSize: 14, color: C.muted, margin: "2px 0 0" }}>

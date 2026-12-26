@@ -17,6 +17,7 @@ import {
   MARK_LABEL,
   sameSetup,
   setupVariant,
+  toSaved,
   shareUrl,
   showPart,
   SWATCH,
@@ -77,7 +78,7 @@ export function DeckPanel() {
   const isOpen = art !== null;
   const name = useDeckViewer((s) => s.name);
   const mine = useDeckViewer((s) => (s.art ? s.saved[s.art] : undefined));
-  const { setGraphic, setTrucks, setWheels, setTop, setMark, setExploded, setGripOff, setCloseUp, setName, save, reset } = useDeckViewer.getState();
+  const { setGraphic, setTrucks, setWheels, setTop, setMark, setExploded, setGripOff, setCloseUp, setName, save, reset, pick } = useDeckViewer.getState();
   // Saved setups live in this browser; read them once the page is up.
   useEffect(() => {
     // Opened from a shared setup link: walk to the skate wall, where it hangs.
@@ -393,7 +394,7 @@ export function DeckPanel() {
             ))}
           </div>
         </div>
-        <button type="button" className="deck-pill" data-added={inCart > 0 || undefined} data-cursor="hover" tabIndex={tab} onClick={() => addToCart(COMPLETE_ID, variant)}>
+        <button type="button" className="deck-pill" data-added={inCart > 0 || undefined} data-cursor="hover" tabIndex={tab} onClick={() => (addToCart(COMPLETE_ID, variant, 1, toSaved(setup, name)), pick(toSaved(setup, name)))}>
           <span className="deck-price">${product.price}</span>
           <span className="deck-add">{inCart > 0 ? `Add another · ${inCart} in cart` : "Add to cart"}</span>
         </button>
