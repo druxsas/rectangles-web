@@ -6,11 +6,11 @@ import { COMPACT, useDisplayFrame, useTurnDrag, viewCartOnImac } from "@/compone
 import { DisplayControls } from "@/components/skate/TurnPad";
 import { keyOf, productById, useCheckout } from "@/stores/checkout";
 import { standUp, SWATCH } from "@/stores/deckViewer";
-import { PART_FINISHES, PART_SPECS, usePartViewer } from "@/stores/partViewer";
+import { isMusic, PART_FINISHES, PART_OUT, PART_SPECS, PART_VIEW, usePartViewer } from "@/stores/partViewer";
 
 /**
- * What is laid over the scene while a part off the parts panel is on display
- * (scenes/store/SkateParts): the layout of the deck display
+ * What is laid over the scene while a part off the parts panel or a
+ * record off the music panel is on display (scenes/store/SkateParts, MusicParts): the layout of the deck display
  * (components/skate/DeckPanel, whose `.deck-*` styles it uses), name
  * above, what it is on either side, price and "Add to cart" below, with the
  * colour of what comes in several (shown on the part itself). The whole screen is a drag surface that turns the part.
@@ -26,6 +26,8 @@ export function PartPanel() {
   const finishes = PART_FINISHES[shown];
   const finish = usePartViewer((s) => s.finish);
   const setFinish = usePartViewer((s) => s.setFinish);
+  const out = usePartViewer((s) => s.out);
+  const setOut = usePartViewer((s) => s.setOut);
   /** As the store's product page writes it. */
   const variant = finishes ? (finish ?? finishes[0]).label : undefined;
   const inCart = useCheckout((s) => s.cart.find((c) => c.key === keyOf(product.id, variant))?.qty ?? 0);
@@ -60,6 +62,7 @@ export function PartPanel() {
       tabIndex={-1}
       aria-label={product.title}
       aria-hidden={!isOpen}
+      data-wide={(PART_OUT[shown] ?? PART_VIEW[shown]).width > PART_VIEW[shown].height || undefined}
       className="deck-view part-view fixed inset-0 z-50 outline-none"
       style={{
         opacity: isOpen ? 1 : 0,
@@ -69,13 +72,23 @@ export function PartPanel() {
       }}
       {...turnDrag}
     >
-      <button type="button" onClick={close} tabIndex={tab} aria-label="Put the part back on the panel" className="deck-close" data-cursor="hover">
+      <button type="button" onClick={close} tabIndex={tab} aria-label={`Put the ${isMusic(shown) ? "piece" : "part"} back on the panel`} className="deck-close" data-cursor="hover">
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
           <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
         </svg>
       </button>
 
-      <DisplayControls piece="part" tabIndex={tab} onStraighten={() => standUp(0)} />
+      <DisplayControls piece={isMusic(shown) ? "music" : "part"} sideways={PART_VIEW[shown].sideways} tabIndex={tab} onStraighten={() => standUp(0)}>
+        {PART_OUT[shown] && (
+          <div className="deck-seg" role="radiogroup" aria-label="View">
+            {([["Sleeve", false], ["Record", true]] as const).map(([label, value]) => (
+              <button key={label} type="button" role="radio" aria-checked={out === value} data-cursor="hover" tabIndex={tab} onClick={() => setOut(value)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </DisplayControls>
 
       <header ref={head} className="deck-head">
         <h2 className="deck-title">{product.shortTitle}</h2>
@@ -139,8 +152,12 @@ export function PartPanel() {
 .part-view .deck-specs-left{right:calc(50% + max(350px,30vh + 130px))}
 .part-view .deck-specs-right{left:calc(50% + max(350px,30vh + 130px))}
 .part-view .deck-side{left:calc(50% + max(210px,30vh))}
+/* Wider than tall (a record half out of its sleeve): everything beside it moves out. */
+.part-view[data-wide] .deck-specs-left{right:calc(50% + max(410px,46vh + 60px))}
+.part-view[data-wide] .deck-specs-right{left:calc(50% + max(410px,46vh + 130px))}
+.part-view[data-wide] .deck-side{left:calc(50% + max(280px,46vh))}
 @media ${COMPACT}{
-  .part-view .deck-side{left:auto}
+  .part-view .deck-side,.part-view[data-wide] .deck-side{left:auto}
 }
 `}</style>
     </div>

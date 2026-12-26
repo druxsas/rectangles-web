@@ -161,6 +161,20 @@ const FLOWS: Flow[] = [
     kept: "The cart lasts for this visit. The purchase: your receipt and your profile.",
   },
   {
+    id: "flow-records",
+    title: "Look at a record and buy it",
+    stop: "05 Music",
+    anchor: "music",
+    intro: "The panel over the record crate has what the online store sells for listening: both Sessions, the slipmat and the stylus.",
+    steps: [
+      ["Go to the panel", "It is to the left of the turntable. On a phone, See the records takes you there and Back to the turntable returns."],
+      ["Pick a piece", "Click it. It floats in front of you; Record slides a record out of its sleeve. Drag, or use the arrows and the zoom beside it, to see the back."],
+      ["Add to cart", "The price pill under the piece. Add another to take more than one."],
+    ],
+    result: "The piece in your cart, the same product the online store lists.",
+    kept: "The cart lasts for this visit. The purchase: your receipt and your profile.",
+  },
+  {
     id: "flow-music",
     title: "Play music",
     stop: "05 Music",

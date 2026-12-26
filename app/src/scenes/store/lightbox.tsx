@@ -72,7 +72,8 @@ export function Pin({ at, length }: { at: [number, number]; length: number }) {
   );
 }
 
-function configurePrint(t: Texture | Texture[]) {
+/** For anything printed: true colours, and sharp when seen at an angle. */
+export function configurePrint(t: Texture | Texture[]) {
   for (const tex of Array.isArray(t) ? t : [t]) {
     tex.colorSpace = SRGBColorSpace;
     tex.anisotropy = 8;

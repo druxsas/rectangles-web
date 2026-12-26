@@ -7,7 +7,7 @@ import { applyStorePage, DIVE_FILL, sceneBlur, UNZOOM_SECONDS, ZOOM_SECONDS } fr
 import { setScrollLocked } from "@/components/smooth-scroll";
 import { ARROW_DEG, MAX_DEG, isInside, pointer, useLook } from "@/canvas/lookAround";
 import { SCREEN, screenFrame } from "@/scenes/store/imacPose";
-import { DECK_FOV, DECK_SECONDS, stageView, PARTS } from "@/scenes/store/deckPose";
+import { DECK_FOV, DECK_SECONDS, stageView, MUSIC, PARTS } from "@/scenes/store/deckPose";
 import { DOOR_CLEAR, DOOR_PASS, KEYFRAMES, type Keyframe } from "@/scenes/store/keyframes";
 import { CABINETS, useArcade } from "@/stores/arcade";
 import { useCheckout } from "@/stores/checkout";
@@ -100,10 +100,13 @@ const ARCADE = { x: -4.34, y: 1.92, lookX: -5.6, lookY: 1.2 };
 const arcadePos = new Vector3();
 const arcadeLook = new Vector3();
 
-/** In front of the parts panel: at least `span` metres fill the width, and the whole panel shows between the nav (`top` px) and what is under it: the caption on an upright screen, only the panel's own chip on a wide one. */
+/** In front of the panel of parts, or of records: at least `span` metres fill the width, and the whole panel shows between the nav (`top` px) and what is under it: the caption on an upright screen, only the panel's own chip on a wide one. */
 const ASIDE_SECONDS = 0.9;
-const ASIDE = { x: -5.93, span: 1.95, top: 64, under: { upright: 205, wide: 44 } };
-const SKATE = KEYFRAMES.findIndex((k) => k.id === "skate");
+const ASIDE = { x: 5.93, span: 1.95, top: 64, under: { upright: 205, wide: 44 } };
+const ASIDE_AT = [
+  { stop: KEYFRAMES.findIndex((k) => k.id === "skate"), panel: PARTS, side: -1 },
+  { stop: KEYFRAMES.findIndex((k) => k.id === "music"), panel: MUSIC, side: 1 },
+];
 const asidePos = new Vector3();
 const asideLook = new Vector3();
 
@@ -154,6 +157,8 @@ type RigState = {
   deckKind: StageKind;
   /** 0 at the stop → 1 over at the parts panel. */
   aside: number;
+  /** Which panel that is, of ASIDE_AT. */
+  asideAt: number;
 };
 
 /** Keyframe fovs are authored for a 16:10 desktop viewport. */
@@ -305,19 +310,24 @@ function step(
     pathLook.copy(pathPos).add(lookDir);
   }
 
-  // --- At the Skate stop, over to the parts panel (narrow screens) and back
+  // --- At the Skate and Music stops, over to the panel (narrow screens) and back
   const parts = usePartViewer.getState();
-  if (parts.aside && Math.abs(stop - SKATE) > 0.3) parts.setAside(false);
+  if (parts.aside) {
+    const at = ASIDE_AT.findIndex((a) => Math.abs(stop - a.stop) <= 0.3);
+    if (at < 0) parts.setAside(false);
+    else rig.asideAt = at;
+  }
   rig.aside = reducedMotion ? Number(parts.aside) : MathUtils.clamp(rig.aside + Math.sign(Number(parts.aside) - rig.aside) * (dt / ASIDE_SECONDS), 0, 1);
   if (rig.aside > 0) {
     const across = ease(rig.aside);
+    const { panel, side } = ASIDE_AT[rig.asideAt];
     // As far back as it takes for the panel to fit, both ways.
     const under = aspect < 1 ? ASIDE.under.upright : ASIDE.under.wide;
     const px = window.innerHeight;
-    const tall = Math.max(ASIDE.span / aspect, (PARTS.height * px) / Math.max(px - ASIDE.top - under, px / 3));
+    const tall = Math.max(ASIDE.span / aspect, (panel.height * px) / Math.max(px - ASIDE.top - under, px / 3));
     const back = tall / (2 * Math.tan(MathUtils.degToRad(pathFov / 2)));
-    pathPos.lerp(asidePos.set(ASIDE.x + back, PARTS.y, PARTS.z), across);
-    pathLook.lerp(asideLook.set(ASIDE.x, PARTS.y - ((under - ASIDE.top) / 2 / px) * tall, PARTS.z), across);
+    pathPos.lerp(asidePos.set(side * (ASIDE.x - back), panel.y, panel.z), across);
+    pathLook.lerp(asideLook.set(side * ASIDE.x, panel.y - ((under - ASIDE.top) / 2 / px) * tall, panel.z), across);
   }
 
   // --- Shopping blend
@@ -434,6 +444,7 @@ export function CameraRig() {
     deck: 0,
     deckKind: "deck",
     aside: 0,
+    asideAt: 0,
     locked: false,
     yaw: 0,
     traveling: false,

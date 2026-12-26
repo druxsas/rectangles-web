@@ -14,7 +14,7 @@ import { useDeckViewer } from "@/stores/deckViewer";
 import { RACK, useGarmentViewer } from "@/stores/garmentViewer";
 import { useListening } from "@/stores/listening";
 import { useOnDisplay } from "@/stores/onDisplay";
-import { PART_IDS, usePartViewer } from "@/stores/partViewer";
+import { MUSIC_IDS, PART_IDS, usePartViewer } from "@/stores/partViewer";
 import { useScroll } from "@/stores/scroll";
 
 /**
@@ -63,6 +63,7 @@ const SPOTS: Spot[] = [
   { stop: "skate", label: "Take a board off the wall", action: "Pick a board", tap: "Tap a board", chipAt: [-5.75, 2.87, -2.0], run: () => useDeckViewer.getState().open(WALL_DECKS[0][0]), at: [-5.75, 3.0, -2.0] },
   { stop: "skate", label: "Take a part off the panel", action: "Pick a part", tap: "Tap a part", hereOnly: true, chipAt: [-5.75, 2.87, 0.38], tapAt: [-5.75, 0.78, 0.38], run: () => usePartViewer.getState().open(PART_IDS[0]), at: [-5.75, 3.0, 0.38] },
   { stop: "music", label: "Play the shop playlist", action: "Click to play", at: [5.6, 1.0, -1.0] },
+  { stop: "music", label: "Take a record off the panel", action: "Pick a record", hereOnly: true, chipAt: [5.75, 2.41, -2.15], run: () => usePartViewer.getState().open(MUSIC_IDS[0]), at: [5.75, 2.5, -2.15] },
   { stop: "apparel", label: "Take a garment off the wall", action: "Pick a piece", tap: "Tap a piece", chipAt: [5.8, 2.84, 1.6], run: () => useGarmentViewer.getState().open(RACK[0][0].id), at: [5.8, 2.95, 1.6] },
   { stop: "shop", label: "Open the store", at: [IMAC.position[0], IMAC.position[1] + SCREEN.offset[1] + 0.02, IMAC.position[2]] },
   // Over the bag the vendor left at the front of the counter: walk up to it, then take it.
@@ -153,6 +154,7 @@ export function Hotspots() {
   const playing = useArcade((s) => s.cabinet !== null);
   const openCabinet = useArcade((s) => s.open);
   const viewing = useOnDisplay();
+  const aside = usePartViewer((s) => s.aside);
   const musicIndex = KEYFRAMES.findIndex((k) => k.id === "music");
 
   if (shopping || listening || playing || viewing) return null;
@@ -164,6 +166,8 @@ export function Hotspots() {
     if (walls.length) return walls.map((wall) => <WallChip key={wall.label} spot={{ ...wall, chipAt: wall.tapAt ?? wall.chipAt }} text={wall.tap} />);
     if (KEYFRAMES[section]?.id === "games") return <CabinetChips />;
     if (section !== musicIndex) return null;
+    // Over at the records' panel, which has no room beside the turntable.
+    if (aside) return <WallChip spot={SPOTS.find((s) => s.stop === "music" && s.run)!} text="Tap a piece" />;
     return (
       <Html position={[5.6, 1.12, -1.0]} center zIndexRange={[15, 0]}>
         <button

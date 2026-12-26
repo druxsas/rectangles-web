@@ -8,7 +8,7 @@ import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { productById, useCheckout } from "@/stores/checkout";
 import { DECK_INFO, useDeckViewer } from "@/stores/deckViewer";
 import { COLOR_LABEL, garmentProduct, RACK, useGarmentViewer } from "@/stores/garmentViewer";
-import { PART_IDS, usePartViewer } from "@/stores/partViewer";
+import { MUSIC_IDS, PART_IDS, usePartViewer, type PartId } from "@/stores/partViewer";
 import { useProfile } from "@/stores/profile";
 import { useSceneLoad } from "@/stores/sceneLoad";
 import { useReachableStops, useScroll } from "@/stores/scroll";
@@ -82,13 +82,18 @@ function EnterCue({ enabled }: { enabled: boolean }) {
  * they are picked in the scene itself, where Tab cannot go. Each button
  * shows only while it has the focus.
  */
+const WALL_LABEL: Record<string, string> = { skate: "Boards and parts on the wall", music: "Records and gear on the wall", apparel: "Garments on the wall" };
+
 function WallList({ id, enabled }: { id: string; enabled: boolean }) {
+  const parts = (ids: readonly PartId[]) => ids.map((part) => ({ key: part as string, label: productById(part)!.shortTitle, open: () => usePartViewer.getState().open(part) }));
   const pieces =
     id === "skate"
       ? [
           ...WALL_DECKS.flat().map((art) => ({ key: art as string, label: DECK_INFO[art].title, open: () => useDeckViewer.getState().open(art) })),
-          ...PART_IDS.map((part) => ({ key: part as string, label: productById(part)!.shortTitle, open: () => usePartViewer.getState().open(part) })),
+          ...parts(PART_IDS),
         ]
+      : id === "music"
+        ? parts(MUSIC_IDS)
       : id === "apparel"
         ? RACK.flat().map((g) => ({
             key: g.id,
@@ -98,7 +103,7 @@ function WallList({ id, enabled }: { id: string; enabled: boolean }) {
         : null;
   if (!pieces) return null;
   return (
-    <ul aria-label={id === "skate" ? "Boards and parts on the wall" : "Garments on the wall"} hidden={!enabled}>
+    <ul aria-label={WALL_LABEL[id]} hidden={!enabled}>
       {pieces.map((p) => (
         <li key={p.key}>
           <button
@@ -116,16 +121,21 @@ function WallList({ id, enabled }: { id: string; enabled: boolean }) {
   );
 }
 
-/** Narrow screens have no room for the parts panel beside the boards, and on short ones the caption covers it: the camera goes over to it, and back. */
-function PartsSwitch({ enabled }: { enabled: boolean }) {
+/** Narrow screens have no room for the panel beside the boards or the turntable, and on short ones the caption covers it: the camera goes over to it, and back. */
+const SWITCH: Record<string, { over: string; back: string }> = {
+  skate: { over: "See the parts →", back: "Back to the boards" },
+  music: { over: "← See the records", back: "Back to the turntable" },
+};
+
+function PartsSwitch({ id, enabled }: { id: string; enabled: boolean }) {
   const aside = usePartViewer((s) => s.aside);
   const setAside = usePartViewer((s) => s.setAside);
   return (
-    <div className="parts-switch mt-5" style={{ pointerEvents: enabled ? "auto" : "none" }}>
+    <div className={`parts-switch parts-switch-${id} mt-5`} style={{ pointerEvents: enabled ? "auto" : "none" }}>
       <CaptionButton primary={!aside} onClick={() => setAside(!aside)} enabled={enabled}>
-        {aside ? "Back to the boards" : "See the parts →"}
+        {aside ? SWITCH[id].back : SWITCH[id].over}
       </CaptionButton>
-      <style>{`.parts-switch{display:none}@media (max-aspect-ratio:8/5),(max-height:500px){.parts-switch{display:block}}`}</style>
+      <style>{`.parts-switch{display:none}@media (max-aspect-ratio:8/5),(max-height:500px){.parts-switch-skate{display:block}}@media (max-aspect-ratio:6/5),(max-height:500px){.parts-switch-music{display:block}}`}</style>
     </div>
   );
 }
@@ -189,11 +199,11 @@ function usePurchaseCaption(id: string, enabled: boolean): { body: string; actio
 
 function Caption({ id, title, body, index, total, opacity, shift, active }: { id: string; title: string; body: string; index: number; total: number; opacity: number; shift: number; active: boolean }) {
   const purchase = usePurchaseCaption(id, active);
-  // Over at the parts panel the title makes room for it.
-  const aside = usePartViewer((s) => s.aside) && id === "skate";
+  // Over at the panel of parts or records the title makes room for it.
+  const aside = usePartViewer((s) => s.aside) && id in SWITCH;
   return (
     <div
-      className={`max-w-xl mx-6 md:mx-12 mb-24 md:mb-28 transition-opacity duration-500 ease-out ${id === "skate" ? "[@media(max-height:500px)]:mb-8" : ""}`}
+      className={`max-w-xl mx-6 md:mx-12 mb-24 md:mb-28 transition-opacity duration-500 ease-out ${id in SWITCH ? "[@media(max-height:500px)]:mb-8" : ""}`}
       style={{ opacity, transform: `translateY(${shift}px)` }}
     >
       <p className="font-mono text-mono-sm uppercase tracking-wide" style={{ color: MUTED }}>
@@ -210,7 +220,7 @@ function Caption({ id, title, body, index, total, opacity, shift, active }: { id
         {purchase?.body ?? body}
       </p>
       {id === "facade" && <EnterCue enabled={active} />}
-      {id === "skate" && <PartsSwitch enabled={active} />}
+      {id in SWITCH && <PartsSwitch id={id} enabled={active} />}
       <WallList id={id} enabled={active} />
       {purchase && (
         <div className="mt-5 flex flex-wrap gap-3" style={{ pointerEvents: active ? "auto" : "none", visibility: opacity < 0.02 ? "hidden" : "visible" }}>
