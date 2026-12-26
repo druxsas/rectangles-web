@@ -3,8 +3,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { drawLogo, LOGO_RATIO, whenBrandReady } from "@/scenes/store/brandCanvas";
 
 /**
- * The shop's trucks, made from the skate model's: the framed mark printed on
- * both slopes of the baseplate, black bushings, and the nuts the model lacks.
+ * The shop's trucks, made from the skate model's: the logo's rectangle
+ * printed on both slopes of the baseplate, the framed mark on its two flat
+ * sides, black bushings, and the nuts the model lacks.
  * The pairs on the parts panel (SkateParts.tsx) and the trucks of every
  * complete (deckParts.ts) are the same ones.
  *
@@ -27,17 +28,32 @@ export function plateFinish(color: string) {
 }
 
 let ink: MeshStandardMaterial | undefined;
-/** The mark's print. Made on first use: there is no canvas on the server. */
+/**
+ * The prints, one over the other in a picture: where the middle of each is
+ * and its shape. The rectangle is the horizontal logo's (public/logo): 496 ×
+ * 122 with a line of 14. It reads the same either way up.
+ */
+const SHEET = { width: 512, height: 320 };
+const PRINTS = {
+  framed: { y: 80, ratio: LOGO_RATIO["framed-black"] },
+  rectangle: { y: 240, ratio: 510 / 136 },
+};
+
+/** The prints' ink. Made on first use: there is no canvas on the server. */
 export function truckInk() {
   if (ink) return ink;
   const c = document.createElement("canvas");
-  [c.width, c.height] = [512, 140];
+  [c.width, c.height] = [SHEET.width, SHEET.height];
   const map = new CanvasTexture(c);
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 8;
   ink = new MeshStandardMaterial({ name: "Truck_Print", map, transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   whenBrandReady(["framed-black"], (logos) => {
-    drawLogo(c.getContext("2d")!, logos["framed-black"], "framed-black", 256, 70, 506);
+    const ctx = c.getContext("2d")!;
+    drawLogo(ctx, logos["framed-black"], "framed-black", 256, PRINTS.framed.y, 512);
+    ctx.strokeStyle = "#17191b";
+    ctx.lineWidth = 14;
+    ctx.strokeRect(256 - 248, PRINTS.rectangle.y - 61, 496, 122);
     map.needsUpdate = true;
   });
   return ink;
@@ -49,7 +65,7 @@ export type Truck = {
   bushings: BufferGeometry;
   /** Nuts and washers of the axle and the kingpin, and their ends. */
   fittings: BufferGeometry;
-  /** The mark on each slope of the plate. */
+  /** The rectangle on each slope of the plate, and the framed mark on its flat sides, between the bolts. */
   marks: BufferGeometry;
   /** From the truck standing on its plate back to the skate model. */
   place: Matrix4;
@@ -109,25 +125,29 @@ function splitBushings(geometry: BufferGeometry): [hanger: BufferGeometry, bushi
   }) as [BufferGeometry, BufferGeometry];
 }
 
-/** The framed mark, printed on the trucks: how wide, m. */
-const MARK_WIDTH = 0.0195;
+/** The prints: how wide on a slope and on a flat side, m, and how far out the middle of a flat side is. */
+const SLOPE_WIDTH = 0.0195;
+const SIDE_MARK = { width: 0.032, x: 0.0205 };
 
 /**
- * A label that follows the round of the metal: a small grid, each point where
- * a ray from the front (`dir` 1) or the back (−1) meets the piece. Null where
- * there is no face to print on.
+ * A label that follows the round of the metal: a small grid around `middle`,
+ * a point off the piece, each of its points where a ray meets the metal.
+ * `right` and `up` are the label's own. Null where there is no face to print on.
  */
-function printOn(solid: Mesh, dir: number, middle: number) {
-  const [w, h] = [MARK_WIDTH, MARK_WIDTH / LOGO_RATIO["framed-black"]];
-  const g = new PlaneGeometry(w, h, 10, 6);
+function printOn(solid: Mesh, print: keyof typeof PRINTS, width: number, middle: Vector3, right: Vector3, up: Vector3) {
+  const { y, ratio } = PRINTS[print];
+  const g = new PlaneGeometry(width, width / ratio, 10, 6);
+  const uv = g.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (y + (0.5 - uv.getY(i)) * (SHEET.width / ratio)) / SHEET.height);
   const at = g.getAttribute("position");
-  const [from, to, out] = [new Vector3(), new Vector3(0, 0, -dir), new Vector3()];
+  const toward = new Vector3().crossVectors(right, up);
+  const [from, to, out] = [new Vector3(), toward.clone().negate(), new Vector3()];
   for (let i = 0; i < at.count; i++) {
-    // Seen from the back, right is the other way.
-    const hit = new Raycaster(from.set(at.getX(i) * dir, middle + at.getY(i), dir * 0.1), to).intersectObject(solid)[0];
+    from.copy(middle).addScaledVector(right, at.getX(i)).addScaledVector(up, at.getY(i));
+    const hit = new Raycaster(from, to).intersectObject(solid)[0];
     if (!hit?.face) return null;
     out.copy(hit.face.normal);
-    if (out.z * dir < 0) out.negate();
+    if (out.dot(toward) < 0) out.negate();
     hit.point.addScaledVector(out, 0.00025);
     at.setXYZ(i, hit.point.x, hit.point.y, hit.point.z);
   }
@@ -166,7 +186,8 @@ function buildTruck(base: BufferGeometry, axle: BufferGeometry, scale: number, e
   // The kingpin to the front.
   const loose = splitBushings(atEnd(axle, end, stand))[1];
   loose.computeBoundingBox();
-  if (middle(loose).z < middle(atEnd(base, end, stand)).z) stand.premultiply(new Matrix4().makeRotationY(Math.PI));
+  const turned = middle(loose).z < middle(atEnd(base, end, stand)).z;
+  if (turned) stand.premultiply(new Matrix4().makeRotationY(Math.PI));
   const box = atEnd(base, end, stand).boundingBox!.union(atEnd(axle, end, stand).boundingBox!);
   const c = box.getCenter(new Vector3());
   stand.premultiply(new Matrix4().makeTranslation(-c.x, -box.min.y, -c.z));
@@ -191,7 +212,11 @@ function buildTruck(base: BufferGeometry, axle: BufferGeometry, scale: number, e
   let top = 0;
   for (let i = 0; i < b.count; i++) if (Math.abs(b.getX(i)) > 0.022) top = Math.max(top, b.getY(i));
   const solid = new Mesh(plate, new MeshStandardMaterial({ side: DoubleSide }));
-  const marks = [1, -1].flatMap((dir) => printOn(solid, dir, top + 0.0072) ?? []);
+  const slopes = [1, -1].flatMap((dir) => printOn(solid, "rectangle", SLOPE_WIDTH, new Vector3(0, top + 0.0072, dir * 0.1), new Vector3(dir, 0, 0), new Vector3(0, 1, 0)) ?? []);
+  // Seen from over the plate they read along the board, the same way as its graphic.
+  const way = turned ? -1 : 1;
+  const sides = [1, -1].flatMap((side) => printOn(solid, "framed", SIDE_MARK.width, new Vector3(side * SIDE_MARK.x, 0.1, 0), new Vector3(0, 0, way), new Vector3(way, 0, 0)) ?? []);
+  const marks = [...slopes, ...sides];
   return { plate, hanger, bushings, fittings: mergeGeometries(fittings), marks: marks.length ? mergeGeometries(marks) : new BufferGeometry(), place: stand.invert() };
 }
 
