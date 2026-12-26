@@ -115,6 +115,21 @@ export const setupOf = (art: DeckArtName, saved?: SavedSetup): Setup => ({
   top: deckTop(saved?.top),
   mark: gripMark(saved?.mark),
 });
+/** A setup as it is kept, and as it goes into the cart. */
+export const toSaved = ({ graphic, trucks, wheels, top, mark }: Setup, name = ""): SavedSetup => ({ name: name.trim(), graphic, trucks: trucks.id, wheels: wheels.id, top: top.id, mark });
+
+/** Built by the visitor: named, or with a part that is not the stock one. A graphic alone is just another deck of the wall. */
+const isCustom = (s: SavedSetup) => s.name !== "" || setupVariant(setupOf(s.graphic, s)) !== DECK_INFO[s.graphic].title;
+
+/** What the online store's pictures of a setup show (scripts/build-store-shots.mjs). */
+export type SetupView = "graphic" | "grip" | "apart";
+/** Those pictures, to be laid one over the other: the backdrop, then the deck, the trucks and the wheels. */
+export function setupLayers({ graphic, trucks, wheels, top, mark }: Setup, view: SetupView = "graphic") {
+  // The mark is a cut in the grip: all that shows of the top, unless the grip is off.
+  const deck = view === "graphic" ? graphic : view === "grip" && mark === "none" ? "natural-none" : `${top.id}-${mark}`;
+  return ["backdrop.jpg", ...[["deck", deck], ["trucks", trucks.id], ["wheels", wheels.id]].map(([layer, id]) => `${view}/${layer}/${id}.webp`)].map((file) => `/shop/setup/${file}`);
+}
+
 /** Whether `saved` is exactly `setup` under `name`. */
 export const sameSetup = (saved: SavedSetup, setup: Setup, name: string) =>
   saved.name === name.trim() &&
@@ -147,6 +162,10 @@ type DeckViewerState = {
   name: string;
   /** Saved setups by the wall deck they replace: those decks hang on the wall as saved. */
   saved: Partial<Record<DeckArtName, SavedSetup>>;
+  /** The custom setup last put in the cart, until another one is saved. */
+  picked: SavedSetup | null;
+  /** A complete goes into the cart: if the visitor built it, the online store shows it as theirs. */
+  pick: (setup: SavedSetup) => void;
   open: (art: DeckArtName) => void;
   close: () => void;
   setName: (name: string) => void;
@@ -312,13 +331,18 @@ function store(saved: DeckViewerState["saved"]) {
 export const useDeckViewer = create<DeckViewerState>((set, get) => ({
   name: "",
   saved: {},
+  picked: null,
+  pick: (setup) => isCustom(setup) && set({ picked: setup }),
   setName: (name) => set({ name: name.slice(0, 24) }),
   save: () => {
     const { art, name, graphic, trucks, wheels, top, mark, saved } = get();
     if (!art) return;
-    const next = { ...saved, [art]: { name: name.trim(), graphic, trucks: trucks.id, wheels: wheels.id, top: top.id, mark } };
+    // Last in the list: the newest is the one the online store shows.
+    const next = { ...saved };
+    delete next[art];
+    next[art] = toSaved({ graphic, trucks, wheels, top, mark }, name);
     store(next);
-    set({ saved: next, name: name.trim() });
+    set({ saved: next, name: name.trim(), picked: null });
   },
   reset: () => {
     const { art, saved } = get();
@@ -326,14 +350,17 @@ export const useDeckViewer = create<DeckViewerState>((set, get) => ({
     const next = { ...saved };
     delete next[art];
     store(next);
-    set({ saved: next, name: "", ...setupOf(art) });
+    set({ saved: next, name: "", picked: null, ...setupOf(art) });
   },
   restore: () => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE) ?? "{}") as DeckViewerState["saved"];
       // A shared link shows its setup on the wall for this visit, without replacing the visitor's own.
       const shared = readSetup(new URLSearchParams(window.location.search).get("setup"));
-      if (saved && typeof saved === "object") set({ saved: shared ? { ...saved, [shared[0]]: shared[1] } : saved });
+      if (saved && typeof saved === "object") {
+        if (shared) delete saved[shared[0]];
+        set({ saved: shared ? { ...saved, [shared[0]]: shared[1] } : saved });
+      }
       return shared !== null;
     } catch {
       // Unreadable: start from the stock wall.
@@ -376,10 +403,13 @@ export const useDeckViewer = create<DeckViewerState>((set, get) => ({
   close: () => set({ art: null, exploded: false, gripOff: false, closeUp: null }),
 }));
 
+/** The setup the online store shows as the visitor's own: the one last put in the cart, or last saved. */
+export const mySetup = (s: Pick<DeckViewerState, "picked" | "saved">): SavedSetup | undefined => s.picked ?? Object.values(s.saved).at(-1);
+
 // Screenshot / test aid, like `window.__checkout`: always in dev, `?debug=1` in production.
 if (typeof window !== "undefined" && (process.env.NODE_ENV !== "production" || new URLSearchParams(window.location.search).has("debug")))
   Object.assign(window, {
     __deck: useDeckViewer,
     __deckSpin: deckSpin,
-    __deckChoices: { graphics: Object.keys(DECK_INFO), trucks: TRUCK_FINISHES.map((f) => f.id), wheels: WHEEL_COLORS.map((f) => f.id) },
+    __deckChoices: { graphics: Object.keys(DECK_INFO), trucks: TRUCK_FINISHES.map((f) => f.id), wheels: WHEEL_COLORS.map((f) => f.id), tops: DECK_TOPS.map((f) => f.id), marks: GRIP_MARKS },
   });

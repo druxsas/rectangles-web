@@ -169,6 +169,59 @@ test.describe("without WebGL", () => {
     await expect(store).toBeVisible();
   });
 
+  test("a complete is sold as it was built, and pictured that way in the cart", async ({ page }) => {
+    const store = page.getByRole("dialog", { name: "Rectangle's store" });
+    const missing: string[] = [];
+    page.on("response", (r) => r.url().includes("/shop/") && !r.ok() && missing.push(r.url()));
+    await store.getByRole("button", { name: "Build your setup" }).click();
+    await store.getByRole("radio", { name: "Blue Label" }).click();
+    await store.getByRole("radiogroup", { name: "Top" }).getByRole("radio", { name: "Cobalt" }).click();
+    await store.getByRole("button", { name: /^Grip tape/ }).click();
+    await store.getByRole("radio", { name: "Nose" }).click();
+    await store.getByRole("button", { name: /^Trucks/ }).click();
+    await store.getByRole("radio", { name: "Gold" }).click();
+    await store.getByLabel("Name your setup").fill("Night Rider");
+    await store.getByRole("button", { name: "Add setup to cart" }).click();
+    await store.getByRole("button", { name: "View cart" }).click();
+    const picture = store.getByRole("img", { name: "Complete: Blue Label · Gold trucks · Cobalt top · Nose mark" });
+    await expect(picture).toBeVisible();
+    await expect(store.getByText(/"Night Rider" · Blue Label · Gold trucks/)).toBeVisible();
+    // Back in the shop window, it is theirs.
+    await store.getByRole("button", { name: "Rectangle's store home" }).click();
+    await expect(store.getByText("Your setup", { exact: true })).toBeVisible();
+    expect(missing).toEqual([]);
+  });
+
+  for (const [device, width, height] of [["a computer", 1280, 720], ["a phone", 390, 844]] as const)
+    test(`a collection opens on its products, and the logo brings the shop window back, on ${device}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const store = page.getByRole("dialog", { name: "Rectangle's store" });
+      const hero = store.getByRole("heading", { name: "Find your next obsession." });
+      const top = () => store.locator("[data-store-root]").evaluate((el) => el.scrollTop);
+      await expect(hero).toBeVisible();
+      // From the menu, and from the tabs over the products.
+      await store.getByRole("navigation").getByRole("button", { name: "Music" }).click();
+      await expect(hero).toHaveCount(0);
+      await expect(store.getByRole("heading", { level: 1, name: "Music" })).toBeInViewport();
+      await expect(store.getByRole("button", { name: "View Rectangle's Sessions — Vol. 01" })).toBeInViewport();
+      await store.getByRole("tab", { name: "Skate" }).click();
+      await store.getByRole("tab", { name: "All" }).click();
+      await expect(hero).toHaveCount(0);
+      await store.locator("[data-store-root]").evaluate((el) => el.scrollTo(0, 600));
+      await store.getByRole("button", { name: "Rectangle's store home" }).click();
+      await expect(hero).toBeInViewport();
+      expect(await top()).toBe(0);
+    });
+
+  test("everything on the apparel wall is listed, with its pictures", async ({ page, request }) => {
+    const store = page.getByRole("dialog", { name: "Rectangle's store" });
+    for (const name of ["Desktop", "Arcade", "Vinyl", "Street"].flatMap((c) => [`${c} Culture Tee`, `${c} Culture Hoodie`]))
+      await expect(store.getByRole("button", { name: `View ${name}` })).toBeVisible();
+    for (const c of ["arcade", "vinyl", "street"])
+      for (const kind of ["tee", "hoodie"])
+        for (const file of ["card", "main", "main-2", "main-3", "main-4"]) expect((await request.get(`/shop/p/${c}-${kind}-${file}.jpg`)).ok()).toBe(true);
+  });
+
   test("an order that fails says so and keeps the bag", async ({ page }) => {
     await page.route("**/api/orders", (route) => route.fulfill({ status: 429, json: { error: "rate_limited" } }));
     const store = await fill(page);

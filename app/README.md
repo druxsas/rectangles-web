@@ -38,6 +38,7 @@ All optional in development. `src/server/orders.ts` and `src/server/profiles.ts`
 - **Assets.** Files in `public/{models,textures,draco,video}` are cached for good under `?v=<hash>`, worked out at build time (`next.config.ts`). Replace a file and its address changes by itself.
 - **three.js updates.** Copy `three/examples/jsm/libs/draco/gltf` to `public/draco` again.
 - **Link previews.** `node scripts/build-og.mjs`, with `pnpm dev` running, after changing the facade, the deck graphics or the setup colours.
+- **Online store pictures.** `node scripts/build-store-shots.mjs`, with `pnpm dev` running, after changing the board, a deck graphic, the setup colours or the garments: the store shows the shop's own models.
 - **Security policy.** A new outside script, frame or API has to be added to the list in `next.config.ts`.
 - **Personal data.** Buyers' names and emails are erased from orders after a year, or when they delete their profile.
 - **Version.** Bump `src/lib/version.ts` and `package.json` in every pull request.

@@ -122,4 +122,4 @@ export const useGarmentViewer = create<GarmentViewerState>((set) => ({
 
 // Screenshot / test aid, like `window.__checkout`: always in dev, `?debug=1` in production.
 if (typeof window !== "undefined" && (process.env.NODE_ENV !== "production" || new URLSearchParams(window.location.search).has("debug")))
-  Object.assign(window, { __garment: useGarmentViewer });
+  Object.assign(window, { __garment: useGarmentViewer, __rackGarments: rackGarments });

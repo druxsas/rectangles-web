@@ -4,6 +4,7 @@ import "@/canvas/retryDownloads";
 import { useEffect, useMemo } from "react";
 import { CanvasTexture, ImageLoader, SRGBColorSpace } from "three";
 import { FEATURED, useCheckout } from "@/stores/checkout";
+import { COMPLETE_ID, mySetup, setupLayers, setupOf, useDeckViewer } from "@/stores/deckViewer";
 
 /**
  * Idle picture on the counter iMac: a canvas rendering of the store home
@@ -155,7 +156,20 @@ function draw(ctx: CanvasRenderingContext2D, cartCount: number, imgs: Record<str
     ctx.strokeStyle = C.line;
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, L.card.y + 0.5, L.card.w - 1, H - L.card.y);
-    cover(ctx, imgs[p.id], x + 1, L.card.y + 1, L.card.w - 2, L.card.imgH);
+    if (p.id === COMPLETE_ID && imgs.setup0) {
+      // The visitor's own board, in layers (components/store/SetupPicture).
+      const [bx, by, bw, bh] = [x + 1, L.card.y + 1, L.card.w - 2, L.card.imgH];
+      cover(ctx, imgs.setup0, bx, by, bw, bh);
+      for (const layer of [imgs.setup1, imgs.setup2, imgs.setup3]) {
+        const h = (bw * layer.naturalHeight) / layer.naturalWidth;
+        ctx.drawImage(layer, bx, by + (bh - h) / 2, bw, h);
+      }
+      ctx.font = `700 11px ${f.sans}`;
+      ctx.fillStyle = C.cobalt;
+      ctx.fillRect(bx + 10, by + 10, ctx.measureText("Your setup").width + 16, 20);
+      ctx.fillStyle = "#fff";
+      textAt(ctx, "Your setup", bx + 18, by + 10, 20);
+    } else cover(ctx, imgs[p.id], x + 1, L.card.y + 1, L.card.w - 2, L.card.imgH);
     ctx.fillStyle = C.ink;
     ctx.font = `600 17px ${f.sans}`;
     textAt(ctx, p.shortTitle, x + 15, L.card.titleY, 26);
@@ -186,6 +200,8 @@ function repaint(
 export function useShopScreenTexture() {
   const cartCount = useCheckout((s) => s.cart.reduce((n, c) => n + c.qty, 0));
 
+  const built = useDeckViewer(mySetup);
+
   const { texture, ctx } = useMemo(() => {
     const canvas = document.createElement("canvas");
     canvas.width = W;
@@ -199,6 +215,7 @@ export function useShopScreenTexture() {
   useEffect(() => {
     let alive = true;
     const sources: [string, string][] = [["hero", "/shop/hero.jpg"], ["logo", "/logo/horizontal-black.png"], ...FEATURED.map((p) => [p.id, p.image ?? ""] as [string, string])];
+    if (built) setupLayers(setupOf(built.graphic, built)).forEach((src, i) => sources.push([`setup${i}`, src]));
     Promise.all([
       Promise.all(sources.map(([k, src]) => loadImage(src).then((img) => [k, img] as const))),
       loadFaces(),
@@ -208,7 +225,7 @@ export function useShopScreenTexture() {
     return () => {
       alive = false;
     };
-  }, [ctx, texture, cartCount]);
+  }, [ctx, texture, cartCount, built]);
 
   return texture;
 }
