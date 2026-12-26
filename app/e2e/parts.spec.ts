@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** The parts panel beside the skate wall: each piece can be looked at and bought, and the nav's cart keeps count. */
+/** The parts panel beside the skate wall and the music panel over the record crate: each piece can be looked at and bought, and the nav's cart keeps count. */
 
 type Debug = {
   __part: { getState: () => { item: string | null; open: (id: string, unit?: number) => void } };
@@ -20,8 +20,8 @@ async function enter(page: Page, width: number, height: number) {
 test("every part is looked at, turned and bought, and the cart counts them", async ({ page }) => {
   await enter(page, 1280, 720);
   await expect(page.getByRole("button", { name: "Cart, empty" })).toBeVisible();
-  // One deck, one grip, four pairs of trucks, five sets of wheels.
-  expect(await page.evaluate(() => (window as unknown as Debug).__panelParts.size)).toBe(11);
+  // One deck, one grip, four pairs of trucks, five sets of wheels; on the music panel, two records, a slipmat and a stylus.
+  expect(await page.evaluate(() => (window as unknown as Debug).__panelParts.size)).toBe(15);
   for (const [id, title] of [["black-frame-deck", "Black Frame Deck"], ["classic-grip", "Classic Grip Tape"], ["raw-trucks", "Rectangle's Trucks"], ["ivory-wheels", "Rectangle's Wheels"]]) {
     await open(page, id);
     await expect(view(page)).toHaveCSS("opacity", "1");
@@ -42,6 +42,58 @@ test("every part is looked at, turned and bought, and the cart counts them", asy
   const store = page.getByRole("heading", { name: "Your cart." }).filter({ visible: true });
   await expect(store).toBeVisible({ timeout: 15_000 });
   for (const title of ["Rectangle's Trucks", "Classic Black Grip Tape"]) await expect(page.getByText(title).filter({ visible: true }).first()).toBeVisible();
+});
+
+test("every piece of the music panel is looked at, turned and bought", async ({ page }) => {
+  await enter(page, 1280, 720);
+  await page.locator("nav ol").first().getByRole("button", { name: /music/i }).click();
+  await page.waitForTimeout(3_500);
+  // With the mouse, on the record itself.
+  const at = await page.evaluate(() => {
+    const w = window as unknown as { __panelParts: Map<string, { position: { clone: () => { project: (c: unknown) => { x: number; y: number } } } }>; __r3f: { camera: unknown } };
+    const p = w.__panelParts.get("sessions-02:0")!.position.clone().project(w.__r3f.camera);
+    return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight };
+  });
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(() => item(page)).toBe("sessions-02");
+  await page.keyboard.press("Escape");
+  for (const [id, title] of [["sessions-01", "Sessions — Vol. 01"], ["sessions-02", "Sessions — Vol. 02"], ["framed-slipmat", "Framed Mark Slipmat"], ["needle-stylus", "Replacement Stylus"]]) {
+    await open(page, id);
+    await expect(view(page)).toHaveCSS("opacity", "1");
+    await expect(view(page).getByRole("heading", { name: title })).toBeVisible();
+    // The records and the stylus turn left and right only, however they are dragged; the slipmat any way.
+    const free = id === "framed-slipmat";
+    await expect(view(page).getByRole("button", { name: "Turn up" })).toHaveCount(free ? 1 : 0);
+    await expect(view(page).getByRole("button", { name: "Turn right" })).toBeVisible();
+    await page.mouse.move(500, 420);
+    await page.mouse.down();
+    await page.mouse.move(560, 300, { steps: 6 });
+    await page.mouse.up();
+    const tilt = await page.evaluate(() => { const { x, z } = (window as unknown as Debug).__deckSpin.q; return Math.hypot(x, z); });
+    if (free) expect(tilt).toBeGreaterThan(0.1);
+    else expect(tilt).toBeLessThan(1e-6);
+    await view(page).getByRole("button", { name: /Add to cart/ }).click();
+    await expect(view(page).getByRole("status")).toContainText(`1 × ${title}`);
+    await page.keyboard.press("Escape");
+    expect(await item(page)).toBeNull();
+  }
+  await expect(page.getByRole("button", { name: "Cart, 4 items" })).toBeVisible();
+});
+
+test("a record opens in its sleeve and comes out when asked", async ({ page }) => {
+  await enter(page, 1280, 720);
+  const out = () => page.evaluate(() => (window as unknown as { __part: { getState: () => { out: boolean } } }).__part.getState().out);
+  await open(page, "sessions-01");
+  await expect(view(page)).toHaveCSS("opacity", "1");
+  await expect(view(page).getByRole("radio", { name: "Sleeve" })).toHaveAttribute("aria-checked", "true");
+  await view(page).getByRole("radio", { name: "Record" }).click();
+  expect(await out()).toBe(true);
+  // The next one starts in its sleeve again; what has none offers no such view.
+  await page.keyboard.press("Escape");
+  await open(page, "sessions-02");
+  expect(await out()).toBe(false);
+  await open(page, "framed-slipmat");
+  await expect(view(page).getByRole("radio", { name: "Record" })).toHaveCount(0);
 });
 
 test("trucks and wheels come in the setups' colours, in the shop and in the online store", async ({ page }) => {
@@ -82,6 +134,19 @@ for (const [held, width, height] of [["upright", 390, 750], ["on its side", 844,
   await expect.poll(z).toBeGreaterThan(0.3);
   await page.getByRole("button", { name: "Back to the boards" }).click();
   await expect.poll(z).toBeLessThan(-1.5);
+});
+
+test("on a phone the camera goes over to the records and back", async ({ page }) => {
+  await enter(page, 390, 750);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.locator("#mobile-menu").getByRole("button", { name: /Music/ }).click();
+  await page.waitForTimeout(3_500);
+  const z = () => page.evaluate(() => (window as unknown as { __r3f: { camera: { position: { z: number } } } }).__r3f.camera.position.z);
+  expect(await z()).toBeGreaterThan(-1.3);
+  await page.getByRole("button", { name: /See the records/ }).click();
+  await expect.poll(z).toBeLessThan(-2.1);
+  await page.getByRole("button", { name: "Back to the turntable" }).click();
+  await expect.poll(z).toBeGreaterThan(-1.3);
 });
 
 for (const [width, height] of [[375, 640], [430, 830], [1440, 810]])

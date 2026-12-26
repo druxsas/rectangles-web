@@ -62,8 +62,8 @@ const ON_WALL = new Quaternion();
  * Moves a piece between its place on a wall and the display: `outer` flies
  * from `home` to where the display floats (deckPose.ts) while `turn`
  * follows the visitor's drag (`deckSpin`), then both go back. Shared by the
- * decks, the garments on the apparel wall (Apparel.tsx) and the parts panel
- * (SkateParts.tsx).
+ * decks, the garments on the apparel wall (Apparel.tsx) and the parts and
+ * music panels (Part.tsx).
  * Returns a setter for "the pointer is over it" (the piece leans out).
  */
 export function useDisplayMotion(
@@ -233,14 +233,16 @@ export function WallDeck({ art, home }: { art: DeckArtName; home: [number, numbe
  * the number of lights in the scene constant: no shader rebuild when a
  * display opens, no extra per-pixel cost while it is closed.
  *
- * For a deck or a part the light simply swings round from the wall. The apparel wall
- * is across the shop, so there it goes dark, moves, and comes up again
+ * For a deck or a skate part the light simply swings round from the wall. The apparel wall
+ * and the music panel are across the shop, so there it goes dark, moves, and comes up again
  * instead of sweeping through the room.
  */
 const GLOW = { color: new Color("#165dfa"), intensity: 0.7 };
 const KEY = { color: new Color("#fff1dc"), intensity: 3, offset: new Vector3(1.35, 0.75, 0.55) };
 /** Garments are matt and half of them black: they take more light than a varnished deck. */
 const GARMENT_KEY = 5.5;
+/** Pale sleeves take less than what is black all over: the slipmat, the stylus and its box. */
+const MUSIC_KEY = { pale: 3.4, black: 4.6 };
 /** Brightness left in the blurred shop behind the piece (1 = as lit). */
 const SCRIM_DIM = 0.3;
 /** The scrim hangs this far behind the floating piece (toward the wall). */
@@ -290,6 +292,7 @@ export function DeckStage({ glowAt }: { glowAt: [number, number, number] }) {
     if (zoom === 1) st.height = shot.height;
     framing.height += (st.height - framing.height) * k;
     framing.zoom += (zoom - framing.zoom) * (reducedMotion ? 1 : 1 - Math.exp(-9 * dt));
+    framing.out += (Number(usePartViewer.getState().out) - framing.out) * k;
     framing.turn.slerp(deckSpin.q, 1 - Math.exp(-16 * dt));
     const side = sideOf(st.kind);
 
@@ -309,16 +312,18 @@ export function DeckStage({ glowAt }: { glowAt: [number, number, number] }) {
     const w = ease(st.amount);
 
     keyPos.set(KEY.offset.x * side, KEY.offset.y, KEY.offset.z).add(view.deck);
-    if (st.kind !== "garment") {
+    if (side > 0) {
       l.position.lerpVectors(home, keyPos, w);
       l.color.lerpColors(GLOW.color, KEY.color, w);
       l.intensity = MathUtils.lerp(GLOW.intensity, KEY.intensity, w);
     } else {
-      // Out on the skate wall during the first third, up on the garment after.
+      // Out on the skate wall during the first third, up on the piece after.
       const there = w > 1 / 3;
+      const pale = usePartViewer.getState().shown.startsWith("sessions");
+      const key = st.kind === "garment" ? GARMENT_KEY : pale ? MUSIC_KEY.pale : MUSIC_KEY.black;
       l.position.copy(there ? keyPos : home);
       l.color.copy(there ? KEY.color : GLOW.color);
-      l.intensity = there ? GARMENT_KEY * ((w - 1 / 3) * 1.5) : GLOW.intensity * (1 - w * 3);
+      l.intensity = there ? key * ((w - 1 / 3) * 1.5) : GLOW.intensity * (1 - w * 3);
     }
 
     m.visible = w > 0;

@@ -1,39 +1,32 @@
 "use client";
 
-import { useFrame } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   BackSide,
   BufferGeometry,
   CanvasTexture,
-  DoubleSide,
   Float32BufferAttribute,
   FrontSide,
   LatheGeometry,
-  MathUtils,
-  Mesh,
   MeshStandardMaterial,
-  Raycaster,
   RepeatWrapping,
   SRGBColorSpace,
   Vector2,
   Vector3,
   type Group,
-  type Texture,
 } from "three";
-import { isInside } from "@/canvas/lookAround";
-import { displayFont, drawLogo, sansFont, whenBrandReady, type LogoKey } from "@/scenes/store/brandCanvas";
+import { drawLogo } from "@/scenes/store/brandCanvas";
 import { Deck } from "@/scenes/store/DeckArt";
+import { Lightbox, Pin, PRINT_FACE, Tag, useDrawn, type Logos } from "@/scenes/store/lightbox";
 import { deckParts } from "@/scenes/store/deckParts";
 import { PARTS } from "@/scenes/store/deckPose";
+import { straightRay } from "@/scenes/store/straightRay";
+import { Piece, Settle, type Spot, type Vec3 } from "@/scenes/store/Piece";
 import { cast, plateFinish, rubber, steel, truckInk, truckOf, type Truck } from "@/scenes/store/truck";
 import { useTexture } from "@/scenes/store/useTexture";
-import { busy, useDisplayMotion } from "@/scenes/store/WallDeck";
 import { printRing, wheelInk } from "@/scenes/store/wheelPrint";
-import { productById } from "@/stores/checkout";
 import { TRUCK_FINISHES, WHEEL_COLORS, type Finish } from "@/stores/deckViewer";
-import { panelParts, partKey, STOCK, usePartViewer, type PartId } from "@/stores/partViewer";
-import { useScroll } from "@/stores/scroll";
+import { STOCK, usePartViewer, type PartId } from "@/stores/partViewer";
 
 /**
  * The parts panel: what the online store sells for skating besides
@@ -48,40 +41,8 @@ import { useScroll } from "@/stores/scroll";
  */
 
 const WALL_X = -6;
-type Vec3 = [number, number, number];
-type Spot = { at: Vec3; yaw: number };
 /** Two shelves: the trucks above, the wheels below. */
 const SHELF = { trucks: 1.53, wheels: 1.14, depth: 0.19, width: 1.06, thick: 0.012 };
-const COBALT = "#165dfa";
-
-type Logos = Record<LogoKey, HTMLImageElement>;
-
-/** A canvas texture, drawn again once the brand's faces and logos are in. */
-function useDrawn(width: number, height: number, draw: (ctx: CanvasRenderingContext2D, logos?: Logos) => void) {
-  const [texture] = useState(() => {
-    const c = document.createElement("canvas");
-    [c.width, c.height] = [width, height];
-    draw(c.getContext("2d")!);
-    const t = new CanvasTexture(c);
-    t.colorSpace = SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  });
-  useLayoutEffect(() => {
-    let live = true;
-    whenBrandReady(["framed-black"], (logos) => {
-      if (!live) return;
-      draw((texture.image as HTMLCanvasElement).getContext("2d")!, logos);
-      texture.needsUpdate = true;
-    });
-    return () => {
-      live = false;
-    };
-    // Drawn once: what is on it does not change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [texture]);
-  return texture;
-}
 
 /** One material per finish, by its id; the first of the list is the stock one. */
 const finishMaterials = (list: Finish[], make: (finish: Finish, stock: boolean) => MeshStandardMaterial) => Object.fromEntries(list.map((f, i) => [f.id, make(f, i === 0)]));
@@ -139,6 +100,7 @@ function Wheels({ finish }: { finish: Finish }) {
  * rectangle is `truck` from the middle of the wood. Metres.
  */
 const HOLE = { x: 0.0205, z: 0.0265, truck: 0.2133, r: 0.0028 };
+const DOWN = new Vector3(0, -1, 0);
 const BOLTS = [1, -1].flatMap((x) => [1, -1].map((z) => [x * HOLE.x, z * HOLE.z] as const));
 const HOLES = [1, -1].flatMap((end) => BOLTS.map(([x, z]) => [x, end * HOLE.truck + z] as const));
 
@@ -175,9 +137,9 @@ function looseTruck(root: Group): LooseTruck | null {
   const base = deckParts(root).find((p) => p.name === "TruckBase");
   const truck = base && truckOf(base.mesh.geometry);
   if (!truck) return null;
-  const solid = new Mesh(truck.plate, new MeshStandardMaterial({ side: DoubleSide }));
+  const solid = straightRay(truck.plate);
   const bores = BOLTS.map(([x, z]) => {
-    const top = new Raycaster(new Vector3(x, 1, z), new Vector3(0, -1, 0)).intersectObject(solid)[0]?.point.y ?? 0;
+    const top = solid(new Vector3(x, 1, z), DOWN)?.point.y ?? 0;
     return { at: new Vector3(x, top / 2, z), length: top };
   });
   return { ...truck, bores };
@@ -252,22 +214,18 @@ function BareDeck() {
     if (!r) return;
     r.updateWorldMatrix(true, true);
     const back = r.matrixWorld.clone().invert();
-    const faces: Mesh[] = [];
+    const faces: ReturnType<typeof straightRay>[] = [];
     for (const { mesh, name } of deckParts(r)) {
       if (!name.startsWith("Deck_")) mesh.visible = false;
       if (name !== "Deck_Bottom" && name !== "Deck_Top") continue;
       mesh.material = drilled(mesh.material as MeshStandardMaterial, "y", HOLE.truck);
       // The same sheet in the deck's own axes, to find where each hole goes in and out.
-      const face = new Mesh(mesh.geometry, new MeshStandardMaterial({ side: DoubleSide }));
-      face.matrixAutoUpdate = false;
-      face.matrixWorld.multiplyMatrices(back, mesh.matrixWorld);
-      faces.push(face);
+      faces.push(straightRay(mesh.geometry, back.clone().multiply(mesh.matrixWorld)));
     }
     setWalls(
       HOLES.flatMap(([x, z]) => {
-        const ray = new Raycaster(new Vector3(x, 1, z), new Vector3(0, -1, 0));
         const ys = faces.flatMap((f) => {
-          const hit = ray.intersectObject(f)[0];
+          const hit = f(new Vector3(x, 1, z), DOWN);
           return hit ? [hit.point.y] : [];
         });
         return ys.length === 2 ? [{ at: new Vector3(x, (ys[0] + ys[1]) / 2, z), length: Math.abs(ys[0] - ys[1]) }] : [];
@@ -396,136 +354,15 @@ function GripTape() {
 
 // ---- Off the panel and back ------------------------------------------------------
 
-const PRINT_FACE = 0.076;
 /** A place on the panel (right, up, out of the print) in the shop. */
 const inShop = ([x, y, z]: Vec3): Vec3 => [WALL_X + PRINT_FACE + z, y, PARTS.z - x];
 
-/** One piece in stock: hangs or stands at `home` until it is clicked, then floats in front of the camera (WallDeck.tsx `useDisplayMotion`). */
-function Part({ id, unit = 0, home, box, children }: { id: PartId; unit?: number; home: Vec3; box: Vec3; children: ReactNode }) {
-  const outer = useRef<Group>(null);
-  const turn = useRef<Group>(null);
-  const [x, y, z] = home;
+function Part({ home: [x, y, z], ...part }: { id: PartId; unit?: number; home: Vec3; box: Vec3; children: ReactNode }) {
   const place = useMemo(() => inShop([x, y, z]), [x, y, z]);
-  const setHovered = useDisplayMotion(outer, turn, place, "part", () => {
-    const s = usePartViewer.getState();
-    return s.item === id && s.unit === unit;
-  });
-  useEffect(() => {
-    const key = partKey(id, unit);
-    if (outer.current) panelParts.set(key, outer.current);
-    return () => void panelParts.delete(key);
-  }, [id, unit]);
-  return (
-    <group ref={outer} position={place} rotation={[0, Math.PI / 2, 0]}>
-      <group ref={turn}>
-        {children}
-        {/* Click target: a plain box instead of ray-testing the model. */}
-        <mesh
-          visible={false}
-          onClick={(e) => {
-            if (busy() || !isInside(useScroll.getState().stop)) return;
-            e.stopPropagation();
-            setHovered(false);
-            usePartViewer.getState().open(id, unit);
-          }}
-          onPointerOver={(e) => {
-            if (busy() || !isInside(useScroll.getState().stop)) return;
-            e.stopPropagation();
-            setHovered(true);
-          }}
-          onPointerOut={() => setHovered(false)}
-        >
-          <boxGeometry args={box} />
-        </mesh>
-      </group>
-    </group>
-  );
-}
-
-/** Moves what it holds from how it stands on the shelf to how it is shown on display, and back. */
-function Settle({ id, unit, home, display, children }: { id: PartId; unit: number; home: Spot; display: Spot; children: ReactNode }) {
-  const ref = useRef<Group>(null);
-  const t = useRef(0);
-  useFrame((_, dt) => {
-    const s = usePartViewer.getState();
-    const target = s.item === id && s.unit === unit ? 1 : 0;
-    if (t.current === target || !ref.current) return;
-    t.current = MathUtils.damp(t.current, target, 5, dt);
-    if (Math.abs(t.current - target) < 1e-3) t.current = target;
-    const mix = (a: number, b: number) => MathUtils.lerp(a, b, t.current);
-    ref.current.position.set(mix(home.at[0], display.at[0]), mix(home.at[1], display.at[1]), mix(home.at[2], display.at[2]));
-    ref.current.rotation.y = mix(home.yaw, display.yaw);
-  });
-  return (
-    <group ref={ref} position={home.at} rotation={[0, home.yaw, 0]}>
-      {children}
-    </group>
-  );
+  return <Piece kind="part" place={place} {...part} />;
 }
 
 // ---- The panel ------------------------------------------------------------------
-
-/** A shelf card: name and price, from the store's catalog. */
-function Tag({ id, position }: { id: PartId; position: [number, number, number] }) {
-  const p = productById(id)!;
-  const map = useDrawn(640, 176, (ctx) => {
-    ctx.fillStyle = "#17181b";
-    ctx.fillRect(0, 0, 640, 176);
-    ctx.fillStyle = COBALT;
-    ctx.fillRect(0, 0, 14, 176);
-    ctx.fillStyle = "#ece8df";
-    ctx.textBaseline = "middle";
-    ctx.font = `600 50px ${sansFont()}`;
-    ctx.fillText(p.shortTitle, 44, 90, 420);
-    ctx.textAlign = "right";
-    ctx.font = `400 92px ${displayFont()}`;
-    ctx.fillText(`$${p.price}`, 612, 94);
-    ctx.textAlign = "left";
-  });
-  return (
-    <mesh position={position} rotation={[-0.06, 0, 0]}>
-      <boxGeometry args={[0.25, 0.0688, 0.002]} />
-      <meshStandardMaterial map={map} roughness={0.7} />
-    </mesh>
-  );
-}
-
-/** A steel pin a sheet or a deck rests on. */
-function Pin({ at, length }: { at: [number, number]; length: number }) {
-  return (
-    <mesh position={[at[0], at[1], length / 2]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-      <cylinderGeometry args={[0.005, 0.005, length, 12]} />
-      <meshStandardMaterial color="#141516" roughness={0.5} metalness={0.85} />
-    </mesh>
-  );
-}
-
-function configurePrint(t: Texture | Texture[]) {
-  for (const tex of Array.isArray(t) ? t : [t]) {
-    tex.colorSpace = SRGBColorSpace;
-    tex.anisotropy = 8;
-  }
-}
-
-/** The skate wall's lightbox again, narrower (Store.tsx SkateZone, which also lights the wall behind both). */
-function Panel({ children }: { children: ReactNode }) {
-  const { z, y, width, height } = PARTS;
-  const print = useTexture("/textures/skate-parts-wall.webp", configurePrint);
-  return (
-    <group position={[WALL_X, 0, z]} rotation={[0, Math.PI / 2, 0]}>
-      <mesh position={[0, y, 0.04]} castShadow>
-        <boxGeometry args={[width, height, 0.06]} />
-        <meshStandardMaterial color="#0b0c0d" roughness={0.5} />
-      </mesh>
-      <mesh position={[0, y, 0.075]} receiveShadow>
-        <planeGeometry args={[width - 0.14, height - 0.14]} />
-        <meshStandardMaterial map={print} color="#f4f4f4" emissiveMap={print} emissive="#ffffff" emissiveIntensity={0.1} roughness={0.85} />
-      </mesh>
-      {/* From here on, z = 0 is the face of the print. */}
-      <group position={[0, 0, PRINT_FACE]}>{children}</group>
-    </group>
-  );
-}
 
 /** Middle of the hanging pieces, and how far each side of the panel's. */
 const HANG = { y: 2.25, x: 0.28 };
@@ -555,7 +392,8 @@ export function SkateParts() {
   const low = HANG.y - GRIP.h / 2;
   return (
     <>
-      <Panel>
+      {/* The wall behind it is lit in Store.tsx (SkateZone), together with the skate wall's. */}
+      <Lightbox print="/textures/skate-parts-wall.webp" width={PARTS.width} height={PARTS.height} position={[WALL_X, PARTS.y, PARTS.z]} yaw={Math.PI / 2}>
         <Pin at={[-HANG.x - 0.05, low + 0.004]} length={0.1} />
         <Pin at={[-HANG.x + 0.05, low + 0.004]} length={0.1} />
         <Tag id="black-frame-deck" position={[-HANG.x, low - 0.05, 0.01]} />
@@ -563,7 +401,7 @@ export function SkateParts() {
         <Tag id="classic-grip" position={[HANG.x, low - 0.05, 0.01]} />
         <Shelf y={SHELF.trucks} id="raw-trucks" />
         <Shelf y={SHELF.wheels} id="ivory-wheels" />
-      </Panel>
+      </Lightbox>
 
       {/* Its kicks curve back, clear of the print */}
       <Part id="black-frame-deck" home={[-HANG.x, HANG.y, 0.053]} box={[0.25, 0.84, 0.07]}>

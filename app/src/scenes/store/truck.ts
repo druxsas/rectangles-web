@@ -1,4 +1,5 @@
-import { BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Raycaster, SRGBColorSpace, Vector3 } from "three";
+import { BufferGeometry, CanvasTexture, CylinderGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3 } from "three";
+import { straightRay } from "@/scenes/store/straightRay";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { drawLogo, LOGO_RATIO, whenBrandReady } from "@/scenes/store/brandCanvas";
 
@@ -134,7 +135,7 @@ const SIDE_MARK = { width: 0.032, x: 0.0205 };
  * a point off the piece, each of its points where a ray meets the metal.
  * `right` and `up` are the label's own. Null where there is no face to print on.
  */
-function printOn(solid: Mesh, print: keyof typeof PRINTS, width: number, middle: Vector3, right: Vector3, up: Vector3) {
+function printOn(solid: ReturnType<typeof straightRay>, print: keyof typeof PRINTS, width: number, middle: Vector3, right: Vector3, up: Vector3) {
   const { y, ratio } = PRINTS[print];
   const g = new PlaneGeometry(width, width / ratio, 10, 6);
   const uv = g.getAttribute("uv");
@@ -144,9 +145,9 @@ function printOn(solid: Mesh, print: keyof typeof PRINTS, width: number, middle:
   const [from, to, out] = [new Vector3(), toward.clone().negate(), new Vector3()];
   for (let i = 0; i < at.count; i++) {
     from.copy(middle).addScaledVector(right, at.getX(i)).addScaledVector(up, at.getY(i));
-    const hit = new Raycaster(from, to).intersectObject(solid)[0];
-    if (!hit?.face) return null;
-    out.copy(hit.face.normal);
+    const hit = solid(from, to);
+    if (!hit) return null;
+    out.copy(hit.normal);
     if (out.dot(toward) < 0) out.negate();
     hit.point.addScaledVector(out, 0.00025);
     at.setXYZ(i, hit.point.x, hit.point.y, hit.point.z);
@@ -210,7 +211,7 @@ function buildTruck(base: BufferGeometry, axle: BufferGeometry, scale: number, e
   const b = plate.getAttribute("position");
   let top = 0;
   for (let i = 0; i < b.count; i++) if (Math.abs(b.getX(i)) > 0.022) top = Math.max(top, b.getY(i));
-  const solid = new Mesh(plate, new MeshStandardMaterial({ side: DoubleSide }));
+  const solid = straightRay(plate);
   const slopes = [1, -1].flatMap((dir) => printOn(solid, "rectangle", SLOPE_WIDTH, new Vector3(0, top + 0.0072, dir * 0.1), new Vector3(dir, 0, 0), new Vector3(0, 1, 0)) ?? []);
   // Each reads from its own side of the board: turned half round, the far one is upright again.
   const sides = [1, -1].flatMap((side) => printOn(solid, "framed", SIDE_MARK.width, new Vector3(side * SIDE_MARK.x, 0.1, 0), new Vector3(0, 0, side), new Vector3(side, 0, 0)) ?? []);

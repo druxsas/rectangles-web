@@ -17,6 +17,7 @@ async function stopAt(page: Page, index: number) {
 
 for (const [wall, index, list, panel] of [
   ["skate", 3, "Boards and parts on the wall", ".deck-custom"],
+  ["music", 4, "Records and gear on the wall", ".part-view"],
   ["apparel", 5, "Garments on the wall", ".garment-view"],
 ] as const)
   test(`the ${wall} wall opens and closes from the keyboard`, async ({ page }) => {
