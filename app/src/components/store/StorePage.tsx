@@ -7,6 +7,7 @@ import { SetupPicture } from "@/components/store/SetupPicture";
 import { C } from "@/components/store/storeColors";
 import { SearchIcon, StoreSearch } from "@/components/store/StoreSearch";
 import { ProductGallery } from "@/components/store/ProductGallery";
+import { seeIn3D, stopIn3D } from "@/components/store/showroom";
 import { goBack, goToCollection, takeLanding, usePlace, useStoreFilter, type Place } from "@/components/store/storeHistory";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import {
@@ -40,6 +41,8 @@ import {
   type SetupView,
 } from "@/stores/deckViewer";
 import { useProfile } from "@/stores/profile";
+import { useSceneLoad } from "@/stores/sceneLoad";
+import { choiceOf, type Choice } from "@/stores/showroom";
 
 /**
  * Rectangle's online store — the page that runs on the counter iMac.
@@ -306,6 +309,30 @@ function Header() {
   );
 }
 
+/** Over the corner of a product's picture (`ratio`, its shape): the same thing in the 3D shop, for those that are on its floor. */
+function View3D({ choice, ratio }: { choice: Choice; ratio: string }) {
+  const m = useCompact();
+  // Without the 3D scene there is nowhere to go.
+  const flat = useSceneLoad((s) => s.flat);
+  if (flat || !stopIn3D(choice.productId)) return null;
+  return (
+    <div className="flex items-end" style={{ position: "absolute", zIndex: 1, top: 0, left: 0, width: "100%", aspectRatio: ratio, padding: m ? 10 : 14, pointerEvents: "none" }}>
+      <button
+        type="button"
+        onClick={() => seeIn3D(choice)}
+        data-cursor="hover"
+        className="flex items-center hover:bg-white transition-colors"
+        style={{ pointerEvents: "auto", gap: 8, height: m ? 40 : 44, padding: "0 16px 0 12px", borderRadius: 22, background: "rgba(251,251,249,.94)", color: C.ink, fontFamily: sans, fontWeight: 700, fontSize: m ? 14 : 15 }}
+      >
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden>
+          <path d="M10 1.8 17 5.8v8.4l-7 4-7-4V5.8zM3 5.8l7 4 7-4M10 9.8v8.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+        </svg>
+        View in 3D
+      </button>
+    </div>
+  );
+}
+
 /** A step of the way to a page, and what it opens; the last one is the page itself. */
 type Crumb = [label: string, open?: () => void];
 const SHOP: Crumb = ["Shop", () => goToCollection("all")];
@@ -569,9 +596,11 @@ function ProductScreen({ id }: { id: string | null }) {
   const goTo = useCheckout((s) => s.goTo);
   const p = productById(id) ?? PRODUCTS[3];
   const gallery = p.gallery ?? (p.image ? [p.image] : []);
-  const [shot, setShot] = useState(0);
-  const [color, setColor] = useState(p.colors?.[0].id);
-  const [size, setSize] = useState(p.sizes ? "M" : undefined);
+  // Back from its 3D view, as it was left there.
+  const [seen] = useState(() => choiceOf(p.id));
+  const [color, setColor] = useState(seen?.color ?? p.colors?.[0].id);
+  const [size, setSize] = useState(seen?.size ?? (p.sizes ? "M" : undefined));
+  const [shot, setShot] = useState((seen?.color && p.colorShots?.[seen.color]) || 0);
   const variant = [p.colors?.find((c) => c.id === color)?.label, size].filter(Boolean).join(" · ") || undefined;
   // The counter IS the cart quantity for this variant: adding sets the line
   // to the counter's value, so repeated clicks never stack extra units.
@@ -602,7 +631,8 @@ function ProductScreen({ id }: { id: string | null }) {
       <Trail items={[SHOP, collectionCrumb(p.collection), [p.shortTitle]]} />
       <div style={{ margin: m ? "8px 16px 0" : "10px 40px 0", borderTop: `1px solid ${C.ink}` }} />
       <div className="grid" style={{ gridTemplateColumns: m ? "minmax(0, 1fr)" : "1.18fr 1fr", gap: m ? 18 : 40, padding: m ? "14px 16px 0" : "22px 40px 0" }}>
-        <div>
+        <div style={{ position: "relative" }}>
+          <View3D choice={{ productId: p.id, color, size }} ratio="853 / 513" />
           {gallery.length > 1 ? (
             <ProductGallery photos={gallery} shot={shot} onShot={show} title={p.title} compact={m} thumbs={!pictured} />
           ) : (
@@ -786,7 +816,7 @@ function SetupScreen() {
   const saved = useDeckViewer((s) => s.saved);
   const picked = useDeckViewer((s) => s.picked);
   const [{ setup, name }, setBuilt] = useState(() => {
-    const mine = mySetup(useDeckViewer.getState());
+    const mine = choiceOf(COMPLETE_ID)?.setup ?? mySetup(useDeckViewer.getState());
     return { setup: setupOf(STOCK, mine), name: mine?.name ?? "" };
   });
   const [view, setView] = useState<SetupView>("graphic");
@@ -865,6 +895,7 @@ function SetupScreen() {
       )}
       <div className="grid" style={{ gridTemplateColumns: m ? "minmax(0, 1fr)" : "minmax(0, 1.6fr) minmax(0, 1fr)", gap: m ? 14 : 18, padding: m ? "0 12px" : "0 28px" }}>
         <div style={{ position: "relative", background: "#1c1d1f", alignSelf: "start" }}>
+          <View3D choice={{ productId: COMPLETE_ID, setup: toSaved(setup, name) }} ratio="905 / 496" />
           <SetupPicture setup={setup} view={view} ratio="905 / 496" alt={`${VIEWS.find(([v]) => v === view)![1]} view: ${variant}`} />
           <div className="flex" role="group" aria-label="View" style={{ gap: m ? 8 : 12, position: "absolute", top: m ? 10 : 22, left: m ? 10 : 26 }}>
             {VIEWS.map(([v, label]) => (

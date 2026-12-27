@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { photoSet, thumb } from "@/lib/photo";
 import { C } from "@/components/store/storeColors";
 
@@ -18,12 +18,16 @@ export function ProductGallery({ photos, shot, onShot, title, compact, thumbs }:
   const track = useRef<HTMLDivElement>(null);
   /** Where the track is being taken; null when it is in the visitor's hands. */
   const heading = useRef<number | null>(null);
-  const [wanted, setWanted] = useState(() => new Set([0, 1]));
+  const [wanted, setWanted] = useState(() => new Set([shot - 1, shot, shot + 1]));
   const [away, setAway] = useState(false);
   if (![shot - 1, shot, shot + 1].every((i) => i < 0 || i >= photos.length || wanted.has(i))) setWanted(new Set([...wanted, shot - 1, shot, shot + 1]));
 
   const at = useCallback(() => (track.current ? Math.round(track.current.scrollLeft / track.current.clientWidth) : 0), []);
   const put = useCallback((i: number) => track.current?.scrollTo({ left: i * track.current.clientWidth, behavior: "instant" }), []);
+
+  /** Opens on the photo of what was chosen. */
+  const first = useRef(shot);
+  useLayoutEffect(() => put(first.current), [put]);
 
   /** Our own slide: a browser's is over too soon in some, and each has its own. The snapping would fight it, so it waits. */
   const moving = useRef(0);

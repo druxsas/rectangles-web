@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Kind } from "@/components/store/search";
 import { useCheckout, type Collection } from "@/stores/checkout";
+import { useShowroom } from "@/stores/showroom";
 
 /** What the store's home shows: everything, one of the collections, or a kind of product chosen in the search. */
 export const useStoreFilter = create<{
@@ -56,6 +57,8 @@ function moved() {
     if (!returning) landing = 0;
   }
   here = next;
+  // What was chosen on a trip to the 3D shop is for the page it was made from.
+  if (usePlace.getState().name !== name && useShowroom.getState().choice) useShowroom.setState({ choice: null });
   if (usePlace.getState().name !== name) usePlace.setState({ name, place: next });
 }
 if (typeof window !== "undefined") {

@@ -123,7 +123,7 @@ function WallList({ id, enabled }: { id: string; enabled: boolean }) {
 
 /** Narrow screens have no room for the panel beside the boards or the turntable, and on short ones the caption covers it: the camera goes over to it, and back. */
 const SWITCH: Record<string, { over: string; back: string }> = {
-  skate: { over: "See the parts →", back: "Back to the boards" },
+  skate: { over: "← See the parts", back: "Back to the boards" },
   music: { over: "← See the records", back: "Back to the turntable" },
 };
 

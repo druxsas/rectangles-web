@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useDialogFocus } from "@/components/dialogFocus";
 import { DisplayControls } from "@/components/skate/TurnPad";
+import { BackToShop } from "@/components/skate/BackToShop";
 import { COMPACT, SIDEWAYS, useDisplayFrame, useTurnDrag, viewCartOnImac } from "@/components/skate/displayControls";
 import { scrollToSection } from "@/components/smooth-scroll";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
@@ -260,6 +261,9 @@ export function DeckPanel() {
           <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
         </svg>
       </button>
+
+      {/* The setup goes back to its page as it is, so there is nothing to save first. */}
+      <BackToShop isOpen={isOpen} choice={{ productId: COMPLETE_ID, setup: toSaved(setup, name) }} close={close} />
 
       <DisplayControls piece="deck" tabIndex={tab} onStraighten={() => showPart(part)}>
         <div className="deck-seg" role="radiogroup" aria-label="View">
