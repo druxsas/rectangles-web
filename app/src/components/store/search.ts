@@ -14,14 +14,15 @@ export const KINDS: Kind[] = [
   { id: "boards", label: "Skateboards", words: "decks completes boards sk8", products: ["complete-01", "black-frame-deck"] },
   { id: "parts", label: "Skate parts", words: "trucks wheels grip tape spares sk8", products: ["ivory-wheels", "raw-trucks", "classic-grip"] },
   { id: "turntable", label: "Turntable gear", words: "record player accessories needle slipmat crate", products: ["framed-slipmat", "needle-stylus", "record-crate"] },
-  { id: "clothing", label: "Clothing", words: "apparel clothes tees t-shirt tshirt hoodies sweatshirt", products: ["desktop", "arcade", "vinyl", "street"].flatMap((c) => [`${c}-tee`, `${c}-hoodie`]) },
+  { id: "apparel", label: COLLECTION_LABEL.apparel, collection: "apparel", words: "clothing clothes tees t-shirt tshirt hoodies sweatshirt", products: ["desktop", "arcade", "vinyl", "street"].flatMap((c) => [`${c}-tee`, `${c}-hoodie`]) },
   { id: "night-shift", label: "Everything Night Shift", words: "game series", products: ["night-shift-cart", "night-shift-poster", "night-shift-ost"] },
   { id: "gaming", label: "Gaming gear", words: "controller gamepad case accessories", products: ["ivory-pad", "cartridge-case"] },
   { id: "desk", label: "Desk setup", words: "keyboard mouse computer office", products: ["technical-mousepad", "beige-keycaps"] },
   { id: "wall", label: "Posters & stickers", words: "print decoration art", products: ["night-shift-poster", "old-hardware-stickers"] },
 ];
 
-const COLLECTIONS = (Object.keys(COLLECTION_LABEL) as Collection[]).map((c): Kind => ({ id: c, label: COLLECTION_LABEL[c], words: "", collection: c, products: PRODUCTS.filter((p) => p.collection === c).map((p) => p.id) }));
+/** The menu's own, but for the one already among the kinds. */
+const COLLECTIONS = (Object.keys(COLLECTION_LABEL) as Collection[]).filter((c) => !KINDS.some((k) => k.collection === c)).map((c): Kind => ({ id: c, label: COLLECTION_LABEL[c], words: c === "retro" ? "retro vintage computers hardware" : "", collection: c, products: PRODUCTS.filter((p) => p.collection === c).map((p) => p.id) }));
 
 /** Other words for a product, besides those in its name, collection and colours. */
 const ALSO: Record<string, string> = {

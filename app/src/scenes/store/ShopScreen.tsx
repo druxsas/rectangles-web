@@ -61,7 +61,7 @@ const L = {
   bar: 48,
   strip: 26.5,
   logo: { x: 40, y: 90.5, h: 44 },
-  nav: { x: 761.5, y: 99.8, items: [["Shop", 0], ["Skate", 78.5], ["Music", 160.9], ["Games", 246.7], ["Retro Computing", 339.9]] as [string, number][] },
+  nav: { x: 709, y: 99.8, items: [["Shop", 0], ["Games", 78.5], ["Skate", 172], ["Music", 254], ["Apparel", 340], ["Computing", 440]] as [string, number][] },
   h1: { x: 40, y: 155, size: 88, leading: 79.2, lines: ["FIND YOUR", "NEXT", "OBSESSION."] },
   sub: { x: 40, y: 409, leading: 24.3 },
   cta: { x: 40, y: 479, w: 268, h: 55 },

@@ -1,5 +1,6 @@
 "use client";
 
+import { C } from "@/components/store/storeColors";
 import { Html } from "@react-three/drei";
 import { useCallback } from "react";
 import { useAtShop, useCompactStore } from "@/components/store/MobileStore";
@@ -62,8 +63,11 @@ export function ImacScreen() {
         >
           {/* No styles here: storeMorph.ts writes (and clears) them. */}
           <div ref={page} inert={!isOpen}>
-            <div style={{ width: STORE_W, height: STORE_H, pointerEvents: isOpen && arrived ? "auto" : "none" }}>
+            <div style={{ position: "relative", width: STORE_W, height: STORE_H, pointerEvents: isOpen && arrived ? "auto" : "none" }}>
               <StorePage />
+              {/* Laid in 3D, the edge of the page falls between two pixels, and in Safari what scrolls under the bar
+                  showed in a line above it. This is more of the bar, from outside the part that scrolls. */}
+              <div aria-hidden style={{ position: "absolute", top: -2, left: 0, width: STORE_W, height: 6, background: C.ink, pointerEvents: "none" }} />
             </div>
           </div>
         </Html>

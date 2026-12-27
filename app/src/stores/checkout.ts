@@ -13,13 +13,15 @@ import { DECK_MODELS, SWATCH, TRUCK_FINISHES, WHEEL_COLORS, type Finish, type Sa
 
 export type ShopScreen = "home" | "product" | "setup" | "cart" | "checkout" | "confirmed";
 
-export type Collection = "skate" | "music" | "games" | "retro";
+export type Collection = "games" | "skate" | "music" | "apparel" | "retro";
 
+/** The store's menu, in the order of the 3D shop's zones. The ids stay as they are: receipts kept in people's browsers name them. */
 export const COLLECTION_LABEL: Record<Collection, string> = {
+  games: "Games",
   skate: "Skate",
   music: "Music",
-  games: "Games",
-  retro: "Retro Computing",
+  apparel: "Apparel",
+  retro: "Computing",
 };
 
 export type Product = {
@@ -102,7 +104,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: "desktop-tee",
-    collection: "retro",
+    collection: "apparel",
     index: "04",
     title: "Desktop Culture Tee",
     shortTitle: "Desktop Culture Tee",
@@ -195,7 +197,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: "desktop-hoodie",
-    collection: "retro",
+    collection: "apparel",
     index: "11",
     title: "Desktop Culture Hoodie",
     shortTitle: "Desktop Culture Hoodie",
@@ -278,7 +280,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: "night-shift-ost",
-    collection: "games",
+    collection: "music",
     index: "17",
     title: "Night Shift — Original Soundtrack",
     shortTitle: "Night Shift OST",
@@ -334,12 +336,12 @@ export const PRODUCTS: Product[] = [
 export const FEATURED = PRODUCTS.slice(0, 4);
 
 /** The apparel wall's other collections: the Desktop Culture tee and hoodie with another print. Photos: scripts/optimize-shop.mjs. */
-const FLOOR_GARMENTS: [slug: string, collection: Collection, name: string, front: string, back: string][] = [
-  ["arcade", "games", "Arcade Culture", "arcade stick", "exploded arcade stick"],
-  ["vinyl", "music", "Vinyl Culture", "turntable", "exploded turntable"],
-  ["street", "skate", "Street Culture", "skateboard", "exploded skateboard"],
+const FLOOR_GARMENTS: [slug: string, name: string, front: string, back: string][] = [
+  ["arcade", "Arcade Culture", "arcade stick", "exploded arcade stick"],
+  ["vinyl", "Vinyl Culture", "turntable", "exploded turntable"],
+  ["street", "Street Culture", "skateboard", "exploded skateboard"],
 ];
-for (const [slug, collection, name, front, back] of FLOOR_GARMENTS) {
+for (const [slug, name, front, back] of FLOOR_GARMENTS) {
   const sizes = ["S", "M", "L", "XL"];
   const colors = [
     { id: "off-white", label: "Off-white", swatch: "#ece8df" },
@@ -349,7 +351,7 @@ for (const [slug, collection, name, front, back] of FLOOR_GARMENTS) {
     {
       id: `${slug}-tee`,
       ...garmentPhotos(`${slug}-tee`),
-      collection,
+      collection: "apparel",
       index: String(PRODUCTS.length + 1),
       title: `${name} Tee`,
       shortTitle: `${name} Tee`,
@@ -363,7 +365,7 @@ for (const [slug, collection, name, front, back] of FLOOR_GARMENTS) {
     {
       id: `${slug}-hoodie`,
       ...garmentPhotos(`${slug}-hoodie`),
-      collection,
+      collection: "apparel",
       index: String(PRODUCTS.length + 2),
       title: `${name} Hoodie`,
       shortTitle: `${name} Hoodie`,

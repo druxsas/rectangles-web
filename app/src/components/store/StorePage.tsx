@@ -1,13 +1,13 @@
 "use client";
 
 import { photoSet, thumb } from "@/lib/photo";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { create } from "zustand";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { scrollToSection } from "@/components/smooth-scroll";
-import type { Kind } from "@/components/store/search";
 import { SetupPicture } from "@/components/store/SetupPicture";
 import { C } from "@/components/store/storeColors";
 import { SearchIcon, StoreSearch } from "@/components/store/StoreSearch";
+import { ProductGallery } from "@/components/store/ProductGallery";
+import { goBack, goToCollection, takeLanding, usePlace, useStoreFilter, type Place } from "@/components/store/storeHistory";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import {
   COLLECTION_LABEL,
@@ -65,6 +65,9 @@ const useCompact = () => useContext(Compact);
 const WIDE = 1440;
 const Side = createContext("40px");
 const Wide = createContext(false);
+
+/** The black bar at the top of every page, px. */
+const BAR = 48;
 
 const display = "var(--font-display), Anton, Impact, sans-serif";
 const sans = "var(--font-sans), Inter, system-ui, sans-serif";
@@ -179,7 +182,6 @@ function TextLink({ children, onClick }: { children: ReactNode; onClick: () => v
 function Header() {
   const goTo = useCheckout((s) => s.goTo);
   const count = useCheckout((s) => s.cart.reduce((n, c) => n + c.qty, 0));
-  const setFilter = useStoreFilter((s) => s.set);
   const close = useCheckout((s) => s.close);
   const m = useCompact();
   const side = useContext(Side);
@@ -188,13 +190,19 @@ function Header() {
   const atHome = useCheckout((s) => s.screen === "home");
   const shown = useStoreFilter((s) => (atHome && !s.kind ? s.value : null));
   const [searching, setSearching] = useState(false);
+  // The logo and the menu stay under the bar while the page goes by; the shadow comes once something is passing beneath.
+  const head = useRef<HTMLElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const page = head.current?.closest("[data-store-root]");
+    if (!page) return;
+    const look = () => setStuck(page.scrollTop > (head.current?.previousElementSibling?.clientHeight ?? 0));
+    look();
+    page.addEventListener("scroll", look, { passive: true });
+    return () => page.removeEventListener("scroll", look);
+  }, []);
   const opener = useRef<HTMLButtonElement>(null);
   const closeSearch = useCallback(() => setSearching(false), []);
-  const go = (f: Collection | "all") => {
-    setFilter(f);
-    goTo("home");
-    scrollStoreTop();
-  };
   const search = searching && (
     <StoreSearch
       compact={m}
@@ -202,10 +210,9 @@ function Header() {
       onClose={closeSearch}
       onProduct={select}
       onKind={(kind) => {
-        if (kind.collection) setFilter(kind.collection);
-        else showKind(kind);
+        if (kind.collection) return goToCollection(kind.collection);
+        showKind(kind);
         goTo("home");
-        scrollStoreTop();
       }}
     />
   );
@@ -216,13 +223,13 @@ function Header() {
       <button
         key={c}
         type="button"
-        onClick={() => go(c)}
+        onClick={() => goToCollection(c)}
         aria-current={here ? "page" : undefined}
         data-cursor="hover"
         className="hover:opacity-70"
-        style={{ fontWeight: 600, padding: "9px 0 5px", borderBottom: `4px solid ${here ? C.cobalt : "transparent"}` }}
+        style={{ fontWeight: 600, padding: "9px 0 5px", borderBottom: `4px solid ${here ? C.cobalt : "transparent"}`, transition: "border-color .25s ease, opacity .15s ease" }}
       >
-        {c === "all" ? "Shop" : c === "retro" && m ? "Retro" : COLLECTION_LABEL[c]}
+        {c === "all" ? "Shop" : COLLECTION_LABEL[c]}
       </button>
     );
   });
@@ -230,8 +237,9 @@ function Header() {
   const bar = (
     <div
       className="flex items-center justify-between"
-      style={{ position: "sticky", top: 0, zIndex: 5, height: 48, padding: `0 ${side}`, background: C.ink, color: "#fff", fontFamily: sans, fontWeight: 600, fontSize: 15 }}
+      style={{ position: "sticky", top: 0, zIndex: 5, height: BAR, padding: `0 ${side}`, background: C.ink, boxShadow: `0 1px 0 ${C.ink}`, color: "#fff", fontFamily: sans, fontWeight: 600, fontSize: 15 }}
     >
+      {/* The shadow is one more pixel of bar, over the seam with the logo's row: on the iMac edges fall between two pixels. */}
       <button type="button" onClick={close} data-cursor="hover" className="hover:underline underline-offset-4" style={{ height: 48 }}>
         ← Back to the space
       </button>
@@ -250,17 +258,18 @@ function Header() {
     return (
       <>
         {bar}
-        <header>
         <div style={{ background: "#e9e8e3", textAlign: "center", fontFamily: sans, fontSize: 10, fontWeight: 700, letterSpacing: "0.14em", padding: "5px 0" }}>
           DEMO STORE — NO REAL PAYMENTS
         </div>
+        <header ref={head} className="store-head" data-stuck={stuck}>
         <div style={{ padding: "14px 16px 0" }}>
-          <button type="button" onClick={() => go("all")} aria-label="Rectangle's store home">
+          <button type="button" onClick={() => goToCollection("all")} aria-label="Rectangle's store home">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo/horizontal-black.svg" alt="Rectangle's" style={{ height: 30, width: "auto", display: "block" }} />
           </button>
         </div>
-        <nav className="flex items-center" style={{ gap: 22, padding: "2px 16px 4px", overflowX: "auto", scrollbarWidth: "none", fontFamily: sans, fontSize: 15, whiteSpace: "nowrap" }}>
+        {/* The six of them side by side from 360 px up, closer together on the narrow ones. */}
+        <nav className="flex items-center" style={{ gap: "clamp(7px, (100vw - 326px) / 5, 22px)", padding: "2px 16px 4px", overflowX: "auto", scrollbarWidth: "none", fontFamily: sans, fontSize: 14, whiteSpace: "nowrap" }}>
           {menu}
         </nav>
         </header>
@@ -269,7 +278,6 @@ function Header() {
   return (
     <>
     {bar}
-    <header>
       <div
         style={{
           background: "#e9e8e3",
@@ -283,8 +291,9 @@ function Header() {
       >
         DEMO STORE — NO REAL PAYMENTS
       </div>
+    <header ref={head} className="store-head" data-stuck={stuck}>
       <div className="flex items-center justify-between" style={{ padding: `16px ${side} 10px` }}>
-        <button type="button" onClick={() => go("all")} className="flex items-center gap-4" aria-label="Rectangle's store home" data-cursor="hover">
+        <button type="button" onClick={() => goToCollection("all")} className="flex items-center gap-4" aria-label="Rectangle's store home" data-cursor="hover">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo/horizontal-black.svg" alt="Rectangle's" style={{ height: 44, width: "auto", display: "block" }} />
         </button>
@@ -297,45 +306,52 @@ function Header() {
   );
 }
 
+/** A step of the way to a page, and what it opens; the last one is the page itself. */
+type Crumb = [label: string, open?: () => void];
+const SHOP: Crumb = ["Shop", () => goToCollection("all")];
+const collectionCrumb = (c: Collection): Crumb => [COLLECTION_LABEL[c], () => goToCollection(c)];
+
 /** Where the page is, at its top. */
-function Trail({ items }: { items: string[] }) {
+function Trail({ items }: { items: Crumb[] }) {
   const m = useCompact();
   return (
-    <div style={{ padding: m ? "2px 16px 0" : "0 40px", fontSize: m ? 13 : 15 }}>
+    <div style={{ padding: m ? "0 16px" : "0 40px", fontSize: m ? 13 : 15 }}>
       <Breadcrumb items={items} />
     </div>
   );
 }
 
-function Breadcrumb({ items }: { items: string[] }) {
+/** Back to the page before, wherever that was, and the way down to this one. */
+function Breadcrumb({ items }: { items: Crumb[] }) {
+  const m = useCompact();
+  const tall = m ? 40 : 28;
   return (
-    <span style={{ fontFamily: sans, fontSize: "inherit" }}>
-      {items.map((it, i) => (
-        <span key={it}>
-          {i > 0 && " / "}
-          <span style={{ fontWeight: i === items.length - 1 ? 600 : 400 }}>{it}</span>
-        </span>
-      ))}
-    </span>
+    <div className="flex items-center" style={{ gap: m ? 10 : 14, fontFamily: sans, fontSize: "inherit", minWidth: 0 }}>
+      <button type="button" onClick={goBack} data-cursor="hover" className="hover:underline underline-offset-4" style={{ height: tall, flexShrink: 0, fontWeight: 600 }}>
+        ← Go back
+      </button>
+      <span aria-hidden style={{ width: 1, height: 14, flexShrink: 0, background: C.ink, opacity: 0.35 }} />
+      <nav aria-label="Breadcrumb" style={{ minWidth: 0 }}>
+        <ol className="flex items-center" style={{ listStyle: "none", margin: 0, padding: 0, whiteSpace: "nowrap" }}>
+          {items.map(([label, open], i) => (
+            <li key={label} className="flex items-center" style={{ minWidth: 0, flexShrink: open ? 0 : 1 }}>
+              {i > 0 && <span aria-hidden style={{ margin: "0 5px" }}>/</span>}
+              {open ? (
+                <button type="button" onClick={open} data-cursor="hover" className="hover:underline underline-offset-4" style={{ height: tall }}>
+                  {label}
+                </button>
+              ) : (
+                <span aria-current="page" style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {label}
+                </span>
+              )}
+            </li>
+          ))}
+        </ol>
+      </nav>
+    </div>
   );
 }
-
-// Tiny local store for the home filter so the header nav can drive it.
-const useStoreFilter = create<{
-  value: Collection | "all";
-  /** A kind of product chosen in the search, instead of a collection. */
-  kind: Kind | null;
-  /** Past the shop window: a collection or a kind was asked for, so the products come first and the hero is gone until the logo or "Shop". */
-  browsing: boolean;
-  set: (v: Collection | "all", browsing?: boolean) => void;
-  showKind: (kind: Kind) => void;
-}>((set) => ({
-  value: "all",
-  kind: null,
-  browsing: false,
-  set: (value, browsing = value !== "all") => set({ value, kind: null, browsing }),
-  showKind: (kind) => set({ value: "all", kind, browsing: true }),
-}));
 
 /**
  * Scroll the store page (and only it) to an element. `scrollIntoView` must
@@ -349,12 +365,12 @@ function scrollStoreTo(id: string) {
   if (!target || !root) return;
   let top = 0;
   for (let n: HTMLElement | null = target; n && n !== root; n = n.offsetParent as HTMLElement | null) top += n.offsetTop;
+  // Clear of what stays at the top.
+  const head = root.querySelector<HTMLElement>(".store-head");
+  if (head) top -= BAR + (getComputedStyle(head).position === "sticky" ? head.offsetHeight : 0);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   root.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
 }
-
-/** The top of the page, at once: what was on it has just changed. */
-const scrollStoreTop = () => document.querySelector("[data-store-root]")?.scrollTo({ top: 0, behavior: "instant" });
 
 // ---- Screens ---------------------------------------------------------------------
 
@@ -432,13 +448,12 @@ function ProductCard({ p }: { p: Product }) {
   );
 }
 
-function HomeScreen() {
+const itemsOf = ({ value, kind }: Pick<Place, "value" | "kind">) => PRODUCTS.filter((p) => (kind ? kind.products.includes(p.id) : value === "all" || p.collection === value));
+
+function HomeScreen({ value: filter, kind, browsing }: Pick<Place, "value" | "kind" | "browsing">) {
   const wide = useContext(Wide);
-  const filter = useStoreFilter((s) => s.value);
   const select = useCheckout((s) => s.select);
-  const kind = useStoreFilter((s) => s.kind);
-  const browsing = useStoreFilter((s) => s.browsing);
-  const items = PRODUCTS.filter((p) => (kind ? kind.products.includes(p.id) : filter === "all" || p.collection === filter));
+  const items = itemsOf({ value: filter, kind });
   const m = useCompact();
   return (
     <>
@@ -475,7 +490,8 @@ function HomeScreen() {
         </div>
       )}
 
-      <section id="selected-finds" style={{ padding: m ? `${browsing ? 10 : 28}px 16px 0` : `${browsing ? 18 : 34}px 40px 0` }}>
+      {browsing && <Trail items={[SHOP, [kind ? kind.label : filter === "all" ? "Everything" : COLLECTION_LABEL[filter]]]} />}
+      <section id="selected-finds" style={{ padding: m ? `${browsing ? 4 : 28}px 16px 0` : `${browsing ? 8 : 34}px 40px 0` }}>
         <Display as={browsing ? "h1" : "h2"} size={m ? 40 : 52}>
           {kind ? kind.label : filter === "all" ? "Selected finds" : COLLECTION_LABEL[filter]}
         </Display>
@@ -548,8 +564,7 @@ function OptionChip({ selected, onClick, children, width }: { selected: boolean;
   );
 }
 
-function ProductScreen() {
-  const id = useCheckout((s) => s.selectedId);
+function ProductScreen({ id }: { id: string | null }) {
   const setLine = useCheckout((s) => s.setLineQty);
   const goTo = useCheckout((s) => s.goTo);
   const p = productById(id) ?? PRODUCTS[3];
@@ -575,30 +590,23 @@ function ProductScreen() {
     const i = p.colorShots?.[id];
     if (i !== undefined) setShot(i);
   };
+  const show = (i: number) => {
+    setShot(i);
+    // Where each photo is another graphic, the one in view is the one chosen.
+    const its = pictured && p.colors?.find((c) => p.colorShots?.[c.id] === i);
+    if (its) setColor(its.id);
+  };
 
   return (
     <>
-      <Trail items={["Shop", COLLECTION_LABEL[p.collection], p.shortTitle]} />
+      <Trail items={[SHOP, collectionCrumb(p.collection), [p.shortTitle]]} />
       <div style={{ margin: m ? "8px 16px 0" : "10px 40px 0", borderTop: `1px solid ${C.ink}` }} />
       <div className="grid" style={{ gridTemplateColumns: m ? "minmax(0, 1fr)" : "1.18fr 1fr", gap: m ? 18 : 40, padding: m ? "14px 16px 0" : "22px 40px 0" }}>
         <div>
-          <ProductImage p={p} src={gallery[shot]} ratio="853 / 513" scale={m ? 1.1 : 2.2} alt={p.title} />
-          {gallery.length > 1 && !pictured && (
-            <div className="grid" style={{ gridTemplateColumns: `repeat(${gallery.length === 5 ? 5 : 4}, 1fr)`, gap: m ? 8 : 12, marginTop: m ? 8 : 12 }}>
-              {gallery.map((g, i) => (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => setShot(i)}
-                  aria-label={`Image ${i + 1}`}
-                  data-cursor="hover"
-                  style={{ outline: i === shot ? `3px solid ${C.cobalt}` : "none", outlineOffset: -3 }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={thumb(g)} alt="" style={{ width: "100%", aspectRatio: "208 / 142", objectFit: "cover", display: "block" }} />
-                </button>
-              ))}
-            </div>
+          {gallery.length > 1 ? (
+            <ProductGallery photos={gallery} shot={shot} onShot={show} title={p.title} compact={m} thumbs={!pictured} />
+          ) : (
+            <ProductImage p={p} src={gallery[0]} ratio="853 / 513" scale={m ? 1.1 : 2.2} alt={p.title} />
           )}
         </div>
         <div>
@@ -837,7 +845,7 @@ function SetupScreen() {
           Build your setup.
         </Display>
         {!m && <span style={{ width: 1, height: 40, background: C.ink }} />}
-        <Breadcrumb items={["Shop", "Skate", "Custom setup"]} />
+        <Breadcrumb items={[SHOP, collectionCrumb("skate"), ["Custom setup"]]} />
       </div>
       {own.length > 0 && (
         <div className="flex flex-wrap items-center" role="group" aria-label="Your setups" style={{ gap: 10, padding: m ? "0 12px 14px" : "0 28px 16px", fontFamily: sans, fontWeight: 600, fontSize: 15 }}>
@@ -965,7 +973,7 @@ function CartScreen() {
   const m = useCompact();
   return (
     <>
-      <Trail items={["Shop", "Cart"]} />
+      <Trail items={[SHOP, ["Cart"]]} />
       <div style={{ padding: m ? "8px 16px 0" : "18px 40px 0" }}>
         <Display as="h1" size={m ? 48 : 76}>
           Your cart.
@@ -1139,7 +1147,7 @@ function CheckoutScreen() {
 
   return (
     <>
-      <Trail items={["Shop", "Cart", "Checkout"]} />
+      <Trail items={[SHOP, ["Cart", () => goTo("cart")], ["Checkout"]]} />
       <div style={{ padding: m ? "8px 16px 0" : "18px 40px 0" }}>
         <Display as="h1" size={m ? 48 : 76}>
           Checkout.
@@ -1249,31 +1257,63 @@ function ConfirmedScreen() {
 // ---- Page shell ------------------------------------------------------------------
 
 /** Page transition timings, ms. */
-const PAGE_OUT_MS = 150;
-const PAGE_IN_MS = 380;
+/** The paper's grain. */
+const GRAIN =
+  "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\")";
+const PAGE_OUT_MS = 220;
+const PAGE_IN_MS = 520;
+/** The longest a page waits for its first pictures before it shows without them. */
+const PICTURES_MS = 600;
+const wait = (ms: number) => new Promise<void>((done) => window.setTimeout(done, ms));
+
+/** The pictures a page opens with, ready to be painted. */
+function firstPictures({ screen, selectedId, value, kind }: Place) {
+  const p = productById(selectedId);
+  const first = screen === "home" ? itemsOf({ value, kind }).slice(0, 4).map((i) => i.image) : screen === "product" ? [p?.gallery?.[0] ?? p?.image] : [];
+  return Promise.all(
+    first.map((src) => {
+      if (!src) return;
+      const img = new Image();
+      Object.assign(img, photoSet(src));
+      img.src = src;
+      return img.decode().catch(() => {});
+    }),
+  );
+}
 
 /** On the iMac's display by default; `compact` is the phone's layout, `wide` the display's own filling a computer's window. */
 export function StorePage({ compact = false, wide = false }: { compact?: boolean; wide?: boolean }) {
   const own = compact || wide;
-  const screen = useCheckout((s) => s.screen);
+  const name = usePlace((s) => s.name);
   const scroller = useRef<HTMLDivElement>(null);
-  // Page transition: the current screen eases out, then the next one starts
-  // at the top (like a page navigation) and eases in.
-  const [shown, setShown] = useState(screen);
-  const leaving = shown !== screen;
+  // Page transition: the current page fades out while the next one's first
+  // pictures arrive, then the next one fades in. `shown` lags behind for that.
+  const [shown, setShown] = useState(() => usePlace.getState());
+  const leaving = shown.name !== name;
 
   useEffect(() => {
-    if (shown === screen) return;
+    if (!leaving) return;
+    let over = false;
+    const next = usePlace.getState();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const t = window.setTimeout(
-      () => {
-        scroller.current?.scrollTo({ top: 0 });
-        setShown(screen);
-      },
-      reduced ? 0 : PAGE_OUT_MS,
-    );
-    return () => window.clearTimeout(t);
-  }, [screen, shown]);
+    void Promise.all([wait(reduced ? 0 : PAGE_OUT_MS), Promise.race([firstPictures(next.place), wait(PICTURES_MS)])]).then(() => {
+      if (!over) setShown(next);
+    });
+    return () => {
+      over = true;
+    };
+  }, [name, leaving]);
+
+  // Each page starts at its top, or where it was left when coming back to it.
+  useLayoutEffect(() => {
+    const page = scroller.current;
+    if (leaving || !page) return;
+    // With the logo and the menu already up against the bar, they stay there: the notice above them does not push them down again.
+    const head = page.querySelector<HTMLElement>(".store-head");
+    const notice = (head?.previousElementSibling as HTMLElement | null)?.offsetHeight ?? 0;
+    const held = head && getComputedStyle(head).position === "sticky" && page.scrollTop >= notice ? notice : 0;
+    page.scrollTo({ top: takeLanding() || held, behavior: "instant" });
+  }, [shown, leaving]);
 
   return (
     <div
@@ -1289,8 +1329,7 @@ export function StorePage({ compact = false, wide = false }: { compact?: boolean
         overflowX: "hidden",
         background: C.paper,
         color: C.ink,
-        backgroundImage:
-          "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\")",
+        backgroundImage: GRAIN,
       }}
     >
       <Compact.Provider value={compact}>
@@ -1298,21 +1337,26 @@ export function StorePage({ compact = false, wide = false }: { compact?: boolean
       <Side.Provider value={compact ? "16px" : wide ? `max(40px, calc(50% - ${WIDE / 2 - 40}px))` : "40px"}>
         <Header />
       </Side.Provider>
-      <div key={shown} className={leaving ? "store-page store-page-out" : "store-page"} style={wide ? { maxWidth: WIDE, margin: "0 auto" } : undefined}>
-        {shown === "home" && <HomeScreen />}
-        {shown === "product" && <ProductScreen />}
-        {shown === "setup" && <SetupScreen />}
-        {shown === "cart" && <CartScreen />}
-        {shown === "checkout" && <CheckoutScreen />}
-        {shown === "confirmed" && <ConfirmedScreen />}
+      <div key={shown.name} className={leaving ? "store-page store-page-out" : "store-page"} style={wide ? { maxWidth: WIDE, margin: "0 auto" } : undefined}>
+        {shown.place.screen === "home" && <HomeScreen {...shown.place} />}
+        {shown.place.screen === "product" && <ProductScreen id={shown.place.selectedId} />}
+        {shown.place.screen === "setup" && <SetupScreen />}
+        {shown.place.screen === "cart" && <CartScreen />}
+        {shown.place.screen === "checkout" && <CheckoutScreen />}
+        {shown.place.screen === "confirmed" && <ConfirmedScreen />}
       </div>
       </Wide.Provider>
       </Compact.Provider>
       <style>{`
-        .store-page{animation:store-page-in ${PAGE_IN_MS}ms cubic-bezier(.2,.7,.2,1) both}
-        .store-page-out{animation:none;opacity:0;transform:translateY(-8px);transition:opacity ${PAGE_OUT_MS}ms ease,transform ${PAGE_OUT_MS}ms ease;pointer-events:none}
-        @keyframes store-page-in{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
-        @media (prefers-reduced-motion: reduce){.store-page,.store-page-out{animation:none;transition:none;transform:none}}
+        .store-head{position:sticky;top:${BAR}px;z-index:4;background:${C.paper} ${GRAIN};transition:box-shadow .2s ease}
+        .store-head[data-stuck=true]{box-shadow:0 1px 0 rgba(17,18,20,.12),0 8px 20px rgba(17,18,20,.14)}
+        /* A phone on its side has no height to spare. */
+        @media (max-height:480px){.store-head{position:static}.store-head[data-stuck=true]{box-shadow:none}}
+        .store-page{animation:store-page-in ${PAGE_IN_MS}ms cubic-bezier(.22,.8,.24,1) both}
+        .store-page-out{animation:store-page-out ${PAGE_OUT_MS}ms ease-in both;pointer-events:none}
+        @keyframes store-page-out{to{opacity:0}}
+        @keyframes store-page-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+        @media (prefers-reduced-motion: reduce){.store-page{animation:none}.store-page-out{animation:none;opacity:0}}
       `}</style>
     </div>
   );
