@@ -52,7 +52,7 @@ test("a tab turns the deck to its part, and Top and Grip lift only the grip tape
   await expect.poll(async () => (await spin()).goal).toBeNull();
   expect((await spin()).cos).toBeLessThan(-0.6); // grip to the camera
   expect(await apart()).toEqual({ all: false, grip: true });
-  await expect(page.locator(".deck-custom .deck-mark")).toHaveText(["None", "Tail", "Nose"]);
+  await expect(page.locator(".deck-custom .deck-mark")).toHaveText(["Plain", "Tail cut", "Nose cut", "Tail logo", "Nose logo"]);
   await tab(page, "Graphic").click();
   await expect.poll(async () => (await spin()).goal).toBeNull();
   expect((await spin()).cos).toBeGreaterThan(0.9); // graphic to the camera

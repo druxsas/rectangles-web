@@ -22,12 +22,36 @@ const SRC = join(APP, "..", "Images", "Skate_Arts");
 const OUT = join(APP, "public", "textures", "decks");
 const W = 512;
 const H = 2048;
+/**
+ * What runs along a deck reads from tail to nose, and what runs across it reads
+ * with the deck standing. These were drawn to read from the nose down: turned
+ * round.
+ */
+const TURNED = ["01-classic-ivory", "02-classic-outline", "06-nested-frames", "07-split-field", "08-blue-label", "10-archive-stripes", "12-halftone-concrete"];
+/** Of those, the ones with a blue tag that reads across: it stays upright. */
+const TAGGED = ["08-blue-label", "10-archive-stripes"];
+
+/** The blue tag of a graphic turned round in its place. */
+async function turnTag(picture) {
+  const { data, info } = await sharp(picture).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  let [x0, y0, x1, y1] = [info.width, info.height, 0, 0];
+  for (let y = 0; y < info.height; y++)
+    for (let x = 0; x < info.width; x++) {
+      const i = (y * info.width + x) * 3;
+      if (data[i + 2] - data[i] < 110) continue;
+      [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+    }
+  const box = { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
+  const tag = await sharp(picture).extract(box).rotate(180).png().toBuffer();
+  return sharp(picture).composite([{ input: tag, left: box.left, top: box.top }]).png().toBuffer();
+}
 
 mkdirSync(OUT, { recursive: true });
 for (const file of readdirSync(SRC).filter((f) => /^\d\d-.*\.png$/.test(f))) {
   const src = join(SRC, file);
-  const art = sharp(src).resize(W, Math.round((W * 3))).removeAlpha();
-  const body = await art.toBuffer();
+  const name = file.replace(/\.png$/, "");
+  const drawn = TAGGED.includes(name) ? await turnTag(src) : src;
+  const body = await sharp(drawn).rotate(TURNED.includes(name) ? 180 : 0).resize(W, Math.round(W * 3)).removeAlpha().png().toBuffer();
   const h = (await sharp(body).metadata()).height;
   const edge = async (top) => {
     const { dominant } = await sharp(body).extract({ left: 0, top: top ? 0 : h - 24, width: W, height: 24 }).stats();
@@ -65,6 +89,10 @@ const parts = readdirSync(SRC)
   .sort((x, y) => version(y) - version(x))[0];
 if (parts) {
   const out = join(APP, "public", "textures", "skate-parts-wall.webp");
-  await sharp(join(SRC, parts)).resize({ width: 1024 }).removeAlpha().webp({ quality: 88, effort: 6, smartSubsample: true }).toFile(out);
+  // The artwork parts two hanging pieces down the middle; the rack of decks needs that rule between it and the grip.
+  const sheet = await sharp(join(SRC, parts)).resize({ width: 1024 }).removeAlpha().png().toBuffer();
+  const strip = { left: 500, top: 140, width: 24, height: 812 };
+  const [rule, clean] = await Promise.all([strip, { ...strip, left: 470 }].map((at) => sharp(sheet).extract(at).png().toBuffer()));
+  await sharp(sheet).composite([{ input: clean, left: strip.left, top: strip.top }, { input: rule, left: 749, top: strip.top }]).webp({ quality: 88, effort: 6, smartSubsample: true }).toFile(out);
   console.log(`${parts}  → ${Math.round(statSync(out).size / 1024)}K`);
 }

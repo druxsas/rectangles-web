@@ -60,9 +60,10 @@ export const TRUCK_FINISHES: Finish[] = [
 /**
  * Ivory is the stock wheel; the rest are the trucks' colours, so both can
  * match. The metal darkens its blue, the urethane does not: the wheels take a
- * deeper one to look the same.
+ * deeper one to look the same. Ivory is well under white: under the shop's
+ * lamps anything lighter glows (canvas/PostProcessing).
  */
-export const WHEEL_COLORS: Finish[] = [{ id: "ivory", label: "Ivory", color: "#ffffff" }, ...TRUCK_FINISHES.slice(1).map((f) => (f.id === "cobalt" ? { ...f, color: "#3f6fd6" } : f))];
+export const WHEEL_COLORS: Finish[] = [{ id: "ivory", label: "Ivory", color: "#bdb7a8" }, ...TRUCK_FINISHES.slice(1).map((f) => (f.id === "cobalt" ? { ...f, color: "#3f6fd6" } : f))];
 /** The top of the deck, under the grip tape: bare wood, or stained a colour. */
 export const DECK_TOPS: Finish[] = [
   { id: "natural", label: "Natural", color: "#ffffff" },
@@ -75,13 +76,14 @@ export const DECK_TOPS: Finish[] = [
 /** Bare maple, as a flat colour (the swatch of a natural top). */
 export const MAPLE = "#c9a26f";
 /**
- * A mark on the grip tape: a strip cut out across it, behind the bolts of
- * the nose or of the tail, showing the top of the deck. Skaters use it to
- * tell the two ends apart at a glance.
+ * The grip tape: plain black, or marked at one end, which skaters use to tell
+ * the two apart at a glance. The mark is a strip cut out across it, behind
+ * the bolts, showing the top of the deck; or the shop's frame, as on the
+ * grip sold by itself.
  */
-export const GRIP_MARKS = ["none", "tail", "nose"] as const;
+export const GRIP_MARKS = ["none", "tail", "nose", "logo-tail", "logo-nose"] as const;
 export type GripMark = (typeof GRIP_MARKS)[number];
-export const MARK_LABEL: Record<GripMark, string> = { none: "None", nose: "Nose", tail: "Tail" };
+export const MARK_LABEL: Record<GripMark, string> = { none: "Plain", tail: "Tail cut", nose: "Nose cut", "logo-tail": "Tail logo", "logo-nose": "Nose logo" };
 /** Swatch shown for each finish (the stock ones multiply the model's own textures by white). */
 export const SWATCH: Record<string, string> = { "raw-silver": "#b9bcc0", ivory: "#ece8df", natural: MAPLE };
 
@@ -94,9 +96,27 @@ export function setupVariant({ graphic, trucks, wheels, top, mark }: Setup, name
   if (trucks !== TRUCK_FINISHES[0]) parts.push(`${trucks.label} trucks`);
   if (wheels !== WHEEL_COLORS[0]) parts.push(`${wheels.label} wheels`);
   if (top !== DECK_TOPS[0]) parts.push(`${top.label} top`);
-  if (mark !== "none") parts.push(`${MARK_LABEL[mark]} mark`);
+  if (mark !== "none") parts.push(MARK_LABEL[mark]);
   return parts.join(" · ");
 }
+
+/** The bare deck in every graphic, sold by itself (stores/partViewer.ts); the colour is the ground it is printed on. The first is the stock one. */
+const DECK_GROUND: Record<DeckArtName, string> = {
+  "02-classic-outline": "#1b1a19",
+  "11-sticker-composition": "#dcd6c8",
+  "13-natural-maple": "#c79a63",
+  "09-editorial-type": "#dcd6c8",
+  "01-classic-ivory": "#22201e",
+  "03-inverted-paper": "#e2dccf",
+  "04-offset-label": "#1b1a19",
+  "05-repeat-type": "#e2dccf",
+  "06-nested-frames": "#1b1a19",
+  "07-split-field": "#8b867d",
+  "08-blue-label": "#e2dccf",
+  "10-archive-stripes": "#1b1a19",
+  "12-halftone-concrete": "#77736c",
+};
+export const DECK_MODELS: (Finish & { id: DeckArtName })[] = (Object.keys(DECK_GROUND) as DeckArtName[]).map((id) => ({ id, label: DECK_INFO[id].title, color: DECK_GROUND[id] }));
 
 /** A setup the visitor saved for one of the wall's decks (kept in this browser). */
 export type SavedSetup = { name: string; graphic: DeckArtName; trucks: string; wheels: string; top?: string; mark?: string };
@@ -125,8 +145,9 @@ const isCustom = (s: SavedSetup) => s.name !== "" || setupVariant(setupOf(s.grap
 export type SetupView = "graphic" | "grip" | "apart";
 /** Those pictures, to be laid one over the other: the backdrop, then the deck, the trucks and the wheels. */
 export function setupLayers({ graphic, trucks, wheels, top, mark }: Setup, view: SetupView = "graphic") {
-  // The mark is a cut in the grip: all that shows of the top, unless the grip is off.
-  const deck = view === "graphic" ? graphic : view === "grip" && mark === "none" ? "natural-none" : `${top.id}-${mark}`;
+  // A cut in the grip is all that shows of the top, unless the grip is off.
+  const cut = mark === "tail" || mark === "nose";
+  const deck = view === "graphic" ? graphic : view === "grip" && !cut ? `natural-${mark}` : `${top.id}-${mark}`;
   return ["backdrop.jpg", ...[["deck", deck], ["trucks", trucks.id], ["wheels", wheels.id]].map(([layer, id]) => `${view}/${layer}/${id}.webp`)].map((file) => `/shop/setup/${file}`);
 }
 

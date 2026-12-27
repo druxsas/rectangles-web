@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { SWATCH, TRUCK_FINISHES, WHEEL_COLORS, type Finish, type SavedSetup } from "@/stores/deckViewer";
+import { DECK_MODELS, SWATCH, TRUCK_FINISHES, WHEEL_COLORS, type Finish, type SavedSetup } from "@/stores/deckViewer";
 
 /**
  * Rectangle's demo store — catalog + cart + in-iMac navigation.
@@ -45,7 +45,7 @@ export type Product = {
   accent: string;
 };
 
-/** The finishes of the custom setups, sold by themselves too: one picture each, in the same order (scripts/build-store-shots.mjs). */
+/** The finishes of the custom setups, sold by themselves too: one photo each, in the same order (scripts/optimize-shop.mjs). */
 const finishes = (id: string, list: Finish[]) => ({
   image: `/shop/p/${id}-card.jpg`,
   gallery: list.map((_, i) => `/shop/p/${id}-main${i ? `-${i + 1}` : ""}.jpg`),
@@ -113,13 +113,12 @@ export const PRODUCTS: Product[] = [
     id: "black-frame-deck",
     collection: "skate",
     index: "05",
-    title: "Black Frame Deck",
-    shortTitle: "Black Frame Deck",
+    title: "Rectangle's Deck",
+    shortTitle: "Rectangle's Deck",
     price: 55,
-    tagline: "The framed mark on 7-ply maple. Deck only — bring your own trucks.",
+    tagline: "7-ply maple in every graphic of the shop. Deck only: bring your own trucks.",
     details: ["8.25\" × 32\"", "7-ply Canadian maple", "Medium concave", "Grip tape sold separately"],
-    image: "/shop/p/black-frame-deck-card.jpg",
-    gallery: ["/shop/p/black-frame-deck-main.jpg"],
+    ...finishes("black-frame-deck", DECK_MODELS),
     accent: "#16181b",
   },
   {
@@ -154,7 +153,7 @@ export const PRODUCTS: Product[] = [
     title: "Framed Mark Slipmat",
     shortTitle: "Framed Mark Slipmat",
     price: 18,
-    tagline: "Felt slipmat with the framed mark. One per platter.",
+    tagline: "The felt mat between your turntable's platter and the record. One per platter.",
     details: ["12\" felt, 2 mm", "Screen-printed", "Sold individually"],
     image: "/shop/p/framed-slipmat-card.jpg",
     gallery: ["/shop/p/framed-slipmat-main.jpg"],
@@ -326,7 +325,7 @@ export const PRODUCTS: Product[] = [
 /** The four hero products (first row of the home; drawn on the idle iMac screen). */
 export const FEATURED = PRODUCTS.slice(0, 4);
 
-/** The apparel wall's other collections: the Desktop Culture tee and hoodie with another print. Pictures: scripts/build-store-shots.mjs. */
+/** The apparel wall's other collections: the Desktop Culture tee and hoodie with another print. Photos: scripts/optimize-shop.mjs. */
 const FLOOR_GARMENTS: [slug: string, collection: Collection, name: string, front: string, back: string][] = [
   ["arcade", "games", "Arcade Culture", "arcade stick", "exploded arcade stick"],
   ["vinyl", "music", "Vinyl Culture", "turntable", "exploded turntable"],

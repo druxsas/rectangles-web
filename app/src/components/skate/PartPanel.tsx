@@ -30,6 +30,9 @@ export function PartPanel() {
   const setOut = usePartViewer((s) => s.setOut);
   /** As the store's product page writes it. */
   const variant = finishes ? (finish ?? finishes[0]).label : undefined;
+  /** The decks have more graphics than fit in a row: one after the other, as on the completes. */
+  const at = finishes ? Math.max(0, finishes.findIndex((f) => f.label === variant)) : 0;
+  const step = (by: number) => finishes && setFinish(finishes[(at + by + finishes.length) % finishes.length]);
   const inCart = useCheckout((s) => s.cart.find((c) => c.key === keyOf(product.id, variant))?.qty ?? 0);
   const cartItems = useCheckout((s) => s.cart.reduce((n, c) => n + c.qty, 0));
   const addToCart = useCheckout((s) => s.addToCart);
@@ -81,7 +84,7 @@ export function PartPanel() {
       <DisplayControls piece={isMusic(shown) ? "music" : "part"} sideways={PART_VIEW[shown].sideways} tabIndex={tab} onStraighten={() => standUp(0)}>
         {PART_OUT[shown] && (
           <div className="deck-seg" role="radiogroup" aria-label="View">
-            {([["Sleeve", false], ["Record", true]] as const).map(([label, value]) => (
+            {PART_OUT[shown].views.map((label, i) => [label, i === 1] as const).map(([label, value]) => (
               <button key={label} type="button" role="radio" aria-checked={out === value} data-cursor="hover" tabIndex={tab} onClick={() => setOut(value)}>
                 {label}
               </button>
@@ -107,7 +110,22 @@ export function PartPanel() {
       </div>
 
       <footer ref={foot} className="deck-foot">
-        {finishes && (
+        {finishes && shown === "black-frame-deck" && (
+          <div className="deck-options" data-part="graphic">
+            <div className="deck-option" data-part="graphic">
+              <button type="button" className="deck-step" aria-label="Previous graphic" data-cursor="hover" tabIndex={tab} onClick={() => step(-1)}>
+                ‹
+              </button>
+              <span className="deck-count">
+                {at + 1}/{finishes.length}
+              </span>
+              <button type="button" className="deck-step" aria-label="Next graphic" data-cursor="hover" tabIndex={tab} onClick={() => step(1)}>
+                ›
+              </button>
+            </div>
+          </div>
+        )}
+        {finishes && shown !== "black-frame-deck" && (
           <div className="garment-options">
             <div className="garment-option" role="radiogroup" aria-label="Colour">
               {finishes.map((f) => (

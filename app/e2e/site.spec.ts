@@ -177,13 +177,13 @@ test.describe("without WebGL", () => {
     await store.getByRole("radio", { name: "Blue Label" }).click();
     await store.getByRole("radiogroup", { name: "Top" }).getByRole("radio", { name: "Cobalt" }).click();
     await store.getByRole("button", { name: /^Grip tape/ }).click();
-    await store.getByRole("radio", { name: "Nose" }).click();
+    await store.getByRole("radio", { name: "Nose cut" }).click();
     await store.getByRole("button", { name: /^Trucks/ }).click();
     await store.getByRole("radio", { name: "Gold" }).click();
     await store.getByLabel("Name your setup").fill("Night Rider");
     await store.getByRole("button", { name: "Add setup to cart" }).click();
     await store.getByRole("button", { name: "View cart" }).click();
-    const picture = store.getByRole("img", { name: "Complete: Blue Label · Gold trucks · Cobalt top · Nose mark" });
+    const picture = store.getByRole("img", { name: "Complete: Blue Label · Gold trucks · Cobalt top · Nose cut" });
     await expect(picture).toBeVisible();
     await expect(store.getByText(/"Night Rider" · Blue Label · Gold trucks/)).toBeVisible();
     // Back in the shop window, it is theirs.

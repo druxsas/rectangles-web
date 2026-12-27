@@ -30,7 +30,7 @@ const ALSO: Record<string, string> = {
   "sessions-02": "vinyl record lp album music night",
   "night-shift-cart": "game cartridge videogame video",
   "desktop-tee": "t-shirt tshirt shirt clothing cotton",
-  "black-frame-deck": "skateboard board maple",
+  "black-frame-deck": "skateboard board maple graphic black frame",
   "ivory-wheels": "white urethane skateboard 53mm",
   "framed-slipmat": "turntable felt slip mat",
   "ivory-pad": "gamepad joystick joypad usb",

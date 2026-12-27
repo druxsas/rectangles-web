@@ -3,7 +3,7 @@
 import Lenis from "lenis";
 import { useEffect, type ReactNode } from "react";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
-import { reachableStops, useScroll } from "@/stores/scroll";
+import { HIDDEN_IN_MENU, reachableStops, useScroll } from "@/stores/scroll";
 import { useTravel } from "@/stores/travel";
 
 /** The live Lenis instance (null before mount or under reduced motion). */
@@ -30,10 +30,8 @@ export function scrollToSection(index: number) {
   // The page can grow (the handoff section unlocks after checkout) —
   // make Lenis re-measure before computing the target.
   lenisInstance?.resize();
-  const doc = document.documentElement;
-  const max = Math.max(doc.scrollHeight - window.innerHeight, 1);
   const last = reachableStops() - 1;
-  const target = (max * Math.min(index, last)) / last;
+  const target = topOf(index);
 
   if (!lenisInstance) {
     window.scrollTo({ top: target, behavior: "auto" });
@@ -57,6 +55,54 @@ export function scrollToSection(index: number) {
   });
 }
 
+/** Where a stop is on the page, px. */
+function topOf(index: number) {
+  const max = Math.max(document.documentElement.scrollHeight - window.innerHeight, 1);
+  const last = reachableStops() - 1;
+  return (max * Math.min(index, last)) / last;
+}
+
+/** The stop the address names: `/#games` (or `#section-games`, the captions' own ids); -1 for none. */
+function linkedStop() {
+  const id = window.location.hash.slice(1).replace(/^section-/, "").toLowerCase();
+  return KEYFRAMES.findIndex((k) => k.id === id && !HIDDEN_IN_MENU.has(id));
+}
+
+/**
+ * Every section has its own address, to share it. The page opens at the one
+ * in the link, and the address follows the walk once it settles (replaced,
+ * so the back button still leaves). The street is the plain address.
+ */
+function linkSections() {
+  if (window.location.pathname !== "/") return () => {};
+  const first = linkedStop();
+  if (first >= 0) {
+    if (lenisInstance) lenisInstance.scrollTo(topOf(first), { immediate: true, force: true });
+    else window.scrollTo({ top: topOf(first), behavior: "auto" });
+  }
+  let timer = 0;
+  const write = () => {
+    if (window.location.pathname !== "/" || useTravel.getState().active) return;
+    const { id } = KEYFRAMES[Math.round(useScroll.getState().stop)];
+    const hash = id === KEYFRAMES[0].id || HIDDEN_IN_MENU.has(id) ? "" : `#${id}`;
+    if (hash !== window.location.hash) window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
+  };
+  const off = useScroll.subscribe(() => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(write, 300);
+  });
+  const follow = () => {
+    const to = linkedStop();
+    if (to >= 0) scrollToSection(to);
+  };
+  window.addEventListener("hashchange", follow);
+  return () => {
+    off();
+    window.clearTimeout(timer);
+    window.removeEventListener("hashchange", follow);
+  };
+}
+
 /**
  * Initializes Lenis smooth scroll and pipes scroll progress into the Zustand
  * `scroll` store. Also honors `prefers-reduced-motion`: when set, Lenis is
@@ -78,8 +124,12 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
 
     if (reduce) {
       window.addEventListener("scroll", emit, { passive: true });
+      const unlink = linkSections();
       emit();
-      return () => window.removeEventListener("scroll", emit);
+      return () => {
+        unlink();
+        window.removeEventListener("scroll", emit);
+      };
     }
 
     const lenis = new Lenis({
@@ -118,9 +168,11 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
+    const unlink = linkSections();
     emit();
 
     return () => {
+      unlink();
       cancelAnimationFrame(raf);
       measure.disconnect();
       window.removeEventListener("wheel", cancelTravel);

@@ -32,7 +32,7 @@ import { useTravel } from "@/stores/travel";
 
 const PAPER = "#f7f7f3";
 const COBALT = "#165dfa";
-const { caption: MUTED, cobalt: COBALT_TEXT } = overlay.text;
+const { cobalt: COBALT_TEXT } = overlay.text;
 
 const ENTRANCE = KEYFRAMES.findIndex((k) => k.id === "entrance");
 const EXIT = KEYFRAMES.findIndex((k) => k.id === "exit");
@@ -197,6 +197,9 @@ function usePurchaseCaption(id: string, enabled: boolean): { body: string; actio
   return null;
 }
 
+/** Shade that hugs the letters: they read over anything without darkening the scene. */
+const LEGIBLE = "0 1px 2px rgba(0,0,0,.85), 0 0 14px rgba(0,0,0,.75)";
+
 function Caption({ id, title, body, index, total, opacity, shift, active }: { id: string; title: string; body: string; index: number; total: number; opacity: number; shift: number; active: boolean }) {
   const purchase = usePurchaseCaption(id, active);
   // Over at the panel of parts or records the title makes room for it.
@@ -206,17 +209,17 @@ function Caption({ id, title, body, index, total, opacity, shift, active }: { id
       className={`max-w-xl mx-6 md:mx-12 mb-24 md:mb-28 transition-opacity duration-500 ease-out ${id in SWITCH ? "[@media(max-height:500px)]:mb-8" : ""}`}
       style={{ opacity, transform: `translateY(${shift}px)` }}
     >
-      <p className="font-mono text-mono-sm uppercase tracking-wide" style={{ color: MUTED }}>
+      <p className="font-mono text-mono-sm uppercase tracking-wide" style={{ color: "#d3d6d8", textShadow: LEGIBLE }}>
         {String(index + 1).padStart(2, "0")} / {String(total).padStart(2, "0")} · <span style={{ color: COBALT_TEXT }}>{id}</span>
       </p>
       <h2
         hidden={aside}
         className="font-display font-black uppercase leading-[0.9] tracking-tight text-5xl md:text-7xl mt-2"
-        style={{ color: PAPER, textShadow: "0 2px 24px rgba(0,0,0,0.6)" }}
+        style={{ color: PAPER, textShadow: `0 2px 24px rgba(0,0,0,0.6), ${LEGIBLE}` }}
       >
         {title}
       </h2>
-      <p hidden={aside} className="mt-3 text-body-md max-w-md" style={{ color: "#dcdedf" }}>
+      <p hidden={aside} className="mt-3 text-body-md max-w-md" style={{ color: "#f0f1f1", textShadow: LEGIBLE }}>
         {purchase?.body ?? body}
       </p>
       {id === "facade" && <EnterCue enabled={active} />}
@@ -241,13 +244,13 @@ function CaptionScrim() {
   const bagOut = useCheckout((s) => s.pickedUp && !s.bagAway);
   return (
     <div aria-hidden className="transition-opacity duration-700" style={{ opacity: ready ? 1 : 0 }}>
-      {/* Phones: the caption spans the screen, so does the gradient. */}
+      {/* Phones: the caption spans the screen, so does the gradient; low and light, or it would leave the store in the dark. The letters carry their own shade (LEGIBLE). */}
       <div
-        className="scrim-phone md:hidden fixed inset-x-0 bottom-0 h-[56svh]"
+        className="scrim-phone md:hidden fixed inset-x-0 bottom-0 h-[40svh]"
         data-bag={bagOut || undefined}
         style={{
           background:
-            "linear-gradient(to top, rgba(10,11,13,.82) 0%, rgba(10,11,13,.74) 34%, rgba(10,11,13,.5) 60%, rgba(10,11,13,.2) 82%, rgba(10,11,13,0) 100%)",
+            "linear-gradient(to top, rgba(10,11,13,.6) 0%, rgba(10,11,13,.5) 35%, rgba(10,11,13,.28) 65%, rgba(10,11,13,.09) 85%, rgba(10,11,13,0) 100%)",
         }}
       />
       {/* Desktop: only the corner the caption sits in; the rest of the store keeps its light. */}

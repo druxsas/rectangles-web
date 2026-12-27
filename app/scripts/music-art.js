@@ -231,6 +231,129 @@ function drawBoxBack(ctx) {
     ctx.fillStyle = "#1d2fd0";
     ctx.fillRect(60, 440, 116, 13);
 }
+/** The card at the back of the cassette: what the store says of it. */
+function drawTapeBack(ctx, logos) {
+    const [W, H] = [940, 1030];
+    ctx.fillStyle = "#0e0e10";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#1238e0";
+    ctx.fillRect(70, 78, 40, 40);
+    ctx.fillStyle = IVORY;
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `400 190px ${displayFont()}`;
+    ctx.fillText("NIGHT SHIFT", 66, 330);
+    ctx.font = `500 34px ${sansFont()}`;
+    ctx.letterSpacing = "7px";
+    ctx.fillText("ORIGINAL SOUNDTRACK", 70, 398);
+    ctx.letterSpacing = "0px";
+    productById("night-shift-ost").details.forEach((line, i) => {
+        ctx.fillStyle = "#1238e0";
+        ctx.fillRect(70, 500 + i * 76, W - 140, 3);
+        ctx.fillStyle = IVORY;
+        ctx.fillText(line, 70, 552 + i * 76);
+    });
+    // The black logo, turned light.
+    ctx.filter = "invert(1) brightness(.88)";
+    drawLogo(ctx, logos["framed-black"], "framed-black", 210, 926, 280);
+    ctx.filter = "none";
+}
+
+/** The cassette's own label, read with its hubs below: the cassette stands on its side, so it runs up. */
+const drawTapeLabel = (side) => (ctx) => {
+    const [W, H] = [300, 960];
+    ctx.fillStyle = "#0e0e10";
+    ctx.fillRect(0, 0, W, H);
+    ctx.translate(0, H);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = IVORY;
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `400 148px ${displayFont()}`;
+    ctx.fillText("NIGHT SHIFT", 50, 176);
+    ctx.font = `500 27px ${sansFont()}`;
+    ctx.letterSpacing = "6px";
+    ctx.fillText("ORIGINAL SOUNDTRACK", 53, 232);
+    ctx.letterSpacing = "0px";
+    ctx.fillStyle = "#1238e0";
+    ctx.fillRect(H - 98, 58, 48, 48);
+    ctx.fillRect(0, W - 26, H, 26);
+    ctx.fillStyle = IVORY;
+    ctx.font = `400 66px ${displayFont()}`;
+    ctx.textAlign = "right";
+    ctx.fillText(`SIDE ${side}`, H - 50, 232);
+    ctx.textAlign = "left";
+};
+/**
+ * The cassette's moulded face: ivory, with the shade that gathers round what
+ * stands up from it or goes in. Its measures are MusicParts.tsx FACE's, 20 px
+ * to the mm, from the middle.
+ */
+function drawTapeShell(ctx) {
+    const [W, H] = [1100, 1870];
+    ctx.fillStyle = "#d3cbb9";
+    ctx.fillRect(0, 0, W, H);
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(20, 20);
+    const dark = (blur, alpha, path) => {
+        ctx.save();
+        ctx.filter = `blur(${blur}px)`;
+        ctx.strokeStyle = ctx.fillStyle = `rgba(84,72,52,${alpha})`;
+        ctx.beginPath();
+        path();
+        ctx.stroke();
+        ctx.restore();
+    };
+    // Only where one piece meets another: spread wider, it looks like dirt.
+    for (const [blur, width, alpha] of [[9, 0.9, 0.16], [2.5, 0.28, 0.34]]) {
+        ctx.lineWidth = width;
+        // The panel, the thick part, the hubs, the window, the guides and the screws.
+                dark(blur, alpha, () => { ctx.moveTo(-24, -43.4); ctx.lineTo(14.6, -43.4); ctx.lineTo(16.9, -41.2); ctx.lineTo(16.9, 41.2); ctx.lineTo(14.6, 43.4); ctx.lineTo(-24, 43.4); });
+        dark(blur, alpha * 1.3, () => { ctx.moveTo(28, -30.9); ctx.lineTo(18.2, -28.3); ctx.lineTo(18.2, 28.3); ctx.lineTo(28, 30.9); });
+        for (const s of [1, -1]) {
+            dark(blur, alpha * 1.2, () => ctx.arc(7.1, s * 19.9, 6.9, 0, 7));
+            dark(blur, alpha, () => ctx.arc(23.6, s * 21.4, 1.8, 0, 7));
+            dark(blur, alpha, () => ctx.rect(21.8, s * 12.4 - 1.7, 2.8, 3.4));
+            for (const x of [-24.3, 24.3]) dark(blur, alpha, () => ctx.arc(x, s * 43.2, 1.7, 0, 7));
+        }
+        dark(blur, alpha, () => ctx.rect(4.7, -10.3, 7.6, 20.6));
+    }
+}
+/** The fine grain of the mould, as a relief that repeats. */
+function drawGrain(ctx) {
+    const N = 256;
+    const image = ctx.createImageData(N, N);
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const rough = Array.from({ length: N * N }, random);
+    const at = (x, y) => rough[((y + N) % N) * N + ((x + N) % N)];
+    for (let y = 0; y < N; y++)
+        for (let x = 0; x < N; x++) {
+            // Fine and even: each point against those round it, so that no patch is higher than another.
+            let near = 0, far = 0;
+            for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) { far += at(x + a, y + b); if (Math.abs(a) < 2 && Math.abs(b) < 2) near += at(x + a, y + b); }
+            const v = 128 + (near / 9 - far / 49) * 420;
+            image.data.set([v, v, v, 255], (y * N + x) * 4);
+        }
+    ctx.putImageData(image, 0, 0);
+}
+/** The inside of the card, seen with the case open. */
+function drawLiner(ctx, logos) {
+    const [W, H] = [640, 1010];
+    ctx.fillStyle = "#d9d2c2";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#121214";
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `400 128px ${displayFont()}`;
+    ctx.fillText("NIGHT", 56, 200);
+    ctx.fillText("SHIFT", 56, 330);
+    ctx.fillStyle = "#1238e0";
+    ctx.fillRect(58, 376, 84, 18);
+    ctx.fillStyle = "#121214";
+    ctx.font = `500 26px ${sansFont()}`;
+    ctx.letterSpacing = "5px";
+    ctx.fillText("ORIGINAL SOUNDTRACK", 58, 446);
+    ctx.letterSpacing = "0px";
+    drawLogo(ctx, logos["framed-black"], "framed-black", 188, 908, 260);
+}
 
 /** Every picture: its size, how hard it is pressed, and what draws it. */
 window.MUSIC_ART = {
@@ -245,4 +368,10 @@ window.MUSIC_ART = {
   "felt-plain": [512, 512, 70, (ctx) => ctx.drawImage(felt("#1b1b1c", 0.13), 0, 0)],
   "stylus-box": [656, 528, 86, drawBox],
   "stylus-box-back": [656, 528, 86, drawBoxBack],
+  "ost-back": [940, 1030, 84, drawTapeBack],
+  "ost-side-a": [300, 960, 86, drawTapeLabel("A")],
+  "ost-side-b": [300, 960, 86, drawTapeLabel("B")],
+  "ost-shell": [1100, 1870, 78, drawTapeShell],
+  "ost-grain": [256, 256, 90, drawGrain],
+  "ost-liner": [640, 1010, 84, drawLiner],
 };

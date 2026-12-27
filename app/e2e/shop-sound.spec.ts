@@ -7,31 +7,28 @@ type Sound = { state: string; muted: boolean; song: string | null; far: boolean;
 const sound = (page: Page) => page.evaluate(() => (window as unknown as { __sound: () => Sound }).__sound());
 const walkTo = (page: Page, stop: number) => page.evaluate((n) => window.scrollTo(0, window.innerHeight * n), stop);
 
-test("the cabinets are heard inside, nearer or further, and the button silences them for good", async ({ page }) => {
+test("the cabinets are heard only at the games, and the button silences them for good", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.addInitScript(() => sessionStorage.setItem("rectangles:intro-done", "1"));
   await page.goto("/?debug=1");
   await expect(page.locator(".scene-skeleton")).toHaveCount(0, { timeout: 60_000 });
 
   // (That nothing plays before a first press cannot be told from here: the test's own questions to the page count as one.)
-  await walkTo(page, 1);
+  await walkTo(page, 2);
   await page.keyboard.press("Shift");
   await expect.poll(async () => (await sound(page)).room).toBeGreaterThan(0);
   expect(await sound(page)).toMatchObject({ far: true, state: "running" });
-
-  await walkTo(page, 2);
-  await page.waitForTimeout(1_500);
-  const near = (await sound(page)).room;
-  await walkTo(page, 4);
-  await page.waitForTimeout(1_500);
-  expect((await sound(page)).room).toBeLessThan(near * 0.7);
+  for (const elsewhere of [3, 1, 4, 6]) {
+    await walkTo(page, elsewhere);
+    await expect.poll(async () => await sound(page)).toMatchObject({ room: 0, song: null });
+  }
 
   // On the street only the door is heard, while it moves.
   await walkTo(page, 0);
   await expect.poll(async () => (await sound(page)).song).toBeNull();
   await expect.poll(async () => (await sound(page)).air).toBe(0);
 
-  await walkTo(page, 1);
+  await walkTo(page, 2);
   await expect.poll(async () => (await sound(page)).room).toBeGreaterThan(0);
   await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Turn the sound off" }).first().click();
   await expect.poll(async () => await sound(page)).toMatchObject({ muted: true, room: 0, song: null });
@@ -70,10 +67,14 @@ test("the sound button stops the playlist too, and picks it up again", async ({ 
   await expect(music).toHaveAccessibleName("Pause the music");
 
   // Under the playlist: no tune from the cabinets, their effects lower.
-  await expect.poll(async () => await sound(page)).toMatchObject({ song: null });
-  const under = (await sound(page)).room;
-  expect(under).toBeGreaterThan(0);
-  expect(under).toBeLessThan(heardFrom(4).level * 0.6);
+  await walkTo(page, 2);
+  await expect.poll(async () => (await sound(page)).room).toBeGreaterThan(0);
+  await page.waitForTimeout(1_500);
+  const under = await sound(page);
+  expect(under.song).toBeNull();
+  expect(under.room).toBeLessThan(heardFrom(2).level * 0.6);
+  await walkTo(page, 4);
+  await page.waitForTimeout(1_000);
 
   const nav = page.getByRole("navigation", { name: "Primary" });
   const off = nav.getByRole("button", { name: "Turn the sound off" }).first();

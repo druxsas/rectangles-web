@@ -2,7 +2,7 @@
 
 import { useTexture } from "@/scenes/store/useTexture";
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { SRGBColorSpace, type Group, type Texture } from "three";
+import { SRGBColorSpace, type Group, type MeshStandardMaterial, type Texture } from "three";
 import { deckParts } from "@/scenes/store/deckParts";
 import { SkateHQ, type ModelProps } from "@/scenes/store/models";
 
@@ -39,6 +39,10 @@ export const WALL_DECKS: DeckArtName[][] = [
   ["10-archive-stripes", "06-nested-frames", "08-blue-label", "04-offset-label", "01-classic-ivory"],
 ];
 
+/** Printed on paper white. Under the shop's lamps that is past the point where the picture starts to glow (canvas/PostProcessing), so their ink is taken down; the rest only a little. */
+const PALE: DeckArtName[] = ["03-inverted-paper", "05-repeat-type", "07-split-field", "08-blue-label", "09-editorial-type", "11-sticker-composition"];
+const INK = { pale: 0.56, dark: 0.85 };
+
 const U_SPAN = 0.254;
 
 function configure(t: Texture | Texture[]) {
@@ -61,8 +65,9 @@ export function Deck({ art, ...props }: { art: DeckArtName } & Omit<ModelProps, 
   const maps = useDeckArt(art);
   const root = useRef<Group>(null);
   useLayoutEffect(() => {
-    if (root.current) deckParts(root.current);
-  }, [maps]);
+    if (!root.current) return;
+    for (const { mesh, name } of deckParts(root.current)) if (name === "Deck_Bottom") (mesh.material as MeshStandardMaterial).color.setScalar(PALE.includes(art) ? INK.pale : INK.dark);
+  }, [maps, art]);
   return (
     <group ref={root}>
       <SkateHQ {...props} maps={maps} />

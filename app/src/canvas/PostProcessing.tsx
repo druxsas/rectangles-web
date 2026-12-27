@@ -1,5 +1,6 @@
 "use client";
 
+import { useThree } from "@react-three/fiber";
 import {
   Bloom,
   BrightnessContrast,
@@ -28,6 +29,8 @@ const CA_OFFSET = new Vector2(0.0008, 0.0008);
  */
 export function PostProcessing() {
   const high = useQuality((s) => s.tier) === "high";
+  // Upright, a phone is nearly all edge: there it would darken most of the screen.
+  const darkness = useThree((s) => (s.size.width < s.size.height ? 0.3 : 0.7));
   // `?nopost=1`: measurement aid — renders without the effect stack.
   if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("nopost")) return null;
 
@@ -36,7 +39,7 @@ export function PostProcessing() {
       <EffectComposer multisampling={0} enableNormalPass={false}>
         <SMAA />
         <Bloom intensity={0.7} luminanceThreshold={0.58} luminanceSmoothing={0.3} kernelSize={KernelSize.SMALL} mipmapBlur />
-        <Vignette eskil={false} offset={0.22} darkness={0.7} />
+        <Vignette eskil={false} offset={0.22} darkness={darkness} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       </EffectComposer>
     );
@@ -55,7 +58,7 @@ export function PostProcessing() {
       {on("ca") ? <ChromaticAberration offset={CA_OFFSET} radialModulation modulationOffset={0.4} /> : <></>}
       {on("noise") ? <Noise premultiply blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.18} /> : <></>}
       {on("bc") ? <BrightnessContrast brightness={0.02} contrast={0.08} /> : <></>}
-      {on("vignette") ? <Vignette eskil={false} offset={0.22} darkness={0.7} /> : <></>}
+      {on("vignette") ? <Vignette eskil={false} offset={0.22} darkness={darkness} /> : <></>}
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
     </EffectComposer>
   );

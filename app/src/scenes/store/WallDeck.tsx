@@ -171,8 +171,7 @@ export function WallDeck({ art, home }: { art: DeckArtName; home: [number, numbe
     tintPart(parts.current, "TruckBase", trucks);
     tintPart(parts.current, "Wheels", wheels);
     tintPart(parts.current, "Deck_Top", top, true);
-    // The mark is a cut in the grip: it shows the top of the deck.
-    markGrip(parts.current, mark === "none" ? 0 : mark === "nose" ? NOSE : (-NOSE as 1 | -1));
+    markGrip(parts.current, mark === "none" ? 0 : mark.endsWith("nose") ? NOSE : (-NOSE as 1 | -1), mark.startsWith("logo") ? "logo" : "cut");
     spread();
   }, [graphic, trucks, wheels, top, mark]);
   useFrame((state, dt) => {

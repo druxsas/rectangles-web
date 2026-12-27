@@ -37,8 +37,8 @@ export function useDrawn(width: number, height: number, draw: (ctx: CanvasRender
   return texture;
 }
 
-/** A shelf card: name and price, from the store's catalog. */
-export function Tag({ id, position }: { id: string; position: [number, number, number] }) {
+/** A shelf card: name and price, from the store's catalog, and what it is for where that is not plain to see. */
+export function Tag({ id, note, position }: { id: string; note?: string; position: [number, number, number] }) {
   const p = productById(id)!;
   const map = useDrawn(640, 176, (ctx) => {
     ctx.fillStyle = "#17181b";
@@ -48,7 +48,13 @@ export function Tag({ id, position }: { id: string; position: [number, number, n
     ctx.fillStyle = "#ece8df";
     ctx.textBaseline = "middle";
     ctx.font = `600 50px ${sansFont()}`;
-    ctx.fillText(p.shortTitle, 44, 90, 420);
+    ctx.fillText(p.shortTitle, 44, note ? 66 : 90, 420);
+    if (note) {
+      ctx.fillStyle = "#a9adb2";
+      ctx.font = `500 34px ${sansFont()}`;
+      ctx.fillText(note, 44, 122, 420);
+      ctx.fillStyle = "#ece8df";
+    }
     ctx.textAlign = "right";
     ctx.font = `400 92px ${displayFont()}`;
     ctx.fillText(`$${p.price}`, 612, 94);
