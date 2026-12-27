@@ -380,12 +380,13 @@ function ProductCard({ p }: { p: Product }) {
   };
   const m = useCompact();
   return (
-    <li style={{ background: C.card, border: `1px solid ${C.line}` }}>
+    // As tall as its row: the button goes to the bottom, however many lines the names beside it take.
+    <li className="flex flex-col" style={{ background: C.card, border: `1px solid ${C.line}` }}>
       <button type="button" onClick={() => select(p.id)} data-cursor="hover" className="relative block w-full" aria-label={`View ${p.title}`}>
         {built ? <SetupPicture setup={setupOf(STOCK, built)} ratio="356 / 223" /> : <ProductImage p={p} ratio="356 / 223" />}
         {built && <span style={{ position: "absolute", left: 10, top: 10, background: C.cobalt, color: "#fff", fontFamily: sans, fontWeight: 700, fontSize: 11, lineHeight: "20px", padding: "0 8px" }}>Your setup</span>}
       </button>
-      <div style={{ padding: m ? "10px 10px 10px" : "12px 14px 14px" }}>
+      <div className="flex flex-1 flex-col" style={{ padding: m ? "10px 10px 10px" : "12px 14px 14px" }}>
         <div className="flex items-start justify-between" style={{ gap: 6 }}>
           <div style={{ minWidth: 0 }}>
             <p style={{ fontFamily: sans, fontWeight: 600, fontSize: m ? 14 : 17, lineHeight: m ? 1.25 : undefined, margin: 0 }}>{p.shortTitle}</p>
@@ -421,7 +422,7 @@ function ProductCard({ p }: { p: Product }) {
             )}
           </button>
         </div>
-        <div style={{ marginTop: 10 }}>
+        <div style={{ marginTop: "auto", paddingTop: 10 }}>
           <PrimaryButton full onClick={() => select(p.id)}>
             View product
           </PrimaryButton>
