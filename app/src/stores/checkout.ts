@@ -70,7 +70,7 @@ export const PRODUCTS: Product[] = [
     price: 120,
     tagline: "Deck, grip, trucks, wheels, bearings and hardware. Ready to ride out of the shop.",
     details: ['8.25" 7-ply maple deck', "Raw silver trucks", "Ivory 53 mm wheels", "Set of 8 bearings"],
-    image: "/shop/card-complete.jpg",
+    image: "/shop/p/complete-card.webp",
     configurable: true,
     accent: "#241a13",
   },
@@ -96,7 +96,8 @@ export const PRODUCTS: Product[] = [
     price: 45,
     tagline: "A game about persistence. Cartridge, box and manual.",
     details: ["Cartridge + box + manual", "Full-colour booklet", "Fold-out poster", "Numbered edition"],
-    image: "/shop/card-night-shift.jpg",
+    image: "/shop/p/night-shift-cart-card.webp",
+    gallery: ["/shop/p/night-shift-cart-main.webp"],
     accent: "#1d1d1f",
   },
   {

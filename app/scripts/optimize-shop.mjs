@@ -53,6 +53,8 @@ const FOLDERS = {
   "22-street-culture-hoodie": "street-hoodie",
   "23-desktop-culture-tee": "desktop-tee",
   "24-sessions-vol-01": "sessions-01",
+  "25-night-shift-cartridge": "night-shift-cart",
+  "26-rectangles-complete": "complete",
 };
 const SIZES = { card: [["", 712, 446]], main: [["", 1706, 1026], ["-1200", 1200, 722], ["-thumb", 416, 250]] };
 
@@ -80,6 +82,8 @@ for (const [folder, id] of Object.entries(FOLDERS)) {
       const retouched = join(SRC, folder, "main retouched.png");
       if (n === 1 && existsSync(retouched)) src = retouched;
       if (kind === "card" && n === 1 && !existsSync(src)) src = join(SRC, folder, "main.png");
+      // The complete opens the "Build your setup" page, which draws its own picture: only its card is shown.
+      if (kind === "main" && id === "complete") continue;
       if (existsSync(src)) jobs.push(() => cut(src, `${id}-${kind}${tag}`, cuts));
     }
   }

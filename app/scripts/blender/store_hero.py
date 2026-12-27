@@ -1,10 +1,11 @@
 """The picture beside the online store's headline, shot as a product photo:
 one camera, one set of lamps, and every thing at its real size.
 
-    Blender -b --factory-startup -P scripts/blender/store_hero.py -- SET OUT [--shape wide|near|tall] [--width 2800] [--samples 300]
+    Blender -b --factory-startup -P scripts/blender/store_hero.py -- SET OUT [--shape wide|near|tall|cartridge|complete] [--width 2800] [--samples 300]
 
 SET is the folder scripts/store-hero.sh fills with the textures; that script
 runs everything, from the photos to public/shop/hero*.webp.
+The last two shapes are photos of one product each, in the same room (scripts/store-shots.sh).
 Metres. x to the right, z up; the wall is y = 0 and the room is toward -y.
 """
 
@@ -27,6 +28,7 @@ BOARD = os.path.join(APP, "..", "3D_Objects", "Skateboard_OBJ", "skateboard.obj"
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 rad = math.radians
+TURN = 78 - 180  # the complete, from upright: its words climb a little to the right
 
 
 # ---- Materials ---------------------------------------------------------------------
@@ -193,13 +195,13 @@ def rod(name, r, h, mat, at=(0, 0, 0), turn=(0, 0, 0), parent=None, sides=48, ro
 
 # ---- The things --------------------------------------------------------------------
 
-def deck(at, lean, roll, name):
-    """8.25 x 32 in, from the shop's own model: only the board."""
+def deck(at, lean, roll, name, whole=False):
+    """8.25 x 32 in, from the shop's own model: only the board, or `whole`, with its trucks and wheels."""
     bpy.ops.wm.obj_import(filepath=BOARD, forward_axis="Y", up_axis="Z")
     o = bpy.context.object
     me = o.data
     names = [m.name.split(".")[0] for m in me.materials]  # a second board gets ".001"
-    keep = [names.index(n) for n in ("Grip", "Deck_Bottom", "Deck_Side")]
+    keep = list(range(len(names))) if whole else [names.index(n) for n in ("Grip", "Deck_Bottom", "Deck_Side")]
     import bmesh
 
     bm = bmesh.new()
@@ -213,7 +215,7 @@ def deck(at, lean, roll, name):
                 l[uv].uv = (0.5 + l.vert.co.x / 0.2032, 0.5 + l.vert.co.z / 0.8128)
     bm.to_mesh(me)
     bm.free()
-    art = Mat("deck art", rough=0.5, coat=0.12, Coat_Roughness=0.3)
+    art = Mat("deck art", rough=0.58 if whole else 0.5, coat=0.03 if whole else 0.12, Coat_Roughness=0.3, Specular_IOR_Level=0.32 if whole else 0.5)
     art.link(art.picture(os.path.join(SET, f"deck-{name}.png")).outputs[0], art.b.inputs["Base Color"])
     art.bump(art.noise(60, 8, stretch=(1, 1, 0.06)), 0.018, 0.0004)
     ply = Mat("plies", rough=0.6)
@@ -227,12 +229,15 @@ def deck(at, lean, roll, name):
     ply.link(ramp.outputs[0], ply.b.inputs["Base Color"])
     for n, m in (("Deck_Bottom", art.m), ("Deck_Side", ply.m), ("Grip", Mat("grip", "#0c0c0d", 0.95).m)):
         me.materials[names.index(n)] = m
+    if whole:
+        for n, m in WHOLE.items():
+            me.materials[names.index(n)] = m
     # In the file: length along z, bottom toward -y. That is how it leans.
     o.matrix_world = Matrix.Translation(at) @ Matrix.Rotation(rad(roll), 4, "Y") @ Matrix.Rotation(rad(-lean), 4, "X") @ Matrix.Translation((0, 0, 0.4069))
     # Touching the ground and the wall, not through them.
     seen = [o.matrix_world @ v.co for v in me.vertices]
     o.matrix_world = Matrix.Translation((0, -0.001 - max(v.y for v in seen), -min(v.z for v in seen))) @ o.matrix_world
-    for sx in (-0.0215, 0.0215):
+    for sx in () if whole else (-0.0215, 0.0215):
         for z in (-0.2347, -0.1788, 0.1788, 0.2347):
             r = rod("hole", 0.0026, 0.012, HOLE, (sx, 0.0125, z), (90, 0, 0), o, 20)
             r.location.y = 0.0135
@@ -393,18 +398,37 @@ def keyboard(at, yaw, tilt):
     return g
 
 
-def cartridge(at, turn):
+def cartridge(at, turn, close=False):
     """12.9 x 8.8 x 2 cm."""
     g = group("cartridge", at, turn)
-    p = Mat("grey plastic", "#8d8c8b", 0.5)
-    p.bump(p.noise(1900, 2), 0.16, 0.0002)
+    p = Mat("grey plastic", "#7d7a77" if close else "#8d8c8b", 0.52 if close else 0.5)
+    # Up close, the fine leather of moulded plastic shows.
+    p.bump(p.noise(1500, 4) if close else p.noise(1900, 2), 0.42 if close else 0.16, 0.0003 if close else 0.0002)
     box("body", (0.094, 0.02, 0.088), p.m, (0, 0, 0.044), round_=0.0022, parent=g, steps=4)
     for s in (-1, 1):
         for i in range(5):
             box("wing", (0.0185, 0.0165, 0.0158), p.m, (s * 0.0555, 0.0008, 0.0082 + i * 0.0165), round_=0.0009, parent=g)
         box("core", (0.018, 0.0145, 0.08), p.m, (s * 0.0545, 0.0008, 0.0415), round_=0.0004, parent=g)
         rod("screw", 0.0021, 0.0006, HOLE, (s * 0.0572, -0.0076, 0.0062), (90, 0, 0), g, 24)
+        if close:
+            # Down in its hole: the head, with the six notches only the maker's key fits.
+            rod("head", 0.00155, 0.0006, WORN, (s * 0.0572, -0.0078, 0.0062), (90, 0, 0), g, 32, 0.0002)
+            rod("socket", 0.00075, 0.0002, HOLE, (s * 0.0572, -0.00816, 0.0062), (90, 0, 0), g, 24)
+            for i in range(6):
+                a = math.pi * i / 3
+                rod("notch", 0.0003, 0.0002, HOLE, (s * 0.0572 + 0.0008 * math.cos(a), -0.00816, 0.0062 + 0.0008 * math.sin(a)), (90, 0, 0), g, 12)
     box("bed", (0.0826, 0.0008, 0.0596), Mat("edge", "#4e4d4c", 0.5).m, (0, -0.01002, 0.0525), round_=0.0003, parent=g)
+    if close:
+        # Its own photo: the lip around the face, and the label with its corners.
+        for x, z, w, h in ((0, 0.0868, 0.094, 0.0018), (-0.0461, 0.044, 0.0018, 0.084), (0.0461, 0.044, 0.0018, 0.084)):
+            box("lip", (w, 0.0012, h), p.m, (x, -0.0101, z), round_=0.0005, parent=g)
+        face = Mat("label close", rough=0.42, coat=0.2)
+        art = face.picture(os.path.join(SET, "cart-label-close.png"))
+        face.link(art.outputs[0], face.b.inputs["Base Color"])
+        face.link(art.outputs["Alpha"], face.b.inputs["Alpha"])
+        face.bump(face.noise(900, 3), 0.05, 0.0002)
+        sheet("label", 0.0812, 0.0582, face.m, (0, -0.0106, 0.0525), parent=g)
+        return g
     sheet("label", 0.0812, 0.0582, printed("label cart", os.path.join(SET, "cart-label.png"), 0.42, 0.04, coat=0.2), (0, -0.0106, 0.0525), parent=g)
     return g
 
@@ -451,12 +475,31 @@ INK.link(INK.picture(os.path.join(SET, "ink.png")).outputs["Alpha"], INK.b.input
 TRUCK = {"Truck_Cast": CAST.m, "Truck_Rubber": Mat("bushing", "#131314", 0.45).m, "Truck_Steel": Mat("black steel", "#2a2a2c", 0.3, 1.0).m, "Truck_Print": INK.m}
 
 
+WORN = Mat("worn steel", "#8a8781", 0.36, 1.0).m
+URETHANE = Mat("urethane", "#e9dfc6", 0.42, Subsurface_Weight=0.25, Subsurface_Scale=0.004)
+URETHANE.b.inputs["Subsurface Radius"].default_value = (1.0, 0.75, 0.45)
+URETHANE.bump(URETHANE.noise(700, 4), 0.05, 0.0003)
+STEEL = Mat("steel", "#b9b8b5", 0.28, 1.0).m
+WHOLE = {"Trucks": CAST.m, "bolts": STEEL, "Bearings1": STEEL, "Bearings2": Mat("shield", "#1b1b1d", 0.4).m, "Wheels": URETHANE.m}
+
+
+def complete():
+    """The whole board on its long edge, leaning back on the wall, as in the shop's picture of it."""
+    o = deck((0, 0, 0), 0, 0, "complete", True)
+    o.matrix_world = Matrix.Rotation(rad(-16), 4, "X") @ Matrix.Rotation(rad(TURN), 4, "Y")
+    bpy.context.view_layer.update()
+    seen = [o.matrix_world @ v.co for v in o.data.vertices]
+    middle = (max(v.x for v in seen) + min(v.x for v in seen)) / 2
+    o.matrix_world = Matrix.Translation((-middle, -0.001 - max(v.y for v in seen), -min(v.z for v in seen))) @ o.matrix_world
+
+
 # ---- The set -----------------------------------------------------------------------
 
-def room():
+def room(fine=1.0):
+    """`fine`: how much closer the concrete's grain is, for a camera that comes closer."""
     s = 6.0
-    wall = add("wall", [(-s / 2, 0, -0.02), (s / 2, 0, -0.02), (s / 2, 0, 3), (-s / 2, 0, 3)], [(0, 1, 2, 3)], concrete("wall", 2.6, 0.15, 0.68, 0.5), [(0.4, 0.3), (0.4 + s, 0.3), (0.4 + s, 3.3), (0.4, 3.3)])
-    floor = add("floor", [(-s / 2, -4, 0), (s / 2, -4, 0), (s / 2, 0.02, 0), (-s / 2, 0.02, 0)], [(0, 1, 2, 3)], concrete("ground", 1.5, 0.34, 1.15, 0.8), [(0, 0), (s, 0), (s, 4), (0, 4)])
+    wall = add("wall", [(-s / 2, 0, -0.02), (s / 2, 0, -0.02), (s / 2, 0, 3), (-s / 2, 0, 3)], [(0, 1, 2, 3)], concrete("wall", 2.6 / fine, 0.15, 0.68, 0.5), [(0.4, 0.3), (0.4 + s, 0.3), (0.4 + s, 3.3), (0.4, 3.3)])
+    floor = add("floor", [(-s / 2, -4, 0), (s / 2, -4, 0), (s / 2, 0.02, 0), (-s / 2, 0.02, 0)], [(0, 1, 2, 3)], concrete("ground", 1.5 / fine, 0.34, 1.15, 0.8), [(0, 0), (s, 0), (s, 4), (0, 4)])
     return wall, floor
 
 
@@ -470,33 +513,47 @@ def lamp(name, at, to, size, watts, color):
     return o
 
 
-room()
-# The same things at the same sizes for each shape of picture: only how far
-# apart they stand changes, and the narrow ones do without the second deck.
-k = {"wide": 1.2, "mid": 1.0, "near": 1.14, "tall": 1.0}[SHAPE]
-AT = {"deck": -0.765, "deck 2": -0.532, "sleeve": -0.31, "poster": 0.15, "crate": 0.53, "keyboard": 0.01, "truck": -0.585, "truck 2": -0.395}
-if SHAPE in ("near", "tall"):
-    AT = {"deck": -0.505, "sleeve": -0.27, "poster": 0.03, "crate": 0.335, "keyboard": -0.112, "truck": -0.475, "truck 2": -0.365}
-AT = {name: x * k for name, x in AT.items()}
-if SHAPE == "wide":
-    AT["crate"] += 0.035
-deck((AT["deck"], -0.175, 0), 12.5, 1.8, "02-classic-outline")
-if "deck 2" in AT:
-    deck((AT["deck 2"], -0.15, 0), 11.5, 1.2, "09-editorial-type")
-sheet("poster", 0.5, 0.7, printed("poster", os.path.join(SET, "poster.png"), 0.6, 0.06), (AT["poster"], -0.0016, 0.437), (90, 0.5, 0))
-sleeve("02", (AT["sleeve"], -0.215, 0.001), (-10, 0, 3))
-record((AT["sleeve"] + 0.125, -0.176, 0.153), (-10, 0, 3))
-crate((AT["crate"], -0.262, 0), -11)
-keyboard((AT["keyboard"], -0.41 if SHAPE == "tall" else -0.365, 0.0095), 5, 8)
-truck((AT["truck"], -0.36, 0), 14)
-truck((AT["truck 2"], -0.285 if SHAPE == "tall" else -0.33, 0), -24)
-cartridge((AT["crate"] - 0.195, -0.462, 0.0005), (-13, 0, -9))
-tape((AT["crate"] - 0.062, -0.485, 0.0005), (-11, 0, 9))
+ALONE = SHAPE in ("cartridge", "complete")
+if SHAPE == "cartridge":
+    room(3.4)
+    cartridge((0, -0.075, 0.0002), (-4, 0, 0), True)
+elif SHAPE == "complete":
+    room(1.5)
+    complete()
+else:
+    room()
+    # The same things at the same sizes for each shape of picture: only how far
+    # apart they stand changes, and the narrow ones do without the second deck.
+    k = {"wide": 1.2, "mid": 1.0, "near": 1.14, "tall": 1.0}[SHAPE]
+    AT = {"deck": -0.765, "deck 2": -0.532, "sleeve": -0.31, "poster": 0.15, "crate": 0.53, "keyboard": 0.01, "truck": -0.585, "truck 2": -0.395}
+    if SHAPE in ("near", "tall"):
+        AT = {"deck": -0.505, "sleeve": -0.27, "poster": 0.03, "crate": 0.335, "keyboard": -0.112, "truck": -0.475, "truck 2": -0.365}
+    AT = {name: x * k for name, x in AT.items()}
+    if SHAPE == "wide":
+        AT["crate"] += 0.035
+    deck((AT["deck"], -0.175, 0), 12.5, 1.8, "02-classic-outline")
+    if "deck 2" in AT:
+        deck((AT["deck 2"], -0.15, 0), 11.5, 1.2, "09-editorial-type")
+    sheet("poster", 0.5, 0.7, printed("poster", os.path.join(SET, "poster.png"), 0.6, 0.06), (AT["poster"], -0.0016, 0.437), (90, 0.5, 0))
+    sleeve("02", (AT["sleeve"], -0.215, 0.001), (-10, 0, 3))
+    record((AT["sleeve"] + 0.125, -0.176, 0.153), (-10, 0, 3))
+    crate((AT["crate"], -0.262, 0), -11)
+    keyboard((AT["keyboard"], -0.41 if SHAPE == "tall" else -0.365, 0.0095), 5, 8)
+    truck((AT["truck"], -0.36, 0), 14)
+    truck((AT["truck 2"], -0.285 if SHAPE == "tall" else -0.33, 0), -24)
+    cartridge((AT["crate"] - 0.195, -0.462, 0.0005), (-13, 0, -9))
+    tape((AT["crate"] - 0.062, -0.485, 0.0005), (-11, 0, 9))
 
-lamp("key", (-1.7, -1.75, 1.75), (0.0, -0.1, 0.25), (1.0, 0.8), 118, (1.0, 0.955, 0.9))
-lamp("fill", (2.0, -2.2, 0.9), (0.2, -0.2, 0.25), (1.6, 1.4), 24, (0.86, 0.92, 1.0))
-lamp("top", (0.4, -0.75, 2.1), (0.3, -0.2, 0.1), (1.8, 0.5), 22, (1.0, 0.97, 0.93))
-lamp("glint", (0.95, -1.9, 1.75), (-0.1, -0.17, 0.15), (0.16, 1.3), 60, (0.95, 0.97, 1.0))
+if SHAPE == "cartridge":
+    # The same room closer: the lamps come in with the camera, the main one further to the side.
+    lamp("key", (-0.62, -0.42, 0.50), (0.0, -0.08, 0.05), (0.30, 0.24), 12, (1.0, 0.95, 0.89))
+    lamp("fill", (0.6, -0.7, 0.25), (0.0, -0.08, 0.05), (0.5, 0.4), 2.7, (0.86, 0.92, 1.0))
+    lamp("top", (0.1, -0.2, 0.62), (0.0, -0.08, 0.05), (0.5, 0.14), 3.6, (1.0, 0.97, 0.93))
+else:
+    lamp("key", (-1.7, -1.75, 1.75), (0.0, -0.1, 0.25), (1.0, 0.8), 118, (1.0, 0.955, 0.9))
+    lamp("fill", (2.0, -2.2, 0.9), (0.2, -0.2, 0.25), (1.6, 1.4), 24, (0.86, 0.92, 1.0))
+    lamp("top", (0.4, -0.75, 2.1), (0.3, -0.2, 0.1), (1.8, 0.5), 22, (1.0, 0.97, 0.93))
+    lamp("glint", (0.95, -1.9, 1.75), (-0.1, -0.17, 0.15), (0.16, 1.3), 60, (0.95, 0.97, 1.0))
 world = bpy.data.worlds.new("dim")
 scene.world = world
 world.use_nodes = True
@@ -506,17 +563,20 @@ cam = bpy.data.cameras.new("camera")
 eye = bpy.data.objects.new("camera", cam)
 scene.collection.objects.link(eye)
 scene.camera = eye
-RATIO = {"wide": 2.38, "mid": 1840 / 940, "near": 1.75, "tall": 1.42}[SHAPE]
+RATIO = {"wide": 2.38, "mid": 1840 / 940, "near": 1.75, "tall": 1.42}.get(SHAPE, 1706 / 1026)
 TALL = 1.05  # metres of wall from top to bottom: room to crop a little
 SPAN = TALL * RATIO
 AWAY, HIGH, MIDDLE = 2.6, 0.56, 0.346
+if ALONE:
+    TALL, AWAY, HIGH, MIDDLE = {"cartridge": (0.134, 0.62, 0.066, 0.0475), "complete": (0.56, 2.2, 0.32, 0.165)}[SHAPE]
+    SPAN = TALL * RATIO
 eye.location = (0, -AWAY, HIGH)
 eye.rotation_euler = (rad(90), 0, 0)  # level, so that uprights stay upright; the lens is shifted down instead
 cam.sensor_width = 36
 cam.lens = 36 * AWAY / SPAN
 cam.shift_y = (MIDDLE - HIGH) / SPAN
 cam.dof.use_dof = True
-cam.dof.focus_distance = AWAY - 0.28
+cam.dof.focus_distance = AWAY - {"cartridge": 0.087, "complete": 0.09}.get(SHAPE, 0.28)
 cam.dof.aperture_fstop = 16
 
 r = scene.render
