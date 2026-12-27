@@ -129,7 +129,10 @@ test("trucks and wheels come in the setups' colours, in the shop and in the onli
   await expect(chip).toBeVisible({ timeout: 15_000 });
   await chip.click();
   await expect(page.getByRole("button", { name: /In cart \(1\)/ })).toBeVisible();
-  await expect(page.getByRole("img", { name: "Rectangle's Trucks" }).filter({ visible: true }).first()).toHaveAttribute("src", /raw-trucks-main-5/);
+  // The photo in view, of the carousel's.
+  const photo5 = page.getByRole("img", { name: "Rectangle's Trucks, photo 5", exact: true });
+  await expect(photo5).toHaveAttribute("src", /raw-trucks-main-5/);
+  await expect(photo5).toBeInViewport({ ratio: 0.9 });
 });
 
 test("a deck comes in every graphic, in the shop and in the online store", async ({ page }) => {
@@ -154,7 +157,10 @@ test("a deck comes in every graphic, in the shop and in the online store", async
   await expect(chip).toBeVisible({ timeout: 15_000 });
   await chip.click();
   await expect(page.getByRole("button", { name: /In cart \(1\)/ })).toBeVisible();
-  await expect(page.getByRole("img", { name: "Rectangle's Deck" }).filter({ visible: true }).first()).toHaveAttribute("src", /black-frame-deck-main-4/);
+  // The photo in view, of the carousel's.
+  const photo4 = page.getByRole("img", { name: "Rectangle's Deck, photo 4", exact: true });
+  await expect(photo4).toHaveAttribute("src", /black-frame-deck-main-4/);
+  await expect(photo4).toBeInViewport({ ratio: 0.9 });
 });
 
 for (const [held, width, height] of [["upright", 390, 750], ["on its side", 844, 390]] as const)
