@@ -219,7 +219,7 @@ export function InterfaceSections() {
             <Stepper />
           </Specimen>
           <Specimen name="Collection menu" source="components/store/StorePage.tsx" surface="store">
-            {["Shop", "Skate", "Music", "Games"].map((t, i) => (
+            {["Shop", "Games", "Skate", "Music", "Apparel", "Computing"].map((t, i) => (
               <span key={t} style={{ fontFamily: "var(--font-sans)", fontSize: 17, fontWeight: 600, paddingBottom: 6, margin: "0 8px", borderBottom: `4px solid ${i ? "transparent" : COBALT}` }}>
                 {t}
               </span>

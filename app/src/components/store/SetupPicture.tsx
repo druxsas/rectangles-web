@@ -1,3 +1,4 @@
+import { FadingImage } from "@/components/store/FadingImage";
 import { setupLayers, setupVariant, type Setup, type SetupView } from "@/stores/deckViewer";
 
 /**
@@ -10,8 +11,7 @@ export function SetupPicture({ setup, view = "graphic", ratio, width = "100%", a
     <span role="img" aria-label={alt ?? `Complete: ${setupVariant(setup)}`} style={{ position: "relative", display: "block", width, aspectRatio: ratio, overflow: "hidden", background: `#262322 url(${backdrop}) center / cover` }}>
       {layers.map((src, i) => (
         // By its place: a new choice takes over from the old one without a gap.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img key={i} src={src} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain" }} />
+        <FadingImage key={i} src={src} />
       ))}
     </span>
   );

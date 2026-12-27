@@ -37,6 +37,12 @@ test("the shop is not drawn behind the open store, and is again on the way back"
   await page.touchscreen.tap(195, 330);
   await expect(store).not.toHaveAttribute("inert", { timeout: 10_000 });
   await page.waitForTimeout(1500);
+  // Every card's button sits at its foot, beside a name of one line or two.
+  const gaps = await store.locator("li", { hasText: "View product" }).evaluateAll((cards) =>
+    cards.map((card) => Math.round(card.getBoundingClientRect().bottom - [...card.querySelectorAll("button")].at(-1)!.getBoundingClientRect().bottom)),
+  );
+  expect(gaps.length).toBeGreaterThan(4);
+  expect(new Set(gaps).size).toBe(1);
   const stopped = await frame(page);
   await page.waitForTimeout(500);
   expect(await frame(page)).toBe(stopped);

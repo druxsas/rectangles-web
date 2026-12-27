@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useDialogFocus } from "@/components/dialogFocus";
+import { BackToShop } from "@/components/skate/BackToShop";
 import { COMPACT, useDisplayFrame, useTurnDrag, viewCartOnImac } from "@/components/skate/displayControls";
 import { DisplayControls } from "@/components/skate/TurnPad";
 import { keyOf, productById, useCheckout } from "@/stores/checkout";
@@ -80,6 +81,8 @@ export function PartPanel() {
           <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
         </svg>
       </button>
+
+      <BackToShop isOpen={isOpen} choice={{ productId: product.id, color: (finish ?? finishes?.[0])?.id }} close={close} />
 
       <DisplayControls piece={isMusic(shown) ? "music" : "part"} sideways={PART_VIEW[shown].sideways} tabIndex={tab} onStraighten={() => standUp(0)}>
         {PART_OUT[shown] && (

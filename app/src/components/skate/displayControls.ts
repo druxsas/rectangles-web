@@ -16,7 +16,6 @@ import { useScroll } from "@/stores/scroll";
 const TURN = 0.011;
 const MAX_SPIN = 9;
 const speed = (radians: number, dt: number) => Math.min(MAX_SPIN, Math.max(-MAX_SPIN, radians / dt));
-const SHOP = KEYFRAMES.findIndex((k) => k.id === "shop");
 
 /**
  * Pointer handlers that make an element a drag surface for the piece on
@@ -67,22 +66,28 @@ export function useTurnDrag() {
   );
 }
 
+/** Walks to a stop, and does something on arrival. Not if the visitor goes elsewhere on the way. */
+export function walkTo(id: string, then: () => void, delay = 120) {
+  const to = KEYFRAMES.findIndex((k) => k.id === id);
+  // Already there.
+  if (Math.abs(useScroll.getState().stop - to) < 0.01) return then();
+  // The walkthrough scroll is released a frame after what was open closes.
+  window.setTimeout(() => {
+    scrollToSection(to);
+    const unsubscribe = useScroll.subscribe((s) => {
+      if (Math.abs(s.stop - to) > 0.01) return;
+      unsubscribe();
+      then();
+    });
+    window.setTimeout(unsubscribe, 7000);
+  }, delay);
+}
+
 /** The cart lives on the counter iMac: put the piece back (`close`), walk there and open it on the cart. */
 export function viewCartOnImac(close?: () => void) {
   close?.();
   useCheckout.getState().goTo("cart");
-  // Already at the counter.
-  if (Math.abs(useScroll.getState().stop - SHOP) < 0.01) return useCheckout.getState().open();
-  // The walkthrough scroll is released a frame after the display closes.
-  window.setTimeout(() => {
-    scrollToSection(SHOP);
-    const unsubscribe = useScroll.subscribe((s) => {
-      if (Math.abs(s.stop - SHOP) > 0.01) return;
-      unsubscribe();
-      useCheckout.getState().open();
-    });
-    window.setTimeout(unsubscribe, 7000);
-  }, 120);
+  walkTo("shop", () => useCheckout.getState().open());
 }
 
 /** Phones and portrait screens: the panels' tighter sizes. */

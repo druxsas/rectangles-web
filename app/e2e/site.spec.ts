@@ -204,23 +204,109 @@ test.describe("without WebGL", () => {
       const hero = store.getByRole("heading", { name: "Find your next obsession." });
       const top = () => store.locator("[data-store-root]").evaluate((el) => el.scrollTop);
       await expect(hero).toBeVisible();
-      const menu = store.getByRole("navigation").getByRole("button");
-      const marked = store.getByRole("navigation").locator('[aria-current="page"]');
+      const menu = store.locator("header nav").getByRole("button");
+      const marked = store.locator("header nav").locator('[aria-current="page"]');
       await expect(marked).toHaveText("Shop");
+      // The same zones as the 3D shop, in its order, and every one in sight without scrolling the menu.
+      await expect(menu.filter({ hasNotText: "store home" })).toHaveText(["Shop", "Games", "Skate", "Music", "Apparel", "Computing"]);
+      for (const item of await menu.all()) await expect(item).toBeInViewport({ ratio: 1 });
+      await menu.filter({ hasText: "Apparel" }).click();
+      await expect(store.locator("li", { hasText: "View product" })).toHaveCount(8);
+      for (const card of await store.locator("li", { hasText: "View product" }).all()) await expect(card).toContainText(/Tee|Hoodie/);
       await menu.filter({ hasText: "Music" }).click();
       await expect(marked).toHaveText("Music");
       await expect(hero).toHaveCount(0);
       await expect(store.getByRole("heading", { level: 1, name: "Music" })).toBeInViewport();
       await expect(store.getByRole("button", { name: "View Rectangle's Sessions — Vol. 01" })).toBeInViewport();
-      await menu.filter({ hasText: "Retro" }).click();
+      await menu.filter({ hasText: "Computing" }).click();
       await expect(marked).toBeInViewport({ ratio: 1 });
-      await expect(store.getByRole("heading", { level: 1, name: "Retro Computing" })).toBeInViewport();
+      await expect(store.getByRole("heading", { level: 1, name: "Computing" })).toBeInViewport();
       await expect(hero).toHaveCount(0);
       await store.locator("[data-store-root]").evaluate((el) => el.scrollTo(0, 600));
       await store.getByRole("button", { name: "Rectangle's store home" }).click();
       await expect(hero).toBeInViewport();
-      expect(await top()).toBe(0);
+      // At its top, but for the notice when the logo was already up against the bar.
+      expect(await top()).toBeLessThan(30);
     });
+
+  for (const [device, width, height] of [["a computer", 1280, 720], ["a phone", 390, 844]] as const)
+    test(`the breadcrumb and "Go back" lead where they say, on ${device}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const store = page.getByRole("dialog", { name: "Rectangle's store" });
+      const crumbs = store.getByRole("navigation", { name: "Breadcrumb" });
+      const back = store.getByRole("button", { name: "Go back" });
+      const title = (name: string) => expect(store.getByRole("heading", { level: 1, name })).toBeInViewport();
+      const root = store.locator("[data-store-root]");
+      const view = (name: string) => store.getByRole("button", { name: `View ${name}` }).click();
+
+      // From a collection, read some way down: back to it, at the same place.
+      await store.locator("header nav").getByRole("button", { name: "Apparel" }).click();
+      await title("Apparel");
+      await expect(crumbs).toHaveText("Shop/Apparel");
+      await root.evaluate((el) => el.scrollTo(0, 300));
+      // The logo and the menu stay in sight, on a ground of their own.
+      await expect(store.locator("header")).toHaveAttribute("data-stuck", "true");
+      await expect(store.getByRole("button", { name: "Rectangle's store home" })).toBeInViewport({ ratio: 1 });
+      await expect(store.locator("header nav").getByRole("button", { name: "Computing" })).toBeInViewport({ ratio: 1 });
+      expect(await store.locator("header").evaluate((el) => [(el as HTMLElement).offsetTop - el.parentElement!.scrollTop, getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)"])).toEqual([48, true]);
+      const left = await root.evaluate((el) => el.scrollTop);
+      expect(left).toBeGreaterThan(100);
+      // Pressed where it is: a click of Playwright's would scroll to it first.
+      await store.getByRole("button", { name: "View Street Culture Hoodie" }).evaluate((el) => (el as HTMLElement).click());
+      await title("Street Culture Hoodie");
+      expect(await root.evaluate((el) => el.scrollTop)).toBeLessThan(30);
+      await expect(crumbs).toHaveText("Shop/Apparel/Street Culture Hoodie");
+      await expect(crumbs.locator('[aria-current="page"]')).toHaveText("Street Culture Hoodie");
+      await back.click();
+      await expect(store.getByRole("heading", { level: 1, name: "Apparel" })).toHaveCount(1);
+      await expect.poll(() => root.evaluate((el) => el.scrollTop)).toBe(left);
+
+      // From the shop window: back is home, while the breadcrumb goes to the collection.
+      await store.locator("header nav").getByRole("button", { name: "Shop" }).click();
+      await title("Find your next obsession.");
+      await view("Rectangle's Sessions — Vol. 01");
+      await title("Sessions — Vol. 01");
+      await crumbs.getByRole("button", { name: "Music" }).click();
+      await title("Music");
+      await back.click();
+      await title("Sessions — Vol. 01");
+      await store.getByRole("button", { name: /^Cart \(/ }).click();
+      await title("Your cart.");
+      await back.click();
+      await title("Sessions — Vol. 01");
+      await back.click();
+      await expect(store.getByRole("heading", { level: 1, name: "Find your next obsession." })).toHaveCount(1);
+      await view("Night Shift — Physical Edition");
+      await crumbs.getByRole("button", { name: "Shop" }).click();
+      await title("Find your next obsession.");
+    });
+
+  test("a product's photos go by like a carousel", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const store = page.getByRole("dialog", { name: "Rectangle's store" });
+    const inView = (n: number) => expect(store.getByRole("group", { name: `${n} of 4` })).toBeInViewport({ ratio: 0.98 });
+    await store.getByRole("button", { name: "View Desktop Culture Tee" }).click();
+    await inView(1);
+    await expect(store.getByRole("button", { name: "Previous photo" })).toBeDisabled();
+    await store.getByRole("button", { name: "Next photo" }).click();
+    await inView(2);
+    await expect(store.getByRole("button", { name: "Image 2" })).toHaveAttribute("aria-current", "true");
+    // Far apart: one dissolves into the other.
+    await store.getByRole("button", { name: "Image 1" }).click();
+    await inView(1);
+    await store.getByRole("button", { name: "Image 4" }).click();
+    await inView(4);
+    await expect(store.locator(".gallery-track")).toHaveAttribute("data-away", "false");
+    // By hand, the rest follows.
+    await store.locator(".gallery-track").hover();
+    await page.mouse.wheel(-700, 0);
+    await expect(store.getByRole("button", { name: "Image 4" })).not.toHaveAttribute("aria-current", "true");
+    // A colour brings its photo.
+    await store.getByRole("button", { name: "Off-white" }).click();
+    await inView(1);
+    await store.getByRole("button", { name: "Black" }).click();
+    await inView(3);
+  });
 
   test("everything on the apparel wall is listed, with its pictures", async ({ page, request }) => {
     const store = page.getByRole("dialog", { name: "Rectangle's store" });
