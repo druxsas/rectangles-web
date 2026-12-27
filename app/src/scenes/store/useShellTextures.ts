@@ -1,5 +1,6 @@
 "use client";
 
+import { want } from "@/canvas/downloads";
 import "@/canvas/retryDownloads";
 import { useLoader } from "@react-three/fiber";
 import { useEffect } from "react";
@@ -64,3 +65,4 @@ export function useShellTextures() {
 }
 
 useLoader.preload(TextureLoader, PATHS);
+want("shell", () => useLoader(TextureLoader, PATHS));

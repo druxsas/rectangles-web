@@ -9,6 +9,9 @@ import { useSceneLoad } from "@/stores/sceneLoad";
 const COMPILE_TIMEOUT = 20_000;
 /** Main-thread budget between two yields, ms. */
 const SLICE = 24;
+/** Shares of this part of the bar: the store built, and its textures up. The shaders are the rest. */
+const BUILT = 0.25;
+const UPLOADED = 0.88;
 /** Images decoded ahead of the upload. */
 const DECODE_AHEAD = 6;
 
@@ -60,6 +63,8 @@ function compile(gl: WebGLRenderer, scene: Scene, camera: Camera) {
 
 async function warmUp(gl: WebGLRenderer, scene: Scene, camera: Camera, alive: () => boolean) {
   const { setWarm } = useSceneLoad.getState();
+  // The store is built.
+  setWarm(BUILT);
   await nextFrame();
   if (!alive()) return;
 
@@ -80,7 +85,7 @@ async function warmUp(gl: WebGLRenderer, scene: Scene, camera: Camera, alive: ()
     await decode(i);
     if (!alive()) return;
     gl.initTexture(texture);
-    setWarm(((i + 1) / textures.length) * 0.7);
+    setWarm(BUILT + ((i + 1) / textures.length) * (UPLOADED - BUILT));
     if (performance.now() - sliceStart > SLICE) {
       await nextFrame();
       sliceStart = performance.now();

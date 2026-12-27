@@ -934,3 +934,8 @@ export function MusicParts() {
     </>
   );
 }
+
+// Everything on the panel, down to what is inside the sleeve and the case.
+useTexture.preload(
+  ["panel", "record", "slipmat", "felt", "felt-plain", "stylus-box", "stylus-box-back", "ost-front", "ost-spine", "ost-back", "ost-side-a", "ost-side-b", "ost-liner", "ost-shell", "ost-grain", ...["01", "02"].flatMap((v) => [`sessions-${v}`, `sessions-${v}-back`, `label-${v}`])].map(art),
+);

@@ -121,6 +121,11 @@ test.describe("without WebGL", () => {
         sent = route.request().postDataJSON();
         return route.fulfill({ json: { ok: true, number: "RCT-TEST1", claim: "c".repeat(32) } });
       });
+      // A computer gets the store as on the iMac, across the window; a phone, one column.
+      // Read in one go: the page is still easing in.
+      const perRow = await page.locator("#selected-finds ul").evaluate((ul) => getComputedStyle(ul).gridTemplateColumns.split(" ").length);
+      expect(perRow).toBe(width > 1000 ? 4 : 2);
+      expect((await page.locator("[data-store-root]").boundingBox())!.width).toBe(width);
       const store = await fill(page);
       await store.locator('button[type="submit"]').click();
       await expect(store.getByText("RCT-TEST1")).toBeVisible();
@@ -199,13 +204,17 @@ test.describe("without WebGL", () => {
       const hero = store.getByRole("heading", { name: "Find your next obsession." });
       const top = () => store.locator("[data-store-root]").evaluate((el) => el.scrollTop);
       await expect(hero).toBeVisible();
-      // From the menu, and from the tabs over the products.
-      await store.getByRole("navigation").getByRole("button", { name: "Music" }).click();
+      const menu = store.getByRole("navigation").getByRole("button");
+      const marked = store.getByRole("navigation").locator('[aria-current="page"]');
+      await expect(marked).toHaveText("Shop");
+      await menu.filter({ hasText: "Music" }).click();
+      await expect(marked).toHaveText("Music");
       await expect(hero).toHaveCount(0);
       await expect(store.getByRole("heading", { level: 1, name: "Music" })).toBeInViewport();
       await expect(store.getByRole("button", { name: "View Rectangle's Sessions — Vol. 01" })).toBeInViewport();
-      await store.getByRole("tab", { name: "Skate" }).click();
-      await store.getByRole("tab", { name: "All" }).click();
+      await menu.filter({ hasText: "Retro" }).click();
+      await expect(marked).toBeInViewport({ ratio: 1 });
+      await expect(store.getByRole("heading", { level: 1, name: "Retro Computing" })).toBeInViewport();
       await expect(hero).toHaveCount(0);
       await store.locator("[data-store-root]").evaluate((el) => el.scrollTo(0, 600));
       await store.getByRole("button", { name: "Rectangle's store home" }).click();

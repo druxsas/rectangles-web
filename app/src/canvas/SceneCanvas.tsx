@@ -5,6 +5,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Component, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CameraRig } from "@/canvas/CameraRig";
 import { PostProcessing } from "@/canvas/PostProcessing";
+import { Downloaded } from "@/canvas/downloads";
 import { detectTier, useQuality } from "@/canvas/quality";
 import { SceneWarmup } from "@/canvas/SceneWarmup";
 import { FlatStore } from "@/components/store/FlatStore";
@@ -149,6 +150,7 @@ export function SceneCanvas() {
         <fog attach="fog" args={["#0a0b0d", 14, 34]} />
 
         <Suspense fallback={null}>
+          <Downloaded>
           {/* Procedural environment (no HDR download): a few soft warm/cool
               panels for reflections on metal, glass and lacquer. */}
           <Environment resolution={high ? 128 : 32} environmentIntensity={0.35} frames={1}>
@@ -182,6 +184,7 @@ export function SceneCanvas() {
           {high && <StaticShadows />}
           <SceneWarmup onWarm={onWarm} />
           <SceneReady />
+          </Downloaded>
         </Suspense>
         <CameraRig />
         <PostProcessing />

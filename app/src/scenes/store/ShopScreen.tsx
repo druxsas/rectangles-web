@@ -39,6 +39,7 @@ function loadImage(src: string) {
     // three's loader rather than a bare Image: it retries (canvas/retryDownloads.ts).
     image = new ImageLoader().loadAsync(src);
     imageCache.set(src, image);
+    image.catch(() => imageCache.delete(src));
   }
   return image;
 }
@@ -57,16 +58,15 @@ function cover(ctx: CanvasRenderingContext2D, img: HTMLImageElement | undefined,
  * idle screen and the zoomed-in page look identical.
  */
 const L = {
-  logo: { x: 40, y: 43, h: 44 },
-  nav: { x: 497, y: 52, items: [["Shop", 0], ["Skate", 78], ["Music", 161], ["Games", 246], ["Retro Computing", 339]] as [string, number][] },
-  cart: { right: 1240, y: 52 },
-  back: { x: 40, y: 103 },
+  bar: 48,
+  strip: 26.5,
+  logo: { x: 40, y: 90.5, h: 44 },
+  nav: { x: 761.5, y: 99.8, items: [["Shop", 0], ["Skate", 78.5], ["Music", 160.9], ["Games", 246.7], ["Retro Computing", 339.9]] as [string, number][] },
   h1: { x: 40, y: 155, size: 88, leading: 79.2, lines: ["FIND YOUR", "NEXT", "OBSESSION."] },
   sub: { x: 40, y: 409, leading: 24.3 },
   cta: { x: 40, y: 479, w: 268, h: 55 },
-  hero: { x: 498, y: 255, w: 742, h: 279 },
+  hero: { x: 498, y: 154.5, w: 742, h: 379.5 },
   finds: { x: 40, y: 568, size: 52 },
-  tabs: { y: 576, items: [["All", 838, 25], ["Skate", 903, 51], ["Music", 994, 55], ["Games", 1089, 63], ["Retro", 1192, 48]] as [string, number, number][] },
   card: { y: 629, w: 287, gap: 18, imgH: 178, titleY: 820 },
 };
 
@@ -91,34 +91,44 @@ function draw(ctx: CanvasRenderingContext2D, cartCount: number, imgs: Record<str
   ctx.fillRect(0, 0, W, H);
   ctx.textBaseline = "alphabetic";
 
+  // The bar: the way back, search and cart
+  ctx.fillStyle = C.ink;
+  ctx.fillRect(0, 0, W, L.bar);
+  ctx.fillStyle = ctx.strokeStyle = "#fff";
+  ctx.font = `600 15px ${f.sans}`;
+  textAt(ctx, "← Back to the space", 40, 0, L.bar);
+  ctx.textAlign = "right";
+  const cart = `Cart (${cartCount})`;
+  textAt(ctx, cart, W - 40, 0, L.bar);
+  ctx.textAlign = "left";
+  const lens = W - 40 - ctx.measureText(cart).width - 8 - 24;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(lens - 1, 23, 6.5, 0, Math.PI * 2);
+  ctx.moveTo(lens + 4, 28);
+  ctx.lineTo(lens + 9, 33);
+  ctx.stroke();
+
   // Demo strip
   ctx.fillStyle = "#e9e8e3";
-  ctx.fillRect(0, 0, W, 23);
+  ctx.fillRect(0, L.bar, W, L.strip);
   ctx.fillStyle = C.ink;
   ctx.font = `700 11px ${f.sans}`;
   ctx.textAlign = "center";
-  textAt(ctx, "DEMO STORE — NO REAL PAYMENTS", W / 2, 0, 23);
+  textAt(ctx, "DEMO STORE — NO REAL PAYMENTS", W / 2, L.bar, L.strip);
   ctx.textAlign = "left";
 
-  // Header: official logo, nav, cart
+  // Header: official logo, nav
   if (imgs.logo) ctx.drawImage(imgs.logo, L.logo.x, L.logo.y, L.logo.h * (1715.1591 / 248), L.logo.h);
   ctx.font = `600 17px ${f.sans}`;
-  for (const [label, dx] of L.nav.items) textAt(ctx, label, L.nav.x + dx, L.nav.y, 26);
-  // Search icon
-  ctx.strokeStyle = C.ink;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(1135, 63, 6.5, 0, Math.PI * 2);
-  ctx.moveTo(1140, 68);
-  ctx.lineTo(1145, 73);
-  ctx.stroke();
-  ctx.textAlign = "right";
-  textAt(ctx, `Cart (${cartCount})`, L.cart.right, L.cart.y, 26);
-  ctx.textAlign = "left";
+  for (const [label, dx] of L.nav.items) textAt(ctx, label, L.nav.x + dx, L.nav.y, 25.5);
+
+  // On the shop window
+  ctx.fillStyle = C.cobalt;
+  ctx.fillRect(L.nav.x, L.nav.y + 30.5, 42.4, 4);
+  ctx.fillStyle = C.ink;
 
   // Hero copy — same face, size, leading and line breaks as the live page
-  ctx.font = `600 15px ${f.sans}`;
-  textAt(ctx, "← Back to the space", L.back.x, L.back.y, 23);
   ctx.font = `400 ${L.h1.size}px ${f.display}`;
   L.h1.lines.forEach((line, i) => textAt(ctx, line, L.h1.x, L.h1.y + i * L.h1.leading, L.h1.leading));
   ctx.font = `400 18px ${f.sans}`;
@@ -134,19 +144,10 @@ function draw(ctx: CanvasRenderingContext2D, cartCount: number, imgs: Record<str
   // Hero image
   cover(ctx, imgs.hero, L.hero.x, L.hero.y, L.hero.w, L.hero.h);
 
-  // Selected finds + tabs
+  // Selected finds
   ctx.fillStyle = C.ink;
   ctx.font = `400 ${L.finds.size}px ${f.display}`;
   textAt(ctx, "SELECTED FINDS", L.finds.x, L.finds.y, L.finds.size * 0.9);
-  for (const [label, x, w] of L.tabs.items) {
-    ctx.font = `${label === "All" ? 700 : 500} 19px ${f.sans}`;
-    textAt(ctx, label, x, L.tabs.y, 29);
-    if (label === "All") {
-      ctx.fillStyle = C.cobalt;
-      ctx.fillRect(x, L.tabs.y + 35, w, 4);
-      ctx.fillStyle = C.ink;
-    }
-  }
 
   // Product cards (top portion visible above the fold, like the live page)
   FEATURED.forEach((p, i) => {
@@ -161,6 +162,7 @@ function draw(ctx: CanvasRenderingContext2D, cartCount: number, imgs: Record<str
       const [bx, by, bw, bh] = [x + 1, L.card.y + 1, L.card.w - 2, L.card.imgH];
       cover(ctx, imgs.setup0, bx, by, bw, bh);
       for (const layer of [imgs.setup1, imgs.setup2, imgs.setup3]) {
+        if (!layer) continue;
         const h = (bw * layer.naturalHeight) / layer.naturalWidth;
         ctx.drawImage(layer, bx, by + (bh - h) / 2, bw, h);
       }
@@ -181,7 +183,7 @@ function loadFaces() {
   if (typeof document === "undefined" || !document.fonts) return Promise.resolve();
   const f = fonts();
   return Promise.all(
-    [`400 88px ${f.display}`, `400 18px ${f.sans}`, `500 19px ${f.sans}`, `600 17px ${f.sans}`, `700 11px ${f.sans}`].map((spec) =>
+    [`400 88px ${f.display}`, `400 18px ${f.sans}`, `600 17px ${f.sans}`, `700 11px ${f.sans}`].map((spec) =>
       document.fonts.load(spec).catch(() => []),
     ),
   ).then(() => document.fonts.ready);
@@ -214,13 +216,14 @@ export function useShopScreenTexture() {
 
   useEffect(() => {
     let alive = true;
-    const sources: [string, string][] = [["hero", "/shop/hero.jpg"], ["logo", "/logo/horizontal-black.png"], ...FEATURED.map((p) => [p.id, p.image ?? ""] as [string, string])];
+    const sources: [string, string][] = [["hero", "/shop/hero.webp"], ["logo", "/logo/horizontal-black.png"], ...FEATURED.map((p) => [p.id, p.image ?? ""] as [string, string])];
     if (built) setupLayers(setupOf(built.graphic, built)).forEach((src, i) => sources.push([`setup${i}`, src]));
     Promise.all([
-      Promise.all(sources.map(([k, src]) => loadImage(src).then((img) => [k, img] as const))),
+      Promise.all(sources.map(([k, src]) => // One picture that will not come leaves its own gap, not a black screen.
+        loadImage(src).then((img) => [[k, img] as const], () => []))),
       loadFaces(),
     ]).then(([loaded]) => {
-      if (alive) repaint(texture, ctx, cartCount, Object.fromEntries(loaded));
+      if (alive) repaint(texture, ctx, cartCount, Object.fromEntries(loaded.flat()));
     });
     return () => {
       alive = false;

@@ -60,6 +60,11 @@ export const STORE_H = 720;
 const Compact = createContext(false);
 const useCompact = () => useContext(Compact);
 
+/** The widest the page gets on a screen of its own (`wide`), and the margin that keeps the header in line with it, px. */
+const WIDE = 1440;
+const Side = createContext("40px");
+const Wide = createContext(false);
+
 const display = "var(--font-display), Anton, Impact, sans-serif";
 const sans = "var(--font-sans), Inter, system-ui, sans-serif";
 
@@ -176,8 +181,11 @@ function Header() {
   const setFilter = useStoreFilter((s) => s.set);
   const close = useCheckout((s) => s.close);
   const m = useCompact();
+  const side = useContext(Side);
   const select = useCheckout((s) => s.select);
   const showKind = useStoreFilter((s) => s.showKind);
+  const atHome = useCheckout((s) => s.screen === "home");
+  const shown = useStoreFilter((s) => (atHome && !s.kind ? s.value : null));
   const [searching, setSearching] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const closeSearch = useCallback(() => setSearching(false), []);
@@ -200,27 +208,47 @@ function Header() {
       }}
     />
   );
+  /** The one menu of the collections; the one on show is marked. */
+  const menu = (["all", ...(Object.keys(COLLECTION_LABEL) as Collection[])] as const).map((c) => {
+    const here = shown === c;
+    return (
+      <button
+        key={c}
+        type="button"
+        onClick={() => go(c)}
+        aria-current={here ? "page" : undefined}
+        data-cursor="hover"
+        className="hover:opacity-70"
+        style={{ fontWeight: 600, padding: "9px 0 5px", borderBottom: `4px solid ${here ? C.cobalt : "transparent"}` }}
+      >
+        {c === "all" ? "Shop" : c === "retro" && m ? "Retro" : COLLECTION_LABEL[c]}
+      </button>
+    );
+  });
+  /** Always in reach: the way back to the shop floor, the search and the cart. Outside <header> so it sticks for the whole page. */
+  const bar = (
+    <div
+      className="flex items-center justify-between"
+      style={{ position: "sticky", top: 0, zIndex: 5, height: 48, padding: `0 ${side}`, background: C.ink, color: "#fff", fontFamily: sans, fontWeight: 600, fontSize: 15 }}
+    >
+      <button type="button" onClick={close} data-cursor="hover" className="hover:underline underline-offset-4" style={{ height: 48 }}>
+        ← Back to the space
+      </button>
+      <div className="flex items-center" style={{ gap: 8 }}>
+        <button ref={opener} type="button" onClick={() => setSearching(true)} aria-label="Search the store" data-cursor="hover" className="flex items-center justify-center hover:opacity-70" style={{ width: 48, height: 48 }}>
+          <SearchIcon />
+        </button>
+        <button type="button" onClick={() => goTo("cart")} data-cursor="hover" className="hover:underline underline-offset-4" style={{ height: 48 }}>
+          Cart ({count})
+        </button>
+      </div>
+      {search && <div style={m ? { position: "absolute", inset: 0 } : { position: "absolute", top: 1, right: side, width: 780 }}>{search}</div>}
+    </div>
+  );
   if (m)
     return (
       <>
-        {/* Always in reach: the way back to the shop floor, and the cart. Outside <header> so it sticks for the whole page. */}
-        <div
-          className="flex items-center justify-between"
-          style={{ position: "sticky", top: 0, zIndex: 5, height: 48, padding: "0 16px", background: C.ink, color: "#fff", fontFamily: sans, fontWeight: 600, fontSize: 15 }}
-        >
-          <button type="button" onClick={close} style={{ height: 48 }}>
-            ← Back to the space
-          </button>
-          <div className="flex items-center" style={{ gap: 8 }}>
-            <button ref={opener} type="button" onClick={() => setSearching(true)} aria-label="Search the store" className="flex items-center justify-center" style={{ width: 48, height: 48 }}>
-              <SearchIcon />
-            </button>
-            <button type="button" onClick={() => goTo("cart")} style={{ height: 48 }}>
-              Cart ({count})
-            </button>
-          </div>
-          {search && <div style={{ position: "absolute", inset: 0 }}>{search}</div>}
-        </div>
+        {bar}
         <header>
         <div style={{ background: "#e9e8e3", textAlign: "center", fontFamily: sans, fontSize: 10, fontWeight: 700, letterSpacing: "0.14em", padding: "5px 0" }}>
           DEMO STORE — NO REAL PAYMENTS
@@ -231,20 +259,15 @@ function Header() {
             <img src="/logo/horizontal-black.svg" alt="Rectangle's" style={{ height: 30, width: "auto", display: "block" }} />
           </button>
         </div>
-        <nav className="flex items-center" style={{ gap: 22, padding: "10px 16px 12px", overflowX: "auto", scrollbarWidth: "none", fontFamily: sans, fontWeight: 600, fontSize: 15, whiteSpace: "nowrap" }}>
-          <button type="button" onClick={() => go("all")}>
-            Shop
-          </button>
-          {(Object.keys(COLLECTION_LABEL) as Collection[]).map((c) => (
-            <button key={c} type="button" onClick={() => go(c)}>
-              {COLLECTION_LABEL[c]}
-            </button>
-          ))}
+        <nav className="flex items-center" style={{ gap: 22, padding: "2px 16px 4px", overflowX: "auto", scrollbarWidth: "none", fontFamily: sans, fontSize: 15, whiteSpace: "nowrap" }}>
+          {menu}
         </nav>
         </header>
       </>
     );
   return (
+    <>
+    {bar}
     <header>
       <div
         style={{
@@ -259,42 +282,26 @@ function Header() {
       >
         DEMO STORE — NO REAL PAYMENTS
       </div>
-      <div className="flex items-center justify-between" style={{ position: "relative", zIndex: 5, padding: "16px 40px 10px" }}>
+      <div className="flex items-center justify-between" style={{ padding: `16px ${side} 10px` }}>
         <button type="button" onClick={() => go("all")} className="flex items-center gap-4" aria-label="Rectangle's store home" data-cursor="hover">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo/horizontal-black.svg" alt="Rectangle's" style={{ height: 44, width: "auto", display: "block" }} />
         </button>
-        <nav className="flex items-center gap-9" style={{ fontFamily: sans, fontWeight: 600, fontSize: 17 }}>
-          <button type="button" onClick={() => go("all")} data-cursor="hover" className="hover:opacity-70">Shop</button>
-          {(Object.keys(COLLECTION_LABEL) as Collection[]).map((c) => (
-            <button key={c} type="button" onClick={() => go(c)} data-cursor="hover" className="hover:opacity-70">
-              {COLLECTION_LABEL[c]}
-            </button>
-          ))}
+        <nav className="flex items-center gap-9" style={{ fontFamily: sans, fontSize: 17 }}>
+          {menu}
         </nav>
-        <div className="flex items-center gap-7" style={{ fontFamily: sans, fontWeight: 600, fontSize: 17 }}>
-          <button ref={opener} type="button" onClick={() => setSearching(true)} aria-label="Search the store" data-cursor="hover" className="flex items-center justify-center hover:opacity-70" style={{ width: 44, height: 44, margin: -12 }}>
-            <SearchIcon />
-          </button>
-          <button type="button" onClick={() => goTo("cart")} data-cursor="hover" className="hover:opacity-70">
-            Cart ({count})
-          </button>
-        </div>
-        {search && <div style={{ position: "absolute", top: 15, right: 40, width: 780 }}>{search}</div>}
       </div>
     </header>
+    </>
   );
 }
 
-function BackToSpace({ right }: { right?: ReactNode }) {
-  const close = useCheckout((s) => s.close);
+/** Where the page is, at its top. */
+function Trail({ items }: { items: string[] }) {
   const m = useCompact();
-  // Phones: the bar at the top is the way back; only the breadcrumb is left here.
-  if (m) return right ? <div style={{ padding: "2px 16px 0", fontSize: 13 }}>{right}</div> : null;
   return (
-    <div className="flex items-center justify-between" style={{ padding: "0 40px" }}>
-      <TextLink onClick={close}>← Back to the space</TextLink>
-      <span style={{ fontSize: 15 }}>{right}</span>
+    <div style={{ padding: m ? "2px 16px 0" : "0 40px", fontSize: m ? 13 : 15 }}>
+      <Breadcrumb items={items} />
     </div>
   );
 }
@@ -424,29 +431,21 @@ function ProductCard({ p }: { p: Product }) {
 }
 
 function HomeScreen() {
+  const wide = useContext(Wide);
   const filter = useStoreFilter((s) => s.value);
-  const setFilter = useStoreFilter((s) => s.set);
   const select = useCheckout((s) => s.select);
   const kind = useStoreFilter((s) => s.kind);
   const browsing = useStoreFilter((s) => s.browsing);
   const items = PRODUCTS.filter((p) => (kind ? kind.products.includes(p.id) : filter === "all" || p.collection === filter));
-  const tabs: (Collection | "all")[] = ["all", "skate", "music", "games", "retro"];
   const m = useCompact();
   return (
     <>
-      {browsing ? (
-        <div style={{ padding: m ? 0 : "4px 40px 0" }}>
-          <BackToSpaceInline />
-        </div>
-      ) : (
-        <div className="grid" style={{ gridTemplateColumns: m ? "1fr" : "430px 1fr", gap: m ? 20 : 28, padding: m ? "14px 16px 0" : "4px 40px 0" }}>
+      {!browsing && (
+        <div className="grid" style={{ gridTemplateColumns: m ? "1fr" : "430px 1fr", gap: m ? 20 : 28, padding: m ? "14px 16px 0" : "10px 40px 0" }}>
           <div>
-            <BackToSpaceInline />
-            <div style={{ marginTop: m ? 0 : 30 }}>
-              <Display as="h1" size={m ? 58 : 88}>
-                Find your next obsession.
-              </Display>
-            </div>
+            <Display as="h1" size={m ? 58 : 88}>
+              Find your next obsession.
+            </Display>
             <p style={{ fontFamily: sans, fontSize: m ? 16 : 18, lineHeight: 1.35, margin: m ? "12px 0 16px" : "16px 0 22px" }}>
               Boards, records, games and old machines.
               <br />
@@ -456,42 +455,28 @@ function HomeScreen() {
               <span style={{ fontSize: 18, padding: "4px 18px", display: "inline-block" }}>Explore the collection</span>
             </PrimaryButton>
           </div>
-          <button type="button" onClick={() => select("complete-01")} data-cursor="hover" aria-label="Build your setup" style={{ alignSelf: "end" }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/shop/hero.jpg" alt="Rectangle's Complete, Sessions Vol. 01, a game controller and an iMac G3" style={{ width: "100%", display: "block" }} />
+          <button type="button" onClick={() => select("complete-01")} data-cursor="hover" aria-label="Build your setup" style={{ position: "relative" }}>
+            {/* As tall as the words beside it. The same things, stood closer or further apart for each shape that leaves it (scripts/store-hero.sh). */}
+            <picture>
+              {wide && <source media="(min-width: 1340px)" srcSet="/shop/hero-wide.webp" />}
+              {wide && <source media="(max-width: 1119px)" srcSet="/shop/hero-tall.webp" />}
+              {wide && <source media="(max-width: 1259px)" srcSet="/shop/hero-near.webp" />}
+              <img
+                src="/shop/hero.webp"
+                srcSet={m ? "/shop/hero-1200.webp 1200w, /shop/hero.webp 1840w" : undefined}
+                sizes={m ? "(max-width: 640px) 100vw, 640px" : undefined}
+                alt="Things from the shop against a concrete wall: skateboard decks and a pair of trucks, Sessions Vol. 02 on vinyl, a keyboard, a steel crate full of records, and Night Shift as a poster, a cartridge and a cassette"
+                style={{ display: "block", width: "100%", objectFit: "cover", ...(m ? { aspectRatio: "1840 / 940" } : { position: "absolute", inset: 0, height: "100%" }) }}
+              />
+            </picture>
           </button>
         </div>
       )}
 
       <section id="selected-finds" style={{ padding: m ? `${browsing ? 10 : 28}px 16px 0` : `${browsing ? 18 : 34}px 40px 0` }}>
-        <div className={m ? "flex flex-col" : "flex items-end justify-between"} style={{ gap: m ? 10 : undefined }}>
-          <Display as={browsing ? "h1" : "h2"} size={m ? 40 : 52}>
-            {kind ? kind.label : filter === "all" ? "Selected finds" : COLLECTION_LABEL[filter]}
-          </Display>
-          <div className="flex" role="tablist" style={{ gap: m ? 22 : 40, fontFamily: sans, fontSize: m ? 16 : 19, overflowX: m ? "auto" : undefined, scrollbarWidth: "none", whiteSpace: "nowrap" }}>
-            {tabs.map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={!kind && filter === t}
-                onClick={() => {
-                  if (!browsing && t === "all") return;
-                  setFilter(t, true);
-                  scrollStoreTop();
-                }}
-                data-cursor="hover"
-                style={{
-                  fontWeight: !kind && filter === t ? 700 : 500,
-                  paddingBottom: 6,
-                  borderBottom: `4px solid ${!kind && filter === t ? C.cobalt : "transparent"}`,
-                }}
-              >
-                {t === "all" ? "All" : t === "retro" ? "Retro" : COLLECTION_LABEL[t]}
-              </button>
-            ))}
-          </div>
-        </div>
+        <Display as={browsing ? "h1" : "h2"} size={m ? 40 : 52}>
+          {kind ? kind.label : filter === "all" ? "Selected finds" : COLLECTION_LABEL[filter]}
+        </Display>
         <ul className="grid" style={{ gridTemplateColumns: m ? "repeat(2, minmax(0, 1fr))" : "repeat(4, 1fr)", gap: m ? 10 : 18, marginTop: 14, listStyle: "none", padding: 0 }}>
           {items.map((p) => (
             <ProductCard key={p.id} p={p} />
@@ -502,13 +487,6 @@ function HomeScreen() {
       <Mantra text="Play. Listen. Ride. Repeat." />
     </>
   );
-}
-
-function BackToSpaceInline() {
-  const close = useCheckout((s) => s.close);
-  const m = useCompact();
-  if (m) return null;
-  return <TextLink onClick={close}>← Back to the space</TextLink>;
 }
 
 function Mantra({ text }: { text: string }) {
@@ -598,13 +576,13 @@ function ProductScreen() {
 
   return (
     <>
-      <BackToSpace right={<Breadcrumb items={["Shop", COLLECTION_LABEL[p.collection], p.shortTitle]} />} />
+      <Trail items={["Shop", COLLECTION_LABEL[p.collection], p.shortTitle]} />
       <div style={{ margin: m ? "8px 16px 0" : "10px 40px 0", borderTop: `1px solid ${C.ink}` }} />
       <div className="grid" style={{ gridTemplateColumns: m ? "minmax(0, 1fr)" : "1.18fr 1fr", gap: m ? 18 : 40, padding: m ? "14px 16px 0" : "22px 40px 0" }}>
         <div>
           <ProductImage p={p} src={gallery[shot]} ratio="853 / 513" scale={m ? 1.1 : 2.2} alt={p.title} />
           {gallery.length > 1 && !pictured && (
-            <div className="grid" style={{ gridTemplateColumns: "repeat(4, 1fr)", gap: m ? 8 : 12, marginTop: m ? 8 : 12 }}>
+            <div className="grid" style={{ gridTemplateColumns: `repeat(${gallery.length === 5 ? 5 : 4}, 1fr)`, gap: m ? 8 : 12, marginTop: m ? 8 : 12 }}>
               {gallery.map((g, i) => (
                 <button
                   key={g}
@@ -852,7 +830,6 @@ function SetupScreen() {
 
   return (
     <>
-      <BackToSpace />
       <div className={m ? "flex flex-col-reverse" : "flex items-center gap-8"} style={{ gap: m ? 8 : undefined, padding: m ? "4px 16px 14px" : "10px 40px 18px", fontSize: m ? 13 : 15 }}>
         <Display as="h1" size={m ? 48 : 76}>
           Build your setup.
@@ -986,7 +963,7 @@ function CartScreen() {
   const m = useCompact();
   return (
     <>
-      <BackToSpace right={<Breadcrumb items={["Shop", "Cart"]} />} />
+      <Trail items={["Shop", "Cart"]} />
       <div style={{ padding: m ? "8px 16px 0" : "18px 40px 0" }}>
         <Display as="h1" size={m ? 48 : 76}>
           Your cart.
@@ -1160,7 +1137,7 @@ function CheckoutScreen() {
 
   return (
     <>
-      <BackToSpace right={<Breadcrumb items={["Shop", "Cart", "Checkout"]} />} />
+      <Trail items={["Shop", "Cart", "Checkout"]} />
       <div style={{ padding: m ? "8px 16px 0" : "18px 40px 0" }}>
         <Display as="h1" size={m ? 48 : 76}>
           Checkout.
@@ -1273,7 +1250,9 @@ function ConfirmedScreen() {
 const PAGE_OUT_MS = 150;
 const PAGE_IN_MS = 380;
 
-export function StorePage({ compact = false }: { compact?: boolean }) {
+/** On the iMac's display by default; `compact` is the phone's layout, `wide` the display's own filling a computer's window. */
+export function StorePage({ compact = false, wide = false }: { compact?: boolean; wide?: boolean }) {
+  const own = compact || wide;
   const screen = useCheckout((s) => s.screen);
   const scroller = useRef<HTMLDivElement>(null);
   // Page transition: the current screen eases out, then the next one starts
@@ -1301,8 +1280,8 @@ export function StorePage({ compact = false }: { compact?: boolean }) {
       data-store-root
       style={{
         position: "relative",
-        width: compact ? "100%" : STORE_W,
-        height: compact ? "100%" : STORE_H,
+        width: own ? "100%" : STORE_W,
+        height: own ? "100%" : STORE_H,
         overflowY: "auto",
         overscrollBehavior: "contain",
         overflowX: "hidden",
@@ -1313,8 +1292,11 @@ export function StorePage({ compact = false }: { compact?: boolean }) {
       }}
     >
       <Compact.Provider value={compact}>
-      <Header />
-      <div key={shown} className={leaving ? "store-page store-page-out" : "store-page"}>
+      <Wide.Provider value={wide}>
+      <Side.Provider value={compact ? "16px" : wide ? `max(40px, calc(50% - ${WIDE / 2 - 40}px))` : "40px"}>
+        <Header />
+      </Side.Provider>
+      <div key={shown} className={leaving ? "store-page store-page-out" : "store-page"} style={wide ? { maxWidth: WIDE, margin: "0 auto" } : undefined}>
         {shown === "home" && <HomeScreen />}
         {shown === "product" && <ProductScreen />}
         {shown === "setup" && <SetupScreen />}
@@ -1322,6 +1304,7 @@ export function StorePage({ compact = false }: { compact?: boolean }) {
         {shown === "checkout" && <CheckoutScreen />}
         {shown === "confirmed" && <ConfirmedScreen />}
       </div>
+      </Wide.Provider>
       </Compact.Provider>
       <style>{`
         .store-page{animation:store-page-in ${PAGE_IN_MS}ms cubic-bezier(.2,.7,.2,1) both}
