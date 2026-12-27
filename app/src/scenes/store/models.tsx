@@ -1,5 +1,6 @@
 "use client";
 
+import { want } from "@/canvas/downloads";
 import "@/canvas/retryDownloads";
 import { useGLTF } from "@react-three/drei";
 import { displayFont, drawLogo, sansFont, whenBrandReady } from "@/scenes/store/brandCanvas";
@@ -193,6 +194,7 @@ function model(path: string, spec: ModelSpec) {
     );
   }
   useGLTF.preload(path);
+  want(path, () => useGLTF(path));
   return Model;
 }
 

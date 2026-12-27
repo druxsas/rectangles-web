@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { StorePage } from "@/components/store/StorePage";
 import { setMorphShell, useStoreMorph } from "@/components/store/storeMorph";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
@@ -20,20 +20,27 @@ import { useScroll } from "@/stores/scroll";
 
 const QUERY = "(max-width: 767px)";
 
-function subscribe(onChange: () => void) {
-  const mq = window.matchMedia(QUERY);
-  mq.addEventListener("change", onChange);
-  return () => mq.removeEventListener("change", onChange);
-}
-
-/** True on phone-width screens, where the store opens full screen instead of on the iMac. */
-export function useCompactStore() {
+function useMedia(query: string) {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const mq = window.matchMedia(query);
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    },
+    [query],
+  );
   return useSyncExternalStore(
     subscribe,
-    () => window.matchMedia(QUERY).matches,
+    () => window.matchMedia(query).matches,
     () => false,
   );
 }
+
+/** True on phone-width screens, where the store opens full screen instead of on the iMac. */
+export const useCompactStore = () => useMedia(QUERY);
+
+/** True where the iMac's own layout fits the window: without the 3D scene, computers get that one (FlatStore). */
+export const useWideStore = () => useMedia("(min-width: 1024px)");
 
 const SHOP = KEYFRAMES.findIndex((k) => k.id === "shop");
 /** Time standing in front of the iMac before the page is prepared, ms. */

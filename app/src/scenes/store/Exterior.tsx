@@ -1,10 +1,11 @@
 "use client";
 
+import { want } from "@/canvas/downloads";
 import "@/canvas/retryDownloads";
 import { Text } from "@react-three/drei";
 import { useTexture } from "@/scenes/store/useTexture";
 import { useFrame, useLoader } from "@react-three/fiber";
-import { useRef } from "react";
+import { Suspense, useRef } from "react";
 import { FileLoader, SRGBColorSpace, type Group, type Texture } from "three";
 import { FramedMark } from "@/scenes/store/FramedMark";
 import { doorOpenAmount } from "@/scenes/store/door";
@@ -28,6 +29,7 @@ import { OpenSign } from "@/scenes/store/OpenSign";
 const ANTON_TTF = "/fonts/Anton-Regular.ttf";
 const asBlob = (loader: { setResponseType(type: "blob"): unknown }) => void loader.setResponseType("blob");
 useLoader.preload(FileLoader, ANTON_TTF, asBlob);
+want(ANTON_TTF, () => useLoader(FileLoader, ANTON_TTF, asBlob));
 
 const fontUrls = new WeakMap<Blob, string>();
 /**
@@ -180,21 +182,24 @@ export function Exterior() {
 
       {/* Lettering on the building face, right of the storefront (lit, dimmed
           a touch so the bloom doesn't fill the letters) */}
-      {["SKATE", "MUSIC", "GAMES", "APPAREL"].map((w, i) => (
-        <Text
-          key={w}
-          position={[6.4, 2.75 - i * 0.34, FRONT_Z + 0.04]}
-          font={anton}
-          fontSize={0.3}
-          color="#d9d7d0"
-          letterSpacing={0.04}
-          anchorX="left"
-          anchorY="middle"
-          material-toneMapped={false}
-        >
-          {w}
-        </Text>
-      ))}
+      {/* The letters are cut out of the font after everything is up: they must not send the store back to the start (canvas/downloads.ts). */}
+      <Suspense fallback={null}>
+        {["SKATE", "MUSIC", "GAMES", "APPAREL"].map((w, i) => (
+          <Text
+            key={w}
+            position={[6.4, 2.75 - i * 0.34, FRONT_Z + 0.04]}
+            font={anton}
+            fontSize={0.3}
+            color="#d9d7d0"
+            letterSpacing={0.04}
+            anchorX="left"
+            anchorY="middle"
+            material-toneMapped={false}
+          >
+            {w}
+          </Text>
+        ))}
+      </Suspense>
 
       {/* Warm graze so the lettering reads as painted on the wall, not floating */}
       {high && <pointLight position={[7.1, 3.4, FRONT_Z + 0.9]} color="#ffbc7a" intensity={2.2} distance={4.5} decay={1.6} />}

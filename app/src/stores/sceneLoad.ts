@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
-/** Share of the bar given to downloads; the rest is preparing the GPU. */
-const DOWNLOAD_SHARE = 0.85;
+/** Share of the bar given to downloads; the rest is building the store and handing it to the GPU, the longer half on a phone. */
+const DOWNLOAD_SHARE = 0.6;
 
 type SceneLoadState = {
   /** 0–100. Never goes back, and only reaches 100 once the store is on screen. */
@@ -13,7 +13,7 @@ type SceneLoadState = {
   goFlat: () => void;
   /** Files loaded out of those known so far. */
   setDownloaded: (loaded: number, total: number) => void;
-  /** GPU preparation, 0–1 (canvas/SceneWarmup.tsx). */
+  /** Building and GPU preparation, 0–1 (canvas/SceneWarmup.tsx). */
   setWarm: (share: number) => void;
   setReady: () => void;
 };

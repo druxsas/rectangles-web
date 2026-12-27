@@ -136,3 +136,32 @@ test("does not insist on a file that is not there", async ({ page }) => {
   // The shop goes on without its 3D scene.
   await expect(page.locator("[data-flat]")).toBeVisible();
 });
+
+/**
+ * A piece that asks for its file only as it is built sends React back to the
+ * start of the store: with a few of those, phones sat at 85% while it was
+ * built over and over (canvas/downloads.ts).
+ */
+test("asks for every file before building the store", async ({ page }) => {
+  const errors = collectErrors(page);
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    const { pathname } = new URL(r.url());
+    // Not the logos: the iMac's display draws one by itself, later on.
+    if (/^\/(models|textures|fonts)\//.test(pathname)) asked.push(pathname);
+  });
+  // One file is kept waiting: the store cannot be built without it.
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route((u) => u.pathname === MODEL, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/");
+  await expect.poll(() => asked.includes(MODEL)).toBe(true);
+  await page.waitForTimeout(3000);
+  const early = new Set(asked);
+  release();
+  await expectStore(page, errors);
+  expect(asked.filter((path) => !early.has(path))).toEqual([]);
+});

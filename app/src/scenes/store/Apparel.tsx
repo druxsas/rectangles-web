@@ -1,5 +1,6 @@
 "use client";
 
+import { want } from "@/canvas/downloads";
 import "@/canvas/retryDownloads";
 import { useGLTF } from "@react-three/drei";
 import { useTexture } from "@/scenes/store/useTexture";
@@ -286,7 +287,9 @@ export function ApparelZone() {
   );
 }
 
-useGLTF.preload("/models/opt/tee.glb");
-useGLTF.preload("/models/opt/hoodie.glb");
+for (const path of ["/models/opt/tee.glb", "/models/opt/hoodie.glb"]) {
+  useGLTF.preload(path);
+  want(path, () => useGLTF(path));
+}
 useTexture.preload(DETAIL_URLS);
 useTexture.preload([...new Set(RACK.flat().flatMap((item) => frontUrls(item.collection, item.kind, item.color)))]);

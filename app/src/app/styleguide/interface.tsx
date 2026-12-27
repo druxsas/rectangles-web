@@ -218,9 +218,9 @@ export function InterfaceSections() {
           <Specimen name="Quantity" source="components/store/StorePage.tsx" surface="store">
             <Stepper />
           </Specimen>
-          <Specimen name="Collection tabs" source="components/store/StorePage.tsx" surface="store">
-            {["All", "Skate", "Music", "Games"].map((t, i) => (
-              <span key={t} style={{ fontFamily: "var(--font-sans)", fontSize: 17, fontWeight: i ? 500 : 700, paddingBottom: 6, margin: "0 8px", borderBottom: `4px solid ${i ? "transparent" : COBALT}` }}>
+          <Specimen name="Collection menu" source="components/store/StorePage.tsx" surface="store">
+            {["Shop", "Skate", "Music", "Games"].map((t, i) => (
+              <span key={t} style={{ fontFamily: "var(--font-sans)", fontSize: 17, fontWeight: 600, paddingBottom: 6, margin: "0 8px", borderBottom: `4px solid ${i ? "transparent" : COBALT}` }}>
                 {t}
               </span>
             ))}
@@ -244,7 +244,7 @@ export function InterfaceSections() {
               </div>
             </div>
           </Specimen>
-          <Specimen name="Phone bar" source="components/store/StorePage.tsx" surface="store">
+          <Specimen name="Store bar" source="components/store/StorePage.tsx" surface="store">
             <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", maxWidth: 300, height: 48, padding: "0 16px", background: INK, color: "#fff", fontFamily: "var(--font-sans)", fontWeight: 600, fontSize: 15 }}>
               <span>← Back to the space</span>
               <span>Cart (2)</span>

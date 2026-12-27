@@ -38,4 +38,12 @@ test("searching on the iMac keeps the page on its display", async ({ page }) => 
   await field.press("Escape");
   await expect(field).toHaveCount(0);
   await expect(open).toBeVisible();
+
+  // The bar stays in reach however far down the page is, and leads back to the shop floor.
+  await page.locator("[data-store-root]").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(page.getByRole("button", { name: /^Cart \(\d+\)$/ })).toBeInViewport();
+  const back = page.getByRole("button", { name: /Back to the space/ });
+  await expect(back).toBeInViewport();
+  await back.click();
+  await expect(page.locator("[data-store-root]")).toHaveCount(0, { timeout: 10_000 });
 });

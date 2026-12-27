@@ -1,5 +1,6 @@
 "use client";
 
+import { want } from "@/canvas/downloads";
 import "@/canvas/retryDownloads";
 import { useLoader } from "@react-three/fiber";
 import { useLayoutEffect } from "react";
@@ -15,8 +16,11 @@ import { TextureLoader, type Texture } from "three";
  */
 export function useTexture(input: string, configure?: (t: Texture | Texture[]) => void): Texture;
 export function useTexture(input: string[], configure?: (t: Texture | Texture[]) => void): Texture[];
-export function useTexture(input: string | string[], configure?: (t: Texture | Texture[]) => void) {
-  const textures = useLoader(TextureLoader, input as string) as Texture | Texture[];
+export function useTexture(input: string | string[], configure?: (t: Texture | Texture[]) => void): Texture | Texture[] {
+  // One by one, never as a group: a group is another entry in the loader's
+  // cache, so the same picture asked for in two ways came twice.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- useLoader only reads that cache
+  const textures = Array.isArray(input) ? input.map((url) => useLoader(TextureLoader, url)) : useLoader(TextureLoader, input);
   const key = Array.isArray(input) ? input.join("|") : input;
   useLayoutEffect(() => {
     configure?.(textures);
@@ -26,5 +30,10 @@ export function useTexture(input: string | string[], configure?: (t: Texture | T
   return textures;
 }
 
-/** Starts the download with the page, instead of when the component first renders. */
-useTexture.preload = (url: string | string[]) => useLoader.preload(TextureLoader, url as string);
+/** Starts the download with the page, and has the store wait for it before it is built (canvas/downloads.ts). Every picture on show from the start needs it. */
+useTexture.preload = (input: string | string[]) => {
+  for (const url of Array.isArray(input) ? input : [input]) {
+    useLoader.preload(TextureLoader, url);
+    want(url, () => useLoader(TextureLoader, url));
+  }
+};

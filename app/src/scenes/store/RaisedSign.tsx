@@ -1,5 +1,6 @@
 "use client";
 
+import { want } from "@/canvas/downloads";
 import "@/canvas/retryDownloads";
 import { useLoader } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
@@ -181,3 +182,4 @@ export function RaisedSign({
 }
 
 useLoader.preload(SVGLoader, logoSrc("framed", "white", "svg"));
+want("sign", () => useLoader(SVGLoader, logoSrc("framed", "white", "svg")));
