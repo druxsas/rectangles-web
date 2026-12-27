@@ -1,6 +1,7 @@
 import { useGLTF } from "@react-three/drei";
 import { DefaultLoadingManager, FileLoader, ImageLoader } from "three";
-import { assetUrl } from "@/canvas/assetUrl";
+import { assetUrl, phoneUrl } from "@/canvas/assetUrl";
+import { detectTier } from "@/canvas/quality";
 
 /**
  * Every model, texture and SVG of the store is downloaded by one of these two
@@ -9,8 +10,8 @@ import { assetUrl } from "@/canvas/assetUrl";
  * with a weak signal, that is a matter of time. Here a failed download is
  * asked for again before anyone hears about it.
  *
- * It also says where from: versioned addresses the browser can keep
- * (canvas/assetUrl.ts), and the Draco decoder from this site instead of
+ * It also says where from: versioned addresses the browser can keep and, on
+ * phones, smaller pictures (canvas/assetUrl.ts), and the Draco decoder from this site instead of
  * Google's servers (public/draco, copied from three/examples/jsm/libs/draco/gltf:
  * copy it again when three is updated).
  *
@@ -59,7 +60,9 @@ function withRetry(loader: { prototype: object }) {
   proto.load = retrying;
 }
 
-DefaultLoadingManager.setURLModifier(assetUrl);
+// Decided once, before the first download.
+const phone = typeof window !== "undefined" && detectTier() === "low";
+DefaultLoadingManager.setURLModifier((url) => assetUrl(phone ? phoneUrl(url) : url));
 useGLTF.setDecoderPath("/draco/");
 
 withRetry(FileLoader);

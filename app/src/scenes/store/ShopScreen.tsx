@@ -205,26 +205,36 @@ export function useShopScreenTexture() {
   const built = useDeckViewer(mySetup);
 
   const { texture, ctx } = useMemo(() => {
+    // Kept in plain memory (willReadFrequently), not on the graphics card: an
+    // iPhone short of it empties such canvases, and the screen came out black.
     const canvas = document.createElement("canvas");
     canvas.width = W;
     canvas.height = H;
     const t = new CanvasTexture(canvas);
     t.colorSpace = SRGBColorSpace;
     t.anisotropy = 8;
-    return { texture: t, ctx: canvas.getContext("2d")! };
+    return { texture: t, ctx: canvas.getContext("2d", { willReadFrequently: true })! };
   }, []);
 
   useEffect(() => {
     let alive = true;
-    const sources: [string, string][] = [["hero", "/shop/hero.webp"], ["logo", "/logo/horizontal-black.png"], ...FEATURED.map((p) => [p.id, p.image ?? ""] as [string, string])];
+    const sources: [string, string][] = [["hero", "/shop/hero-1200.webp"], ["logo", "/logo/horizontal-black.png"], ...FEATURED.map((p) => [p.id, p.image ?? ""] as [string, string])];
     if (built) setupLayers(setupOf(built.graphic, built)).forEach((src, i) => sources.push([`setup${i}`, src]));
-    Promise.all([
-      Promise.all(sources.map(([k, src]) => // One picture that will not come leaves its own gap, not a black screen.
-        loadImage(src).then((img) => [[k, img] as const], () => []))),
-      loadFaces(),
-    ]).then(([loaded]) => {
-      if (alive) repaint(texture, ctx, cartCount, Object.fromEntries(loaded.flat()));
-    });
+    // The page at once, and each picture as it comes: one that is late or
+    // lost leaves its own gap, not a black screen.
+    const here: Record<string, HTMLImageElement> = {};
+    let queued = false;
+    const paint = () => {
+      if (queued || !alive) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (alive) repaint(texture, ctx, cartCount, here);
+      });
+    };
+    paint();
+    for (const [k, src] of sources) loadImage(src).then((img) => { here[k] = img; paint(); }, () => {});
+    loadFaces().then(paint);
     return () => {
       alive = false;
     };

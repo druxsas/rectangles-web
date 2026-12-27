@@ -17,7 +17,9 @@ import {
   TextureLoader,
   Vector2,
 } from "three";
+import { wholeUrl } from "@/canvas/assetUrl";
 import { isInside } from "@/canvas/lookAround";
+import { useQuality } from "@/canvas/quality";
 import { BackHalo } from "@/scenes/store/BackHalo";
 import { PERF_PER_METRE, perforatedTexture } from "@/scenes/store/perforated";
 import { busy, useDisplayMotion } from "@/scenes/store/WallDeck";
@@ -101,8 +103,33 @@ const frontUrls = (collection: GarmentCollection, kind: GarmentKind, color: Garm
   `/textures/apparel/${collection}-${kind}-${slug(color)}-front.webp`,
   `/textures/apparel/${kind}-hanger.webp`,
 ];
-function useFabric(collection: GarmentCollection, kind: GarmentKind, color: GarmentColor, withBack: boolean) {
-  const [front, wood] = useTexture(frontUrls(collection, kind, color), configureFabric);
+/** On a phone the wall's prints are small copies: the one on display gets the whole picture, given back when it goes home. */
+function useWhole(url: string, on: boolean) {
+  const [whole, setWhole] = useState<{ url: string; texture: Texture } | null>(null);
+  const needed = useQuality((q) => q.tier) === "low" && on;
+  useEffect(() => {
+    if (!needed) return;
+    let live = true;
+    let mine: Texture | null = null;
+    new TextureLoader().load(wholeUrl(url), (texture) => {
+      if (!live) return texture.dispose();
+      configureFabric(texture);
+      mine = texture;
+      setWhole({ url, texture });
+    });
+    return () => {
+      live = false;
+      setWhole(null);
+      mine?.dispose();
+    };
+  }, [needed, url]);
+  return needed && whole?.url === url ? whole.texture : null;
+}
+
+function useFabric(collection: GarmentCollection, kind: GarmentKind, color: GarmentColor, withBack: boolean, onDisplay: boolean) {
+  const urls = frontUrls(collection, kind, color);
+  const [print, wood] = useTexture(urls, configureFabric);
+  const front = useWhole(urls[0], onDisplay) ?? print;
   const [relief, label] = useTexture(DETAIL_URLS, configureDetail);
   const backUrl = `/textures/apparel/${collection}-${kind}-${slug(color)}-back.webp`;
   // The back print that has arrived, with the address it came from: a
@@ -169,7 +196,7 @@ function Garment({ item, home }: { item: RackItem; home: [number, number, number
   const { scene } = useGLTF(`/models/opt/${item.kind}.glb`);
   // Under the pointer once, or opened: from then on it has its back print.
   const [wanted, setWanted] = useState(false);
-  const fabric = useFabric(item.collection, item.kind, chosen, wanted || selected);
+  const fabric = useFabric(item.collection, item.kind, chosen, wanted || selected, selected);
   const model = useMemo(() => {
     const copy = scene.clone(true);
     copy.traverse((o) => {

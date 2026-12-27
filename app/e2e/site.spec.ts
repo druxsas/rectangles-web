@@ -228,7 +228,7 @@ test.describe("without WebGL", () => {
       await expect(store.getByRole("button", { name: `View ${name}` })).toBeVisible();
     for (const c of ["arcade", "vinyl", "street"])
       for (const kind of ["tee", "hoodie"])
-        for (const file of ["card", "main", "main-2", "main-3", "main-4"]) expect((await request.get(`/shop/p/${c}-${kind}-${file}.jpg`)).ok()).toBe(true);
+        for (const file of ["card", "main", "main-2", "main-3", "main-4", "main-1200", "main-thumb", "main-2-1200", "main-2-thumb"]) expect((await request.get(`/shop/p/${c}-${kind}-${file}.webp`)).ok()).toBe(true);
   });
 
   test("an order that fails says so and keeps the cart", async ({ page }) => {
