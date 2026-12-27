@@ -6,7 +6,7 @@ photograph (floor, light, shadows, grain) with another colour or another print.
 Reads and writes /Images/Shop/<product>/main[ N].png; scripts/optimize-shop.mjs
 takes them from there. A real photo saved under the same name replaces one.
 
-Usage: python3 scripts/shop_photos.py [trucks|wheels|decks|hoodies|tees|floor ...]
+Usage: python3 scripts/shop_photos.py [trucks|wheels|decks|hoodies|tees|desktop-tee|record|floor ...]
 Needs numpy, scipy and opencv-python-headless.
 """
 import os
@@ -323,6 +323,10 @@ LINES = [("arcade", "games", 17), ("vinyl", "music", 19), ("street", "skate", 21
 """Name, folder of its prints, number of its tee in /Images/Shop (the hoodie is the next one)."""
 
 
+TEES = LINES + [("desktop", "Desktop-Culture", 23)]
+"""The Desktop Culture hoodie has photos of its own (13)."""
+
+
 def stroke(points, width):
     m = np.zeros((H, W), np.uint8)
     cv2.polylines(m, [np.round(np.array(points, np.float64) * 16).astype(np.int32)], False, 255, width, cv2.LINE_AA, 4)
@@ -562,8 +566,8 @@ def carried(im, hole, cloth_mask):
     return np.where((weight > 1e-9)[..., None], got, bridge(im, hole))
 
 
-def tees():
-    small = read(os.path.join(HERE, "..", "public", "shop", "tee-main.jpg"))
+def tees(only=None):
+    small = read(os.path.join(SHOP, "23-desktop-culture-tee", "mockup.jpg"))
     raw = np.clip(cv2.resize(small, (W, H), interpolation=cv2.INTER_LANCZOS4), 0, 1)
     mask = garment_mask(raw, 0.40)
     photo = lin(raw)
@@ -623,7 +627,9 @@ def tees():
     back = back * (1 + (form - 1) * np.maximum(close, ring))[..., None]
 
     label = polygon([(856, 91), (912, 91), (913, 139), (900, 143), (857, 141)], 0.8)
-    for line_name, prints, number in LINES:
+    for line_name, prints, number in TEES:
+        if only and line_name != only:
+            continue
         for n, (name, side) in enumerate([("white", "front"), ("white", "back"), ("black", "front"), ("black", "back")], 1):
             light = front if side == "front" else back
             plain = np.median(light[200:250, 700:1050].reshape(-1, 3), axis=0)
@@ -645,6 +651,49 @@ def tees():
             save(f"{number}-{line_name}-culture-tee", n, printed_on(im, shade, art, *place, name == "black"))
 
 
+# ---------------------------------------------------------------- records
+def record():
+    """Sessions Vol. 01: the photo of Vol. 02 with its own sleeve and label (scripts/music-art.js)."""
+    raw = read(os.path.join(SHOP, "05-sessions-vol-02", "main.png"))
+    photo = lin(raw)
+    music = os.path.join(HERE, "..", "public", "textures", "music")
+    gy, gx = np.mgrid[0:H, 0:W].astype(np.float32)
+
+    def paper_light(where):
+        """The lamp's light across the bare paper, and the paper's own grain where there is some to read."""
+        ys, xs = np.nonzero(where)
+        terms = lambda x, y: np.stack([np.ones_like(x), x, y, x * y, x * x, y * y], -1)
+        fit = np.linalg.lstsq(terms(xs / W, ys / H), photo[ys, xs], rcond=None)[0]
+        return np.einsum("hwk,kc->hwc", terms(gx / W, gy / H), fit).astype(np.float32)
+
+    def laid(name, quad):
+        art = lin(read(os.path.join(music, name + ".webp")))
+        h, w = art.shape[:2]
+        return warp(art, cv2.getPerspectiveTransform(np.float32([(0, 0), (w, 0), (w, h), (0, h)]), np.float32(quad)))
+
+    rng = np.random.default_rng(9)
+    grain = cv2.GaussianBlur(rng.normal(0, 1, (H, W)).astype(np.float32), (0, 0), 0.8)[..., None]
+    bright = cv2.erode((cv2.GaussianBlur(raw, (0, 0), 1)[..., 1] > 0.66).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    out = photo
+    sleeve = [(323, 126), (1061, 126), (1061, 894), (323, 894)]
+    # The board's worn rim is the photo's, but where the old print ran onto it.
+    rim = cv2.GaussianBlur(polygon([(329, 132), (1056, 132), (1056, 889), (329, 889)], 0.5), (0, 0), 1.6)
+    rim = np.maximum(rim, polygon([(900, 126.5), (1060.5, 126.5), (1060.5, 893), (362, 893), (362, 870), (900, 870)], 0.8))
+    disc = ellipse(1130, 517, 115, 128.5) * (gx > 1064.5)
+    for name, quad, mask, where in [
+        ("sessions-01", sleeve, rim, bright & (gx > 335) & (gx < 780) & (gy > 135) & (gy < 700)),
+        ("label-01", [(1130 - 130, 517 - 130), (1130 + 130, 517 - 130), (1130 + 130, 517 + 130), (1130 - 130, 517 + 130)], disc, bright & (gx > 1068) & (disc > 0.99)),
+    ]:
+        art = laid(name, quad)
+        paper = np.percentile(art[mask > 0.99], 90, axis=0)
+        light = paper_light(where)
+        ink = art / paper
+        # Black ink on card still gives a little light back.
+        lit = light * np.clip(ink, 0, 1.05) + 0.006 * (1 - np.clip(ink, 0, 1))
+        out = mix(out, lit * (1 + grain * 0.022), mask)
+    save("24-sessions-vol-01", 1, out)
+
+
 def floor():
     """The same ground with nothing on it, under the setups of components/store/SetupPicture."""
     folder = os.path.join(SHOP, "13-desktop-culture-hoodie")
@@ -653,7 +702,7 @@ def floor():
     cv2.imwrite(os.path.join(HERE, "..", "public", "shop", "setup", "backdrop.jpg"), (srgb(small) * 255 + 0.5).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 84])
 
 
-MAKE = {"trucks": trucks, "wheels": wheels, "decks": decks, "hoodies": hoodies, "tees": tees, "floor": floor}
+MAKE = {"trucks": trucks, "wheels": wheels, "decks": decks, "hoodies": hoodies, "tees": tees, "desktop-tee": lambda: tees("desktop"), "record": record, "floor": floor}
 if __name__ == "__main__":
     for name in sys.argv[1:] or MAKE:
         MAKE[name]()

@@ -80,7 +80,7 @@ test("recovers when the 3D lettering's font is cut off", async ({ page }) => {
 test("recovers when the logos and the iMac's pictures are cut off", async ({ page }) => {
   const errors = collectErrors(page);
   const logo = await failFirst(page, "/logo/framed-black.png", 1);
-  const picture = await failFirst(page, "/shop/card-tee.jpg", 1);
+  const picture = await failFirst(page, "/shop/p/desktop-tee-card.webp", 1);
   await page.goto("/");
   await expectStore(page, errors);
   expect(logo.attempts).toBeGreaterThanOrEqual(2);

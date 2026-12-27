@@ -9,6 +9,9 @@ import { Downloaded } from "@/canvas/downloads";
 import { detectTier, useQuality } from "@/canvas/quality";
 import { SceneWarmup } from "@/canvas/SceneWarmup";
 import { FlatStore } from "@/components/store/FlatStore";
+import { useCompactStore } from "@/components/store/MobileStore";
+import { useStoreMorph } from "@/components/store/storeMorph";
+import { useCheckout } from "@/stores/checkout";
 import { SceneSkeleton } from "@/components/scene-skeleton";
 import { KEYFRAMES } from "@/scenes/store/keyframes";
 import { Store } from "@/scenes/store/Store";
@@ -99,8 +102,16 @@ export function SceneCanvas() {
   const tier = useQuality((s) => s.tier);
   const dpr = useQuality((s) => s.dpr);
   const high = tier === "high";
-  // A game filling a phone's screen hides the store: nothing to draw, battery saved.
-  const covered = useArcade((s) => s.fullscreen);
+  // A game filling a phone's screen, or the online store open on it, hides
+  // the shop: nothing to draw, battery and memory saved.
+  const playing = useArcade((s) => s.fullscreen);
+  const compact = useCompactStore();
+  // Asked only on phones: drawing this component again puts the canvas back to
+  // its full resolution at once, which empties it. On a computer the shop is
+  // in sight around the iMac, and went black as the camera arrived.
+  const inStore = useStoreMorph((s) => compact && s.arrived);
+  const storeOpen = useCheckout((s) => compact && s.isOpen);
+  const covered = playing || (inStore && storeOpen);
   // Nothing is drawn until the shaders and textures are on the GPU.
   const [warm, setWarm] = useState(false);
   const onWarm = useCallback(() => setWarm(true), []);

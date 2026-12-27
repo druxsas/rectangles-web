@@ -473,6 +473,7 @@ export function CameraRig() {
 
   const setDpr = useThree((s) => s.setDpr);
   const canvas = useThree((s) => s.gl.domElement);
+  const phone = useQuality((s) => s.tier) === "low";
   const fullDpr = useQuality((s) => Math.min(s.dpr, typeof window === "undefined" ? 1 : window.devicePixelRatio));
 
   useFrame((_, dt) => {
@@ -491,7 +492,9 @@ export function CameraRig() {
     r.lastLook.copy(outLook);
     const now = performance.now();
     if (moved) r.stillSince = now;
-    const wantLow = now - r.stillSince < SETTLE_MS;
+    // Not on phones: each change makes every buffer again, at both sizes for a
+    // moment, and Safari closed the page as the camera set off or arrived.
+    const wantLow = !phone && now - r.stillSince < SETTLE_MS;
     if (wantLow !== r.lowRes) {
       r.lowRes = wantLow;
       setDpr(wantLow ? Math.max(MOTION_MIN_DPR, fullDpr * MOTION_SCALE) : fullDpr);

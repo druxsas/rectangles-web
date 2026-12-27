@@ -1,5 +1,6 @@
 "use client";
 
+import { photoSet, thumb } from "@/lib/photo";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import { scrollToSection } from "@/components/smooth-scroll";
@@ -79,7 +80,7 @@ function ProductImage({ p, src, ratio, width = "100%", scale = 1, alt = "" }: { 
   const image = src ?? p.image;
   if (image) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={image} alt={alt} style={{ width, aspectRatio: ratio, objectFit: "cover", display: "block" }} />;
+    return <img {...photoSet(image)} src={image} alt={alt} style={{ width, aspectRatio: ratio, objectFit: "cover", display: "block" }} />;
   }
   return (
     <div
@@ -593,7 +594,7 @@ function ProductScreen() {
                   style={{ outline: i === shot ? `3px solid ${C.cobalt}` : "none", outlineOffset: -3 }}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={g} alt="" style={{ width: "100%", aspectRatio: "208 / 142", objectFit: "cover", display: "block" }} />
+                  <img src={thumb(g)} alt="" style={{ width: "100%", aspectRatio: "208 / 142", objectFit: "cover", display: "block" }} />
                 </button>
               ))}
             </div>
@@ -629,7 +630,7 @@ function ProductScreen() {
                       style={{ outline: color === c.id ? `3px solid ${C.cobalt}` : "none", outlineOffset: -3 }}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={gallery[p.colorShots![c.id]]} alt="" style={{ width: "100%", aspectRatio: "3 / 2", objectFit: "cover", display: "block" }} />
+                      <img src={thumb(gallery[p.colorShots![c.id]])} alt="" style={{ width: "100%", aspectRatio: "3 / 2", objectFit: "cover", display: "block" }} />
                     </button>
                   ))}
                 </div>
@@ -731,9 +732,9 @@ function ProductScreen() {
             <Display size={m ? 36 : 52}>Details that matter</Display>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/shop/tee-detail-1.jpg" alt="" style={{ width: "100%", height: 110, objectFit: "cover" }} />
+          <img src="/shop/tee-detail-1.webp" alt="" style={{ width: "100%", height: 110, objectFit: "cover" }} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/shop/tee-detail-2.jpg" alt="" style={{ width: "100%", height: 110, objectFit: "cover" }} />
+          <img src="/shop/tee-detail-2.webp" alt="" style={{ width: "100%", height: 110, objectFit: "cover" }} />
         </div>
       )}
       <Mantra text={p.collection === "retro" ? "Old hardware. New connections." : "Play. Listen. Ride. Repeat."} />
@@ -886,7 +887,7 @@ function SetupScreen() {
                   style={{ border: `2px solid ${setup.graphic === g ? C.cobalt : "transparent"}`, borderRadius: 4, background: "#34363a", overflow: "hidden" }}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/shop/setup/graphic/deck/${g}.webp`} alt="" style={{ width: "100%", aspectRatio: "2.4", objectFit: "cover", display: "block" }} />
+                  <img src={`/shop/setup/graphic/deck/thumb/${g}.webp`} alt="" style={{ width: "100%", aspectRatio: "2.4", objectFit: "cover", display: "block" }} />
                 </button>
               ))}
             </div>

@@ -39,6 +39,8 @@ export function scrollToSection(index: number) {
   }
   const from = useScroll.getState().stop;
   const to = Math.min(index, last);
+  // Before setting off: if the phone closes the page on the way, it opens again where they were going.
+  writeAddress(to);
   // Jumps of more than one stop fly straight to the target (no detour
   // through the stops in between); duration follows the real distance.
   const direct = Math.abs(to - from) > 1.05;
@@ -68,6 +70,14 @@ function linkedStop() {
   return KEYFRAMES.findIndex((k) => k.id === id && !HIDDEN_IN_MENU.has(id));
 }
 
+/** Puts a stop's address in the bar. */
+function writeAddress(stop: number) {
+  if (window.location.pathname !== "/") return;
+  const { id } = KEYFRAMES[stop];
+  const hash = id === KEYFRAMES[0].id || HIDDEN_IN_MENU.has(id) ? "" : `#${id}`;
+  if (hash !== window.location.hash) window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
+}
+
 /**
  * Every section has its own address, to share it. The page opens at the one
  * in the link, and the address follows the walk once it settles (replaced,
@@ -83,9 +93,7 @@ function linkSections() {
   let timer = 0;
   const write = () => {
     if (window.location.pathname !== "/" || useTravel.getState().active) return;
-    const { id } = KEYFRAMES[Math.round(useScroll.getState().stop)];
-    const hash = id === KEYFRAMES[0].id || HIDDEN_IN_MENU.has(id) ? "" : `#${id}`;
-    if (hash !== window.location.hash) window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
+    writeAddress(Math.round(useScroll.getState().stop));
   };
   const off = useScroll.subscribe(() => {
     window.clearTimeout(timer);

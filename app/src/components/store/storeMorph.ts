@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { MathUtils } from "three";
+import { useQuality } from "@/canvas/quality";
 
 /**
  * The way into the iMac, shared by both layouts.
@@ -11,6 +12,8 @@ import { MathUtils } from "three";
  *   - desktop: the page comes into focus on the display (scenes/store/ImacStore);
  *   - phones: the camera goes on until the display covers the screen, and the
  *     one-column page (MobileStore) comes into focus in place, full screen.
+ * On phones it is a plain fade: two blurs the size of the screen, on top of
+ * the scene, are memory an iPhone may not have (Safari closes the page).
  * Closing plays it backwards. canvas/CameraRig.tsx drives it every frame.
  */
 
@@ -29,6 +32,7 @@ const PAGE_BLUR = 8;
  */
 const PREVIEW_LEVEL = 0.84;
 const { smoothstep } = MathUtils;
+const plain = () => useQuality.getState().tier === "low";
 
 /** `active`: on the way in or out, or in the store. `arrived`: in the store. */
 export const useStoreMorph = create<{ active: boolean; arrived: boolean }>(() => ({ active: false, arrived: false }));
@@ -66,11 +70,12 @@ export function applyStorePage(progress: number) {
     shell.style.opacity = String(Math.max(0.001, smoothstep(progress, 0.58, 0.78)));
     shell.style.pointerEvents = "none";
     shell.style.filter =
-      progress < 0.55 ? "" : onDisplay ? `${blur} brightness(${MathUtils.lerp(PREVIEW_LEVEL, 1, focus).toFixed(3)})` : blur;
+      progress < 0.55 || (plain() && !onDisplay) ? "" : onDisplay ? `${blur} brightness(${MathUtils.lerp(PREVIEW_LEVEL, 1, focus).toFixed(3)})` : blur;
   }
 }
 
 /** Blur on the 3D scene, px: up as the camera gathers speed, gone as it arrives. */
 export function sceneBlur(progress: number) {
+  if (plain()) return 0;
   return SCENE_BLUR * smoothstep(progress, 0.28, 0.58) * (1 - smoothstep(progress, 0.72, 1));
 }

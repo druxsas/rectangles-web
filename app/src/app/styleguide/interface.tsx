@@ -234,7 +234,7 @@ export function InterfaceSections() {
                 {["01", "02"].map((n, i) => (
                   <div key={n} style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 12px", background: i ? undefined : "#e9e8e3", boxShadow: i ? undefined : `inset 3px 0 0 ${COBALT}` }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={i ? "/shop/p/sessions-02-card.jpg" : "/shop/card-sessions.jpg"} alt="" loading="lazy" style={{ width: 54, height: 34, objectFit: "cover" }} />
+                    <img src={i ? "/shop/p/sessions-02-card.webp" : "/shop/p/sessions-01-card.webp"} alt="" loading="lazy" style={{ width: 54, height: 34, objectFit: "cover" }} />
                     <span style={{ flex: 1, fontSize: 15 }}>
                       Ses<strong>sions — Vol. {n}</strong>
                     </span>
@@ -253,7 +253,7 @@ export function InterfaceSections() {
           <Specimen name="Product card" source="components/store/StorePage.tsx" surface="store">
             <div style={{ width: 220, background: "#fbfbf9", border: "1px solid #d6d8d5", textAlign: "left" }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/shop/card-sessions.jpg" alt="" loading="lazy" style={{ width: "100%", aspectRatio: "356 / 223", objectFit: "cover", display: "block" }} />
+              <img src="/shop/p/sessions-01-card.webp" alt="" loading="lazy" style={{ width: "100%", aspectRatio: "356 / 223", objectFit: "cover", display: "block" }} />
               <div style={{ padding: "10px 12px 12px", fontFamily: "var(--font-sans)" }}>
                 <p style={{ fontWeight: 600, fontSize: 15, margin: 0 }}>Sessions — Vol. 01</p>
                 <p style={{ fontWeight: 700, fontSize: 20, margin: "2px 0 8px" }}>$25</p>

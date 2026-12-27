@@ -47,10 +47,17 @@ export type Product = {
 
 /** The finishes of the custom setups, sold by themselves too: one photo each, in the same order (scripts/optimize-shop.mjs). */
 const finishes = (id: string, list: Finish[]) => ({
-  image: `/shop/p/${id}-card.jpg`,
-  gallery: list.map((_, i) => `/shop/p/${id}-main${i ? `-${i + 1}` : ""}.jpg`),
+  image: `/shop/p/${id}-card.webp`,
+  gallery: list.map((_, i) => `/shop/p/${id}-main${i ? `-${i + 1}` : ""}.webp`),
   colors: list.map((f) => ({ id: f.id, label: f.label, swatch: SWATCH[f.id] ?? f.color })),
   colorShots: Object.fromEntries(list.map((f, i) => [f.id, i])),
+});
+
+/** Front and back, off-white then black. */
+const garmentPhotos = (id: string) => ({
+  image: `/shop/p/${id}-card.webp`,
+  gallery: ["", "-2", "-3", "-4"].map((n) => `/shop/p/${id}-main${n}.webp`),
+  colorShots: { "off-white": 0, black: 2 },
 });
 
 export const PRODUCTS: Product[] = [
@@ -76,7 +83,8 @@ export const PRODUCTS: Product[] = [
     price: 25,
     tagline: '12" vinyl. 180 g. Limited pressing. Music for a brighter tomorrow.',
     details: ['12" / 180 g', "Limited pressing of 500", "Includes digital download", "Sleeve by Rectangle's studio"],
-    image: "/shop/card-sessions.jpg",
+    image: "/shop/p/sessions-01-card.webp",
+    gallery: ["/shop/p/sessions-01-main.webp"],
     accent: "#0b0b0b",
   },
   {
@@ -100,8 +108,7 @@ export const PRODUCTS: Product[] = [
     price: 35,
     tagline: "Old hardware. New connections. A soft cotton tee for people who grew up clicking.",
     details: ["100% ring-spun cotton, 220 gsm", "Relaxed fit, true to size", "Front block logo, back technical drawing"],
-    image: "/shop/card-tee.jpg",
-    gallery: ["/shop/tee-main.jpg", "/shop/tee-thumb-2.jpg", "/shop/tee-thumb-3.jpg", "/shop/tee-thumb-4.jpg"],
+    ...garmentPhotos("desktop-tee"),
     colors: [
       { id: "off-white", label: "Off-white", swatch: "#ece8df" },
       { id: "black", label: "Black", swatch: "#111214" },
@@ -142,8 +149,8 @@ export const PRODUCTS: Product[] = [
     price: 25,
     tagline: "12\" vinyl. 180 g. The late-night side of the shop playlist.",
     details: ["12\" / 180 g", "Limited pressing of 500", "Includes digital download", "Sleeve by Rectangle's studio"],
-    image: "/shop/p/sessions-02-card.jpg",
-    gallery: ["/shop/p/sessions-02-main.jpg"],
+    image: "/shop/p/sessions-02-card.webp",
+    gallery: ["/shop/p/sessions-02-main.webp"],
     accent: "#101216",
   },
   {
@@ -155,8 +162,8 @@ export const PRODUCTS: Product[] = [
     price: 18,
     tagline: "The felt mat between your turntable's platter and the record. One per platter.",
     details: ["12\" felt, 2 mm", "Screen-printed", "Sold individually"],
-    image: "/shop/p/framed-slipmat-card.jpg",
-    gallery: ["/shop/p/framed-slipmat-main.jpg"],
+    image: "/shop/p/framed-slipmat-card.webp",
+    gallery: ["/shop/p/framed-slipmat-main.webp"],
     accent: "#1a1a1c",
   },
   {
@@ -168,8 +175,8 @@ export const PRODUCTS: Product[] = [
     price: 38,
     tagline: "A two-button pad that feels like the one you grew up with. Works over USB-C.",
     details: ["USB-C, 1.8 m cable", "D-pad + 2 face buttons + 2 shoulder", "Works with PC, Mac and handhelds"],
-    image: "/shop/p/ivory-pad-card.jpg",
-    gallery: ["/shop/p/ivory-pad-main.jpg"],
+    image: "/shop/p/ivory-pad-card.webp",
+    gallery: ["/shop/p/ivory-pad-main.webp"],
     accent: "#23252a",
   },
   {
@@ -181,8 +188,8 @@ export const PRODUCTS: Product[] = [
     price: 20,
     tagline: "The Night Shift box art, big enough to read the small print.",
     details: ["50 × 70 cm", "170 gsm uncoated paper", "Shipped rolled"],
-    image: "/shop/p/night-shift-poster-card.jpg",
-    gallery: ["/shop/p/night-shift-poster-main.jpg"],
+    image: "/shop/p/night-shift-poster-card.webp",
+    gallery: ["/shop/p/night-shift-poster-main.webp"],
     accent: "#14171c",
   },
   {
@@ -199,8 +206,8 @@ export const PRODUCTS: Product[] = [
       { id: "off-white", label: "Off-white", swatch: "#ece8df" },
     ],
     sizes: ["S", "M", "L", "XL"],
-    image: "/shop/p/desktop-hoodie-card.jpg",
-    gallery: ["/shop/p/desktop-hoodie-main.jpg", "/shop/p/desktop-hoodie-main-2.jpg"],
+    image: "/shop/p/desktop-hoodie-card.webp",
+    gallery: ["/shop/p/desktop-hoodie-main.webp", "/shop/p/desktop-hoodie-main-2.webp"],
     colorShots: { black: 0, "off-white": 1 },
     accent: "#1c2740",
   },
@@ -213,8 +220,8 @@ export const PRODUCTS: Product[] = [
     price: 8,
     tagline: "Six die-cut stickers for laptops, decks and beige boxes.",
     details: ["6 die-cut vinyl stickers", "Weatherproof", "Matte finish"],
-    image: "/shop/p/old-hardware-stickers-card.jpg",
-    gallery: ["/shop/p/old-hardware-stickers-main.jpg"],
+    image: "/shop/p/old-hardware-stickers-card.webp",
+    gallery: ["/shop/p/old-hardware-stickers-main.webp"],
     accent: "#20262e",
   },
   {
@@ -238,8 +245,8 @@ export const PRODUCTS: Product[] = [
     price: 8,
     tagline: "One sheet of coarse black grip with a die-cut frame.",
     details: ["9\" × 33\" sheet", "Die-cut framed mark", "Bubble-free perforation"],
-    image: "/shop/p/classic-grip-card.jpg",
-    gallery: ["/shop/p/classic-grip-main.jpg"],
+    image: "/shop/p/classic-grip-card.webp",
+    gallery: ["/shop/p/classic-grip-main.webp"],
     accent: "#121314",
   },
   {
@@ -251,8 +258,8 @@ export const PRODUCTS: Product[] = [
     price: 32,
     tagline: "Fresh needle, fewer excuses. Fits the turntables we sell in the shop.",
     details: ["Elliptical diamond tip", "Tracking force 1.5–2.5 g", "Fits standard half-inch mounts"],
-    image: "/shop/p/needle-stylus-card.jpg",
-    gallery: ["/shop/p/needle-stylus-main.jpg"],
+    image: "/shop/p/needle-stylus-card.webp",
+    gallery: ["/shop/p/needle-stylus-main.webp"],
     accent: "#1b1d22",
   },
   {
@@ -264,8 +271,8 @@ export const PRODUCTS: Product[] = [
     price: 48,
     tagline: "Perforated steel crate for about eighty records, like the one by the turntable.",
     details: ["Holds ~80 LPs", "Perforated, brushed steel", "Riveted plate with the framed mark", "Handle slots and rubber feet"],
-    image: "/shop/p/record-crate-card.jpg",
-    gallery: ["/shop/p/record-crate-main.jpg"],
+    image: "/shop/p/record-crate-card.webp",
+    gallery: ["/shop/p/record-crate-main.webp"],
     accent: "#2b2218",
   },
   {
@@ -277,8 +284,8 @@ export const PRODUCTS: Product[] = [
     price: 22,
     tagline: "The full Night Shift score on cassette, with a download code.",
     details: ["Cassette, 42 minutes", "Includes digital download", "Printed J-card with liner notes"],
-    image: "/shop/p/night-shift-ost-card.jpg",
-    gallery: ["/shop/p/night-shift-ost-main.jpg"],
+    image: "/shop/p/night-shift-ost-card.webp",
+    gallery: ["/shop/p/night-shift-ost-main.webp"],
     accent: "#171a22",
   },
   {
@@ -290,8 +297,8 @@ export const PRODUCTS: Product[] = [
     price: 26,
     tagline: "A hard case for twelve cartridges and the cable you always forget.",
     details: ["Holds 12 cartridges", "Hard shell, felt lining", "Mesh cable pocket"],
-    image: "/shop/p/cartridge-case-card.jpg",
-    gallery: ["/shop/p/cartridge-case-main.jpg"],
+    image: "/shop/p/cartridge-case-card.webp",
+    gallery: ["/shop/p/cartridge-case-main.webp"],
     accent: "#1e2126",
   },
   {
@@ -303,8 +310,8 @@ export const PRODUCTS: Product[] = [
     price: 22,
     tagline: "The exploded-view drawing from the tee, where your mouse can study it.",
     details: ["300 × 250 mm", "Stitched edge", "Natural rubber base"],
-    image: "/shop/p/technical-mousepad-card.jpg",
-    gallery: ["/shop/p/technical-mousepad-main.jpg"],
+    image: "/shop/p/technical-mousepad-card.webp",
+    gallery: ["/shop/p/technical-mousepad-main.webp"],
     accent: "#1a2233",
   },
   {
@@ -316,8 +323,8 @@ export const PRODUCTS: Product[] = [
     price: 64,
     tagline: "Two-tone beige and grey caps, like the keyboards that taught us to type.",
     details: ["PBT, dye-sublimated legends", "Fits MX-style switches", "ANSI and ISO kits included"],
-    image: "/shop/p/beige-keycaps-card.jpg",
-    gallery: ["/shop/p/beige-keycaps-main.jpg"],
+    image: "/shop/p/beige-keycaps-card.webp",
+    gallery: ["/shop/p/beige-keycaps-main.webp"],
     accent: "#2c2a25",
   },
 ];
@@ -331,12 +338,6 @@ const FLOOR_GARMENTS: [slug: string, collection: Collection, name: string, front
   ["vinyl", "music", "Vinyl Culture", "turntable", "exploded turntable"],
   ["street", "skate", "Street Culture", "skateboard", "exploded skateboard"],
 ];
-/** Front and back, off-white then black. */
-const garmentPhotos = (id: string) => ({
-  image: `/shop/p/${id}-card.jpg`,
-  gallery: ["", "-2", "-3", "-4"].map((n) => `/shop/p/${id}-main${n}.jpg`),
-  colorShots: { "off-white": 0, black: 2 },
-});
 for (const [slug, collection, name, front, back] of FLOOR_GARMENTS) {
   const sizes = ["S", "M", "L", "XL"];
   const colors = [
