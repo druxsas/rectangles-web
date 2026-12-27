@@ -386,11 +386,12 @@ test.describe("after a game against the CPU", () => {
   });
 });
 
-test("from the shop floor the cabinets are louder close by, and on their own side", () => {
-  const [entrance, games, music] = [1, 2, 4].map(heardFrom);
-  expect(games.level).toBeGreaterThan(entrance.level);
-  expect(entrance.level).toBeGreaterThan(music.level);
+test("from the shop floor the cabinets are heard only at the games, louder close by", () => {
+  const [entrance, coming, games, skate, music] = [1, 1.6, 2, 3, 4].map(heardFrom);
+  expect(games.level).toBeGreaterThan(coming.level);
+  expect(coming.level).toBeGreaterThan(0);
+  expect([entrance.level, skate.level, music.level]).toEqual([0, 0, 0]);
   // In front of the visitor at Games; to the left coming in
   expect(Math.abs(games.pan)).toBeLessThan(0.05);
-  expect(entrance.pan).toBeLessThan(-0.3);
+  expect(coming.pan).toBeLessThan(-0.05);
 });

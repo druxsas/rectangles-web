@@ -5,7 +5,10 @@
  *   card  712 × 446   listing card + cart thumbnail (shown at 356 × 223)
  *   main 1706 × 1026  product page (shown at 853 × 513)
  *
- * A second colourway is "card 2.png" / "main 2.png" in the same folder.
+ * More colourways are "main 2.png", "main 3.png"… in the same folder. Without a
+ * card.png, the first main is cut to one. What had no photo of its own was made
+ * from these by scripts/shop_photos.py. A "main retouched.png" goes before the
+ * photo it was made from, for the card too.
  *
  * Usage: node scripts/optimize-shop.mjs
  */
@@ -36,6 +39,12 @@ const FOLDERS = {
   "14-old-hardware-sticker-pack": "old-hardware-stickers",
   "15-technical-drawing-mousepad": "technical-mousepad",
   "16-beige-box-keycap-set": "beige-keycaps",
+  "17-arcade-culture-tee": "arcade-tee",
+  "18-arcade-culture-hoodie": "arcade-hoodie",
+  "19-vinyl-culture-tee": "vinyl-tee",
+  "20-vinyl-culture-hoodie": "vinyl-hoodie",
+  "21-street-culture-tee": "street-tee",
+  "22-street-culture-hoodie": "street-hoodie",
 };
 const SIZES = { card: [712, 446], main: [1706, 1026] };
 
@@ -43,8 +52,12 @@ mkdirSync(OUT, { recursive: true });
 let total = 0;
 for (const [folder, id] of Object.entries(FOLDERS)) {
   for (const [kind, [w, h]] of Object.entries(SIZES)) {
-    for (const [suffix, tag] of [["", ""], [" 2", "-2"]]) {
-      const src = join(SRC, folder, `${kind}${suffix}.png`);
+    for (let n = 1; n <= 13; n++) {
+      const [suffix, tag] = n > 1 ? [` ${n}`, `-${n}`] : ["", ""];
+      let src = join(SRC, folder, `${kind}${suffix}.png`);
+      const retouched = join(SRC, folder, "main retouched.png");
+      if (n === 1 && existsSync(retouched)) src = retouched;
+      if (kind === "card" && n === 1 && !existsSync(src)) src = join(SRC, folder, "main.png");
       if (!existsSync(src)) continue;
       const out = join(OUT, `${id}-${kind}${tag}.jpg`);
       await sharp(src).resize(w, h, { fit: "cover" }).jpeg({ quality: 80, mozjpeg: true }).toFile(out);

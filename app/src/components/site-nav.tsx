@@ -104,7 +104,7 @@ export function SiteNav() {
       >
         {/* Logo */}
         <a
-          href="#section-facade"
+          href="#facade"
           onClick={(e) => {
             e.preventDefault();
             go(0);

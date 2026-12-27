@@ -16,9 +16,9 @@ import {
   type Group,
 } from "three";
 import { drawLogo } from "@/scenes/store/brandCanvas";
-import { Deck } from "@/scenes/store/DeckArt";
+import { Deck, type DeckArtName } from "@/scenes/store/DeckArt";
 import { Lightbox, Pin, PRINT_FACE, Tag, useDrawn, type Logos } from "@/scenes/store/lightbox";
-import { deckParts } from "@/scenes/store/deckParts";
+import { deckParts, GRIP_FRAME } from "@/scenes/store/deckParts";
 import { PARTS } from "@/scenes/store/deckPose";
 import { straightRay } from "@/scenes/store/straightRay";
 import { Piece, Settle, type Spot, type Vec3 } from "@/scenes/store/Piece";
@@ -31,7 +31,7 @@ import { STOCK, usePartViewer, type PartId } from "@/stores/partViewer";
 /**
  * The parts panel: what the online store sells for skating besides
  * completes, between the skate wall and the cabinets, in a lightbox like the wall's.
- * A bare deck and a sheet of grip hang on it; the trucks and the wheels stand
+ * Bare decks lie on three rests, one behind the other, a sheet of grip hangs beside them; the trucks and the wheels stand
  * on two shelves. Clicking a piece takes it off to float in front of the
  * camera and turn (stores/partViewer.ts), like the completes on the wall
  * (WallDeck.tsx, whose motion and stage it shares).
@@ -73,7 +73,7 @@ const PRINT: [number, number][] = [[0.0126, WHEEL.half - 0.0015], [0.0165, WHEEL
 /** The set of four, as in the store's photo: two lying down, two standing on them. */
 const wheelBody = new LatheGeometry(wheelProfile(), 64);
 const wheelRing = printRing(PRINT, [(x, y, out) => [x, y, out]]);
-const urethane = finishMaterials(WHEEL_COLORS, (f, stock) => new MeshStandardMaterial({ color: stock ? "#d9d0b8" : f.color, roughness: 0.42, envMapIntensity: 0.7 }));
+const urethane = finishMaterials(WHEEL_COLORS, (f) => new MeshStandardMaterial({ color: f.color, roughness: 0.55, envMapIntensity: 0.7 }));
 /** From the shelf to the top of the set, m. */
 const SET_HEIGHT = WHEEL.half * 2 + WHEEL.r * 2;
 function Wheels({ finish }: { finish: Finish }) {
@@ -204,11 +204,16 @@ function Trucks() {
 
 /** How far the wood is from the ground the complete stands on, m. */
 const DECK_MIDDLE = 0.102;
+/** The holes' walls, the same in every deck: the middle of each, and how long it is. */
+let holeWalls: { at: Vector3; length: number }[] | null = null;
+/** The wood of a graphic with the holes through it, by the material it is made from. */
+const drilledWood = new WeakMap<object, MeshStandardMaterial>();
+
 /** The deck by itself: no grip, no trucks, and the holes where they bolt on. Hangs nose up, graphic to +z. */
-function BareDeck() {
+function BareDeck({ art }: { art: DeckArtName }) {
   const root = useRef<Group>(null);
-  /** The holes' walls: the middle of each, and how long it is. */
-  const [walls, setWalls] = useState<{ at: Vector3; length: number }[]>([]);
+  const [walls, setWalls] = useState(holeWalls);
+  // A new graphic rebuilds the model.
   useLayoutEffect(() => {
     const r = root.current;
     if (!r) return;
@@ -218,29 +223,44 @@ function BareDeck() {
     for (const { mesh, name } of deckParts(r)) {
       if (!name.startsWith("Deck_")) mesh.visible = false;
       if (name !== "Deck_Bottom" && name !== "Deck_Top") continue;
-      mesh.material = drilled(mesh.material as MeshStandardMaterial, "y", HOLE.truck);
       // The same sheet in the deck's own axes, to find where each hole goes in and out.
-      faces.push(straightRay(mesh.geometry, back.clone().multiply(mesh.matrixWorld)));
+      if (!holeWalls) faces.push(straightRay(mesh.geometry, back.clone().multiply(mesh.matrixWorld)));
+      const wood = mesh.material as MeshStandardMaterial;
+      if (wood.userData.drilled) continue;
+      if (!drilledWood.has(wood)) {
+        drilledWood.set(wood, drilled(wood, "y", HOLE.truck));
+        drilledWood.get(wood)!.userData.drilled = true;
+      }
+      mesh.material = drilledWood.get(wood)!;
     }
-    setWalls(
-      HOLES.flatMap(([x, z]) => {
-        const ys = faces.flatMap((f) => {
-          const hit = f(new Vector3(x, 1, z), DOWN);
-          return hit ? [hit.point.y] : [];
-        });
-        return ys.length === 2 ? [{ at: new Vector3(x, (ys[0] + ys[1]) / 2, z), length: Math.abs(ys[0] - ys[1]) }] : [];
-      }),
-    );
-  }, []);
+    holeWalls ??= HOLES.flatMap(([x, z]) => {
+      const ys = faces.flatMap((f) => {
+        const hit = f(new Vector3(x, 1, z), DOWN);
+        return hit ? [hit.point.y] : [];
+      });
+      return ys.length === 2 ? [{ at: new Vector3(x, (ys[0] + ys[1]) / 2, z), length: Math.abs(ys[0] - ys[1]) }] : [];
+    });
+    setWalls(holeWalls);
+  }, [art]);
   return (
     <group rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, DECK_MIDDLE]}>
       <group ref={root}>
-        <Deck art="02-classic-outline" />
-        {walls.map(({ at, length }, i) => (
+        <Deck art={art} />
+        {walls?.map(({ at, length }, i) => (
           <Bore key={i} at={at} length={length} color="#6d4a2c" />
         ))}
       </group>
     </group>
+  );
+}
+
+/** The front deck of a rest, in the graphic chosen for it on display. */
+function StockDeck({ unit }: { unit: number }) {
+  const art = useFinish("black-frame-deck", unit).id as DeckArtName;
+  return (
+    <Settle id="black-frame-deck" unit={unit} home={{ at: [0, 0, 0], pitch: RACK.lean, roll: LYING }} display={{ at: [0, 0, 0] }}>
+      <BareDeck art={art} />
+    </Settle>
   );
 }
 
@@ -327,6 +347,12 @@ function drawBacking(ctx: CanvasRenderingContext2D, logos?: Logos) {
   ctx.restore();
 }
 
+/** The four sides of the die-cut frame: middle and size. */
+const FRAME_BARS = [1, -1].flatMap((s) => {
+  const { w, h, line } = GRIP_FRAME;
+  return [[0, (s * (h - line)) / 2, w, line], [(s * (w - line)) / 2, 0, line, h]];
+});
+
 function GripTape() {
   const backing = useDrawn(280, 1024, drawBacking);
   const { sheet, grit, paper } = useMemo(() => {
@@ -342,10 +368,10 @@ function GripTape() {
       <mesh geometry={sheet} material={grit} castShadow />
       <mesh geometry={sheet} material={paper} />
       {/* The die-cut frame, at the tail */}
-      {([[0, 0.0065, 0.044, 0.0016], [0, -0.0065, 0.044, 0.0016], [-0.0212, 0, 0.0016, 0.0146], [0.0212, 0, 0.0016, 0.0146]] as const).map(([x, y, w, h], i) => (
-        <mesh key={i} position={[-0.03 + x, -GRIP.h / 2 + 0.085 + y, 0.002]}>
+      {FRAME_BARS.map(([x, y, w, h], i) => (
+        <mesh key={i} position={[GRIP_FRAME.x + x, -GRIP.h / 2 + GRIP_FRAME.fromTail + y, 0.002]}>
           <planeGeometry args={[w, h]} />
-          <meshStandardMaterial color="#d8d3c6" roughness={0.8} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-40} />
+          <meshStandardMaterial color={GRIP_FRAME.color} roughness={0.8} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-40} />
         </mesh>
       ))}
     </group>
@@ -364,8 +390,25 @@ function Part({ home: [x, y, z], ...part }: { id: PartId; unit?: number; home: V
 
 // ---- The panel ------------------------------------------------------------------
 
-/** Middle of the hanging pieces, and how far each side of the panel's. */
-const HANG = { y: 2.25, x: 0.28 };
+/**
+ * The rack: three shelves with the decks lying on their sides, one behind
+ * the other and leaning back a little. All stand on the same shelf, so the
+ * front one covers the rest but for what shows from above or from the side.
+ * `y` is the middle of the decks of the top shelf.
+ */
+const RACK = { x: -0.14, y: 2.5, step: 0.31, deep: 0.026, front: 0.107, lean: -0.07 };
+/** From the middle of a deck lying on its side down to the edge it lies on, m. */
+const EDGE = 0.1035;
+/** What waits behind the front deck of each rest, nearest first. */
+const BEHIND: DeckArtName[][] = [
+  ["05-repeat-type", "12-halftone-concrete"],
+  ["06-nested-frames", "03-inverted-paper"],
+  ["08-blue-label", "10-archive-stripes"],
+];
+/** Lying down, the name of a deck, which goes from tail to nose, reads level. */
+const LYING = -Math.PI / 2;
+const SHEET = { x: 0.424, y: 2.226 };
+const CARDS = 1.742;
 
 /** Folded steel, with a lip at the front that takes the card. */
 function Shelf({ y, id }: { y: number; id: PartId }) {
@@ -385,29 +428,62 @@ function Shelf({ y, id }: { y: number; id: PartId }) {
   );
 }
 
+/** What a row of decks lies on: a shelf with a lip that keeps the front one from sliding off; with a `card`, deep enough to take it. `y` is the middle of the decks. */
+function Rest({ y, card }: { y: number; card?: PartId }) {
+  const { x, front } = RACK;
+  const [width, thick, lip] = [0.8, 0.012, 0.006];
+  // The lip: how far over the shelf it stands, and how far under.
+  // Clear of the lower edge of the front deck, which leans out.
+  const depth = front + 0.027;
+  const [over, under] = [0.016, card ? 0.066 : thick];
+  return (
+    <group position={[x, y - EDGE, 0]}>
+      <mesh position={[0, -thick / 2, depth / 2]} castShadow receiveShadow>
+        <boxGeometry args={[width, thick, depth]} />
+        <meshStandardMaterial color="#5a5e63" roughness={0.55} metalness={0.5} envMapIntensity={1.4} />
+      </mesh>
+      <mesh position={[0, (over - under) / 2, depth + lip / 2]} castShadow>
+        <boxGeometry args={[width, over + under, lip]} />
+        <meshStandardMaterial color="#2d3034" roughness={0.45} metalness={0.75} envMapIntensity={1.6} />
+      </mesh>
+      {card && <Tag id={card} position={[0, (over - under) / 2 - 0.006, depth + lip + 0.003]} />}
+    </group>
+  );
+}
+
 /** The middle of a shelf, out from the print. */
 const SHELF_MIDDLE = SHELF.depth / 2 + 0.01;
 
 export function SkateParts() {
-  const low = HANG.y - GRIP.h / 2;
+  const rests = BEHIND.map((behind, unit) => ({ y: RACK.y - unit * RACK.step, behind }));
   return (
     <>
       {/* The wall behind it is lit in Store.tsx (SkateZone), together with the skate wall's. */}
       <Lightbox print="/textures/skate-parts-wall.webp" width={PARTS.width} height={PARTS.height} position={[WALL_X, PARTS.y, PARTS.z]} yaw={Math.PI / 2}>
-        <Pin at={[-HANG.x - 0.05, low + 0.004]} length={0.1} />
-        <Pin at={[-HANG.x + 0.05, low + 0.004]} length={0.1} />
-        <Tag id="black-frame-deck" position={[-HANG.x, low - 0.05, 0.01]} />
-        <Pin at={[HANG.x, HANG.y + GRIP.h / 2 - 0.02]} length={0.03} />
-        <Tag id="classic-grip" position={[HANG.x, low - 0.05, 0.01]} />
+        {rests.map(({ y, behind }, unit) => (
+          <group key={y}>
+            <Rest y={y} card={unit === rests.length - 1 ? "black-frame-deck" : undefined} />
+            {behind.map((art, i) => (
+              <group key={art} position={[RACK.x, y, RACK.front - (i + 1) * RACK.deep]} rotation={[RACK.lean, 0, LYING]}>
+                <BareDeck art={art} />
+              </group>
+            ))}
+          </group>
+        ))}
+        <Pin at={[SHEET.x, SHEET.y + GRIP.h / 2 - 0.02]} length={0.03} />
+        <Tag id="classic-grip" position={[SHEET.x, CARDS, 0.01]} />
         <Shelf y={SHELF.trucks} id="raw-trucks" />
         <Shelf y={SHELF.wheels} id="ivory-wheels" />
       </Lightbox>
 
       {/* Its kicks curve back, clear of the print */}
-      <Part id="black-frame-deck" home={[-HANG.x, HANG.y, 0.053]} box={[0.25, 0.84, 0.07]}>
-        <BareDeck />
-      </Part>
-      <Part id="classic-grip" home={[HANG.x, HANG.y, 0.012]} box={[GRIP.w, GRIP.h, 0.03]}>
+      {rests.map(({ y }, unit) => (
+        <Part key={unit} id="black-frame-deck" unit={unit} home={[RACK.x, y, RACK.front]} box={[0.83, 0.23, 0.07]}>
+          {/* On display it stands. */}
+          <StockDeck unit={unit} />
+        </Part>
+      ))}
+      <Part id="classic-grip" home={[SHEET.x, SHEET.y, 0.012]} box={[GRIP.w, GRIP.h, 0.03]}>
         <GripTape />
       </Part>
       <Trucks />

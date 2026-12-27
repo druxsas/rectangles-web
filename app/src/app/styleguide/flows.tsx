@@ -150,7 +150,7 @@ const FLOWS: Flow[] = [
     title: "Look at a part and buy it",
     stop: "04 Skate",
     anchor: "skate",
-    intro: "The panel beside the boards has what the online store sells for skating besides completes: a bare deck, grip tape, trucks and wheels.",
+    intro: "The panel beside the boards has what the online store sells for skating besides completes: bare decks in every graphic, grip tape, trucks and wheels.",
     steps: [
       ["Go to the panel", "It is to the left of the boards. On a phone, See the parts takes you there and Back to the boards returns."],
       ["Pick a part", "Click it. It floats in front of you; drag, or use the arrows and the zoom beside it, to see it from every side."],
@@ -252,7 +252,7 @@ export function FlowsSection() {
               </div>
               <div className="flex items-center gap-3 flex-wrap">
                 <Chip tone="neutral">Starts at · {f.stop}</Chip>
-                <a href={`/#section-${f.anchor}`} className="font-mono text-mono-sm uppercase underline underline-offset-4 text-fg-secondary hover:text-fg">
+                <a href={`/#${f.anchor}`} className="font-mono text-mono-sm uppercase underline underline-offset-4 text-fg-secondary hover:text-fg">
                   Open the store there →
                 </a>
               </div>

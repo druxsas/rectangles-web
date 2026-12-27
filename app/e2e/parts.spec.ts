@@ -20,9 +20,9 @@ async function enter(page: Page, width: number, height: number) {
 test("every part is looked at, turned and bought, and the cart counts them", async ({ page }) => {
   await enter(page, 1280, 720);
   await expect(page.getByRole("button", { name: "Cart, empty" })).toBeVisible();
-  // One deck, one grip, four pairs of trucks, five sets of wheels; on the music panel, two records, a slipmat and a stylus.
-  expect(await page.evaluate(() => (window as unknown as Debug).__panelParts.size)).toBe(15);
-  for (const [id, title] of [["black-frame-deck", "Black Frame Deck"], ["classic-grip", "Classic Grip Tape"], ["raw-trucks", "Rectangle's Trucks"], ["ivory-wheels", "Rectangle's Wheels"]]) {
+  // Three decks to take, one grip, four pairs of trucks, five sets of wheels; on the music panel, two records, a cassette, a slipmat and a stylus.
+  expect(await page.evaluate(() => (window as unknown as Debug).__panelParts.size)).toBe(18);
+  for (const [id, title] of [["black-frame-deck", "Rectangle's Deck"], ["classic-grip", "Classic Grip Tape"], ["raw-trucks", "Rectangle's Trucks"], ["ivory-wheels", "Rectangle's Wheels"]]) {
     await open(page, id);
     await expect(view(page)).toHaveCSS("opacity", "1");
     await expect(view(page).getByRole("heading", { name: title })).toBeVisible();
@@ -57,7 +57,7 @@ test("every piece of the music panel is looked at, turned and bought", async ({ 
   await page.mouse.click(at.x, at.y);
   await expect.poll(() => item(page)).toBe("sessions-02");
   await page.keyboard.press("Escape");
-  for (const [id, title] of [["sessions-01", "Sessions — Vol. 01"], ["sessions-02", "Sessions — Vol. 02"], ["framed-slipmat", "Framed Mark Slipmat"], ["needle-stylus", "Replacement Stylus"]]) {
+  for (const [id, title] of [["sessions-01", "Sessions — Vol. 01"], ["sessions-02", "Sessions — Vol. 02"], ["framed-slipmat", "Framed Mark Slipmat"], ["needle-stylus", "Replacement Stylus"], ["night-shift-ost", "Night Shift OST"]]) {
     await open(page, id);
     await expect(view(page)).toHaveCSS("opacity", "1");
     await expect(view(page).getByRole("heading", { name: title })).toBeVisible();
@@ -77,7 +77,7 @@ test("every piece of the music panel is looked at, turned and bought", async ({ 
     await page.keyboard.press("Escape");
     expect(await item(page)).toBeNull();
   }
-  await expect(page.getByRole("button", { name: "Cart, 4 items" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cart, 5 items" })).toBeVisible();
 });
 
 test("a record opens in its sleeve and comes out when asked", async ({ page }) => {
@@ -94,6 +94,18 @@ test("a record opens in its sleeve and comes out when asked", async ({ page }) =
   expect(await out()).toBe(false);
   await open(page, "framed-slipmat");
   await expect(view(page).getByRole("radio", { name: "Record" })).toHaveCount(0);
+  // The cassette's case opens instead.
+  await page.keyboard.press("Escape");
+  await open(page, "night-shift-ost");
+  await expect(view(page).getByRole("radio", { name: "Case", exact: true })).toHaveAttribute("aria-checked", "true");
+  await view(page).getByRole("radio", { name: "Cassette" }).click();
+  expect(await out()).toBe(true);
+  // And the stylus' box.
+  await page.keyboard.press("Escape");
+  await open(page, "needle-stylus");
+  await expect(view(page).getByRole("radio", { name: "Box", exact: true })).toHaveAttribute("aria-checked", "true");
+  await view(page).getByRole("radio", { name: "Stylus" }).click();
+  expect(await out()).toBe(true);
 });
 
 test("trucks and wheels come in the setups' colours, in the shop and in the online store", async ({ page }) => {
@@ -118,6 +130,31 @@ test("trucks and wheels come in the setups' colours, in the shop and in the onli
   await chip.click();
   await expect(page.getByRole("button", { name: /In cart \(1\)/ })).toBeVisible();
   await expect(page.getByRole("img", { name: "Rectangle's Trucks" }).filter({ visible: true }).first()).toHaveAttribute("src", /raw-trucks-main-5/);
+});
+
+test("a deck comes in every graphic, in the shop and in the online store", async ({ page }) => {
+  await enter(page, 1280, 720);
+  await page.evaluate(() => (window as unknown as Debug).__part.getState().open("black-frame-deck", 1));
+  await expect(view(page)).toHaveCSS("opacity", "1");
+  // The deck at the front of the second rest.
+  await expect(view(page)).toContainText("Sticker Composition");
+  await expect(view(page)).toContainText("2/13");
+  await view(page).getByRole("button", { name: "Next graphic" }).click();
+  await view(page).getByRole("button", { name: "Next graphic" }).click();
+  await expect(view(page)).toContainText("Editorial Type");
+  await view(page).getByRole("button", { name: /Add to cart/ }).click();
+  await expect(view(page).getByRole("status")).toContainText("Editorial Type");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    const store = (window as unknown as { __checkout: { getState: () => { select: (id: string) => void; open: () => void } } }).__checkout.getState();
+    store.select("black-frame-deck");
+    store.open();
+  });
+  const chip = page.getByRole("button", { name: "Editorial Type" }).filter({ visible: true });
+  await expect(chip).toBeVisible({ timeout: 15_000 });
+  await chip.click();
+  await expect(page.getByRole("button", { name: /In cart \(1\)/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Rectangle's Deck" }).filter({ visible: true }).first()).toHaveAttribute("src", /black-frame-deck-main-4/);
 });
 
 for (const [held, width, height] of [["upright", 390, 750], ["on its side", 844, 390]] as const)

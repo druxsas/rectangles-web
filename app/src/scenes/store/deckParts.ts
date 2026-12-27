@@ -184,6 +184,7 @@ export function deckParts(root: Object3D): DeckPart[] {
         meshes.push(twin);
       };
       if (name === "Trucks") cut(splitTruckBase(mesh.geometry), ["TruckBase", "TruckAxle"], (axle) => dressTrucks(mesh, axle));
+      else if (name === "Grip") mesh.material = shopGrip(mesh.material as MeshStandardMaterial);
       else if (name === "Deck_Bottom") {
         // One sheet for the whole deck: the graphic keeps its outer side,
         // and a twin shows bare maple from the other.
@@ -256,48 +257,63 @@ export function tintPart(parts: DeckPart[], name: string, color: string, flat = 
   }
 }
 
-type MarkUniforms = { uMarkAt: { value: number } };
+/**
+ * The shop's frame on the grip, m: its outline, the width of its line, and
+ * where its middle is with the sheet seen from the grit and the nose up: left
+ * of the middle, and in from the tail. The loose sheet on the parts panel
+ * always has it (SkateParts.tsx); on a complete it is a choice.
+ */
+export const GRIP_FRAME = { w: 0.044, h: 0.0146, line: 0.0016, x: -0.03, fromTail: 0.085, color: "#d8d3c6" };
+/** Half the sheet's length, m. */
+const GRIP_HALF = 0.41;
+
+/** Where the cut is, and which end the frame is at: 1 the tail, −1 the nose, 0 neither. */
+type MarkUniforms = { uMarkAt: { value: number }; uLogo: { value: number } };
+/** Off the board: no cut. */
+const NO_MARK = 9;
+
+/** The grip of one instance: plain, with a frame and a cut that can be placed at either end (markGrip). Found by the position on the deck, so both follow its kicks. */
+function shopGrip(stock: MeshStandardMaterial) {
+  const grip = stock.clone();
+  const uniforms: MarkUniforms = { uMarkAt: { value: NO_MARK }, uLogo: { value: 0 } };
+  grip.userData.mark = uniforms;
+  const { w, h, line, x, fromTail, color } = GRIP_FRAME;
+  const ink = new Color(color);
+  // Seen from above, left and right of the deck change places.
+  const middle = `vec2(${(-x).toFixed(4)}, ${(fromTail - GRIP_HALF).toFixed(4)})`;
+  const half = (inset: number) => `vec2(${(w / 2 - inset).toFixed(4)}, ${(h / 2 - inset).toFixed(4)})`;
+  grip.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vGrip;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGrip = position.xy;");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vGrip;\nuniform float uMarkAt;\nuniform float uLogo;").replace(
+      "#include <map_fragment>",
+      `if (abs(vGrip.y - uMarkAt) < ${MARK_HALF.toFixed(4)}) discard;
+#include <map_fragment>
+// The board turned end for end is the same board; at 0, nowhere near the frame.
+vec2 toFrame = abs(vGrip * uLogo - ${middle});
+float soft = fwidth(vGrip.x) + fwidth(vGrip.y);
+vec2 outer = 1.0 - smoothstep(${half(0)} - soft * 0.5, ${half(0)} + soft * 0.5, toFrame);
+vec2 inner = 1.0 - smoothstep(${half(line)} - soft * 0.5, ${half(line)} + soft * 0.5, toFrame);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${ink.r.toFixed(3)}, ${ink.g.toFixed(3)}, ${ink.b.toFixed(3)}), outer.x * outer.y * (1.0 - inner.x * inner.y));`,
+    );
+  };
+  grip.customProgramCacheKey = () => "shop-grip";
+  return grip;
+}
 
 /**
- * Marks the grip tape of one instance: a strip cut out of it, right across,
- * toward the nose (`end` 1) or the tail (−1). It is a real gap: the top of
- * the deck shows through, and so does whatever is behind once the grip is
- * lifted off. `end` 0 puts the stock grip back.
- *
- * The grip's shader leaves the strip out by the position along the deck, so
- * the cut follows the kick of the nose and tail.
+ * Marks the grip tape of one instance toward the nose (`end` 1) or the tail
+ * (−1), with the shop's frame or with a strip cut out right across. The cut
+ * is a real gap: the top of the deck shows through, and so does whatever is
+ * behind once the grip is lifted off. `end` 0 leaves it plain.
  */
-export function markGrip(parts: DeckPart[], end: -1 | 0 | 1) {
+export function markGrip(parts: DeckPart[], end: -1 | 0 | 1, how: "cut" | "logo" = "cut") {
   for (const { mesh, name } of parts) {
     if (name !== "Grip") continue;
-    const stock = (mesh.userData.stock as MeshStandardMaterial | undefined) ?? (mesh.material as MeshStandardMaterial);
-    mesh.userData.stock = stock;
-    if (end === 0) {
-      mesh.material = stock;
-      continue;
-    }
-    let marked = mesh.userData.marked as MeshStandardMaterial | undefined;
-    if (!marked) {
-      marked = stock.clone();
-      const uniforms: MarkUniforms = { uMarkAt: { value: 0 } };
-      marked.userData.mark = uniforms;
-      marked.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, uniforms);
-        shader.vertexShader = shader.vertexShader
-          .replace("#include <common>", "#include <common>\nvarying float vAlong;")
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAlong = position.y;");
-        shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", "#include <common>\nvarying float vAlong;\nuniform float uMarkAt;")
-          .replace(
-            "#include <map_fragment>",
-            `if (abs(vAlong - uMarkAt) < ${MARK_HALF.toFixed(4)}) discard;\n#include <map_fragment>`,
-          );
-      };
-      marked.customProgramCacheKey = () => "grip-cut";
-      mesh.userData.marked = marked;
-    }
-    const uniforms = marked.userData.mark as MarkUniforms;
-    uniforms.uMarkAt.value = end * MARK_AT;
-    mesh.material = marked;
+    const mark = (mesh.material as MeshStandardMaterial).userData.mark as MarkUniforms;
+    mark.uMarkAt.value = how === "cut" && end !== 0 ? end * MARK_AT : NO_MARK;
+    mark.uLogo.value = how === "logo" ? -end : 0;
   }
 }

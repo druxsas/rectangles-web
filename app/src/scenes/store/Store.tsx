@@ -2,7 +2,7 @@
 
 import { useTexture } from "@/scenes/store/useTexture";
 import { useMemo } from "react";
-import { SRGBColorSpace, type Texture } from "three";
+import { CanvasTexture, SRGBColorSpace, type Texture } from "three";
 import { useGameScreen } from "@/games/useGameScreen";
 import { ImacScreen } from "@/scenes/store/ImacStore";
 import { IMAC } from "@/scenes/store/imacPose";
@@ -457,14 +457,49 @@ function MusicZone() {
       <RecordCrate position={[wallX - 0.47, 0.48, cz - 1.2]} rotation={[0, -Math.PI / 2 - 0.12, 0]} />
       {/* Over it, the records and what they need */}
       <MusicParts />
-      {/* Somebody's own board, left against the back wall past the records: tail on the floor, nose on the wall */}
-      <group position={[4.75, 0, -HALF_D + 0.23]} rotation={[0, 0.14, 0]}>
-        <group rotation={[-Math.PI / 2 - 0.22, 0, 0]} position={[0, 0.02, 0]}>
-          <Deck art="11-sticker-composition" position={[0, 0, 0.4]} />
-        </group>
-      </group>
+      <LeaningBoard />
       {/* Warm accent grazing the speakers */}
       {high && <pointLight position={[wallX - 1.4, 2.4, cz]} color={COL.warm} intensity={2.2} distance={4} decay={1.6} />}
+    </group>
+  );
+}
+
+/**
+ * Somebody's own board, left against the back wall past the records: tail on
+ * the floor, nose on the wall. `y` and `z` are measured on the model for this
+ * lean, so that it touches both without going into either.
+ */
+const LEANING = { x: 4.75, lean: 0.3, y: 0.0414, z: 0.3561 };
+
+function LeaningBoard() {
+  const { x, lean, y, z } = LEANING;
+  // No lamp reaches this corner to cast its shadow: it is laid here, darkest where it touches.
+  const shade = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const ctx = c.getContext("2d")!;
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "rgba(0,0,0,.8)");
+    g.addColorStop(0.45, "rgba(0,0,0,.38)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    return new CanvasTexture(c);
+  }, []);
+  const shadow = <meshBasicMaterial map={shade} transparent depthWrite={false} toneMapped={false} />;
+  return (
+    <group position={[x, 0, -HALF_D]}>
+      <group rotation={[-Math.PI / 2 - lean, 0, 0]} position={[0, y, z]}>
+        <Deck art="11-sticker-composition" position={[0, 0, 0.4]} />
+      </group>
+      <mesh position={[0.02, 0.004, 0.2]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[0.42, 0.36]} />
+        {shadow}
+      </mesh>
+      <mesh position={[0.03, 0.5, 0.003]}>
+        <planeGeometry args={[0.44, 0.86]} />
+        {shadow}
+      </mesh>
     </group>
   );
 }

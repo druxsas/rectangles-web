@@ -177,13 +177,13 @@ test.describe("without WebGL", () => {
     await store.getByRole("radio", { name: "Blue Label" }).click();
     await store.getByRole("radiogroup", { name: "Top" }).getByRole("radio", { name: "Cobalt" }).click();
     await store.getByRole("button", { name: /^Grip tape/ }).click();
-    await store.getByRole("radio", { name: "Nose" }).click();
+    await store.getByRole("radio", { name: "Nose cut" }).click();
     await store.getByRole("button", { name: /^Trucks/ }).click();
     await store.getByRole("radio", { name: "Gold" }).click();
     await store.getByLabel("Name your setup").fill("Night Rider");
     await store.getByRole("button", { name: "Add setup to cart" }).click();
     await store.getByRole("button", { name: "View cart" }).click();
-    const picture = store.getByRole("img", { name: "Complete: Blue Label · Gold trucks · Cobalt top · Nose mark" });
+    const picture = store.getByRole("img", { name: "Complete: Blue Label · Gold trucks · Cobalt top · Nose cut" });
     await expect(picture).toBeVisible();
     await expect(store.getByText(/"Night Rider" · Blue Label · Gold trucks/)).toBeVisible();
     // Back in the shop window, it is theirs.
@@ -260,4 +260,25 @@ test("the styleguide shows the cabinet games, drawn by the games themselves", as
   }
   await expect(page.locator("#game-controls")).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("each section has its own address, which opens there and follows the walk", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("rectangles:intro-done", "1"));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/?debug=1#games");
+  await expect(page.locator(".scene-skeleton")).toHaveCount(0, { timeout: 60_000 });
+  const nav = page.getByRole("navigation", { name: "Primary" }).locator("ol").first();
+  const here = (name: string) => expect(nav.getByRole("button", { name })).toHaveAttribute("aria-current", "step");
+  const hash = () => page.evaluate(() => location.hash);
+  await here("games");
+  expect(await hash()).toBe("#games");
+  await nav.getByRole("button", { name: "music" }).click();
+  await expect.poll(hash, { timeout: 10_000 }).toBe("#music");
+  // Typed over in the address bar.
+  await page.evaluate(() => void (location.hash = "#skate"));
+  await here("skate");
+  await expect.poll(() => page.evaluate(() => Math.round((scrollY / innerHeight) * 100) / 100), { timeout: 10_000 }).toBe(3);
+  await nav.getByRole("button", { name: "facade" }).click();
+  await expect.poll(hash, { timeout: 10_000 }).toBe("");
+  expect(await page.evaluate(() => location.search)).toBe("?debug=1");
 });

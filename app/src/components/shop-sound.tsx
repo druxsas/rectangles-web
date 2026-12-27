@@ -13,11 +13,12 @@ import { useCheckout } from "@/stores/checkout";
 import { holdPlayback, releasePlayback, useListening } from "@/stores/listening";
 import { useSceneLoad } from "@/stores/sceneLoad";
 import { useScroll } from "@/stores/scroll";
+import { useTravel } from "@/stores/travel";
 
 /**
- * What the shop sounds like while walking it: the two cabinets, barely there,
- * nearer or further and to one side as the camera moves, and the air of the
- * street as the door swings.
+ * What the shop sounds like while walking it: the two cabinets, only at the
+ * games stop (they fade in on the way to it and out on leaving), and the air
+ * of the street as the door swings.
  *
  * Browsers keep a page silent until the visitor taps, clicks or presses a
  * key (scrolling does not count): it starts then. It gives way to a game
@@ -33,7 +34,11 @@ const TURN = 42;
 const REST = 7;
 const TICK = 50;
 
-/** How the cabinets are heard from a point of the walk. */
+const GAMES = KEYFRAMES.findIndex((k) => k.id === "games");
+/** Whole up to this far from the games stop, and gone by the second, stops. */
+const HEARD = [0.25, 0.6];
+
+/** How the cabinets are heard from a point of the walk: level 0 away from them. */
 export function heardFrom(stop: number) {
   const i = Math.min(Math.max(Math.floor(stop), 0), KEYFRAMES.length - 2);
   const t = Math.min(Math.max(stop - i, 0), 1);
@@ -44,7 +49,8 @@ export function heardFrom(stop: number) {
   const [lx, lz] = [at("lookAt", 0) - x, at("lookAt", 2) - z];
   // Their side: how far they are along the visitor's right hand
   const side = (dx * -lz + dz * lx) / (far * Math.hypot(lx, lz) || 1);
-  return { level: 0.75 / (1 + far / 2.5), pan: side * 0.6 };
+  const here = Math.min(1, Math.max(0, (HEARD[1] - Math.abs(stop - GAMES)) / (HEARD[1] - HEARD[0])));
+  return { level: (here * 0.75) / (1 + far / 2.5), pan: side * 0.6 };
 }
 
 export function ShopSound() {
@@ -72,10 +78,13 @@ export function ShopSound() {
       const listening = record || isOpen;
       const under = listening ? UNDER : 1;
       const { level, pan } = heardFrom(stop);
-      setRoom(inside ? level * under * (useCheckout.getState().isOpen ? 0.5 : 1) : 0, pan);
+      // A flight between two other stops only passes by.
+      const { active, from, to } = useTravel.getState();
+      const heard = inside && level > 0 && !(active && to !== GAMES && Math.round(from) !== GAMES);
+      setRoom(heard ? level * under * (useCheckout.getState().isOpen ? 0.5 : 1) : 0, pan);
       clock = (clock + TICK / 1000) % (2 * (TURN + REST));
       const turn = clock % (TURN + REST);
-      playMusic(inside && !listening && turn < TURN ? (clock < TURN + REST ? "rumble" : "drive") : null, true);
+      playMusic(heard && !listening && turn < TURN ? (clock < TURN + REST ? "rumble" : "drive") : null, true);
 
       const now = doorOpenAmount(stop);
       const rush = Math.min(1, (Math.abs(now - door) * 1000) / TICK / 2.2);

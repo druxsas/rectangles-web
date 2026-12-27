@@ -551,9 +551,9 @@ function OptionChip({ selected, onClick, children, width }: { selected: boolean;
       data-cursor="hover"
       className="flex items-center justify-center gap-3"
       style={{
-        width,
-        minWidth: 72,
+        minWidth: width ?? 72,
         height: 42,
+        whiteSpace: "nowrap",
         padding: "0 14px",
         border: `${selected ? 2 : 1}px solid ${selected ? C.cobalt : C.ink}`,
         borderRadius: 2,
@@ -588,6 +588,13 @@ function ProductScreen() {
   const setQty = (n: number) => setDraft({ key: lineKey, base: inCart, qty: n });
   const synced = inCart > 0 && inCart === qty;
   const m = useCompact();
+  // Too many to name in a row of chips: each is its own picture, which then stand in for the gallery's.
+  const pictured = (p.colors?.length ?? 0) > 6;
+  const pick = (id: string) => {
+    setColor(id);
+    const i = p.colorShots?.[id];
+    if (i !== undefined) setShot(i);
+  };
 
   return (
     <>
@@ -596,7 +603,7 @@ function ProductScreen() {
       <div className="grid" style={{ gridTemplateColumns: m ? "minmax(0, 1fr)" : "1.18fr 1fr", gap: m ? 18 : 40, padding: m ? "14px 16px 0" : "22px 40px 0" }}>
         <div>
           <ProductImage p={p} src={gallery[shot]} ratio="853 / 513" scale={m ? 1.1 : 2.2} alt={p.title} />
-          {gallery.length > 1 && (
+          {gallery.length > 1 && !pictured && (
             <div className="grid" style={{ gridTemplateColumns: "repeat(4, 1fr)", gap: m ? 8 : 12, marginTop: m ? 8 : 12 }}>
               {gallery.map((g, i) => (
                 <button
@@ -627,19 +634,38 @@ function ProductScreen() {
           <p style={{ fontFamily: sans, fontSize: m ? 16 : 18, lineHeight: 1.35, margin: 0 }}>{p.tagline}</p>
 
           <div className="grid items-center" style={{ gridTemplateColumns: m ? "minmax(0, 1fr)" : "96px 1fr", rowGap: m ? 8 : 18, marginTop: m ? 18 : 22, fontFamily: sans, fontWeight: 600, fontSize: m ? 16 : 18 }}>
-            {p.colors && (
+            {pictured && (
+              <div style={{ gridColumn: "1 / -1", marginBottom: m ? 8 : 0 }}>
+                <p style={{ margin: 0 }}>
+                  Graphic {color && <span style={{ fontWeight: 400 }}>— {p.colors!.find((c) => c.id === color)?.label}</span>}
+                </p>
+                <div className="grid" style={{ gridTemplateColumns: `repeat(${m ? 4 : 5}, 1fr)`, gap: 8, marginTop: 10 }}>
+                  {p.colors!.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => pick(c.id)}
+                      aria-label={c.label}
+                      aria-pressed={color === c.id}
+                      data-cursor="hover"
+                      style={{ outline: color === c.id ? `3px solid ${C.cobalt}` : "none", outlineOffset: -3 }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={gallery[p.colorShots![c.id]]} alt="" style={{ width: "100%", aspectRatio: "3 / 2", objectFit: "cover", display: "block" }} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {p.colors && !pictured && (
               <>
                 <span>Color</span>
                 <div className="flex flex-wrap" style={{ gap: m ? 10 : 16, marginBottom: m ? 8 : 0 }}>
                   {p.colors.map((c) => (
-                    <OptionChip key={c.id} selected={color === c.id} onClick={() => {
-                        setColor(c.id);
-                        const i = p.colorShots?.[c.id];
-                        if (i !== undefined) setShot(i);
-                      }}
+                    <OptionChip key={c.id} selected={color === c.id} onClick={() => pick(c.id)}
                       width={m ? undefined : 150}
                     >
-                      <span style={{ width: 28, height: 20, background: c.swatch, border: `1px solid ${C.line}` }} />
+                      <span className="shrink-0" style={{ width: 28, height: 20, background: c.swatch, border: `1px solid ${C.line}` }} />
                       {c.label}
                     </OptionChip>
                   ))}
@@ -796,7 +822,7 @@ function SetupScreen() {
   const m = useCompact();
   const option: Record<string, string> = {
     deck: `${DECK_INFO[setup.graphic].title}${setup.top === DECK_TOPS[0] ? "" : ` · ${setup.top.label.toLowerCase()} top`}`,
-    grip: setup.mark === "none" ? "" : `${MARK_LABEL[setup.mark]} mark`,
+    grip: setup.mark === "none" ? "" : MARK_LABEL[setup.mark],
     trucks: setup.trucks.label,
     wheels: setup.wheels.label,
   };
@@ -810,8 +836,8 @@ function SetupScreen() {
     ),
     grip: (
       <>
-        <p style={{ margin: "0 0 8px" }}>A cut that shows the top of the deck</p>
-        <div role="radiogroup" aria-label="Grip mark" className="flex" style={{ gap: 8 }}>
+        <p style={{ margin: "0 0 8px" }}>Plain, a cut that shows the top of the deck, or the shop’s logo</p>
+        <div role="radiogroup" aria-label="Grip mark" className="flex flex-wrap" style={{ gap: 8 }}>
           {GRIP_MARKS.map((mark) => (
             <button key={mark} type="button" role="radio" aria-checked={mark === setup.mark} data-cursor="hover" onClick={() => change({ mark }, "grip")} style={chip(mark === setup.mark)}>
               {MARK_LABEL[mark]}

@@ -211,7 +211,7 @@ export function DeckPanel() {
       : label === "Wheels"
         ? [label, `${wheels.label} 53 mm · set of 4`]
         : label === "Grip tape" && mark !== "none"
-          ? [label, `${value} · ${mark} mark`]
+          ? [label, `${value} · ${MARK_LABEL[mark].toLowerCase()}`]
           : label === "Deck" && top !== DECK_TOPS[0]
             ? [label, `${value} · ${top.label.toLowerCase()} top`]
             : [label, value],
@@ -384,7 +384,7 @@ export function DeckPanel() {
           </div>
           {swatches("trucks", "Trucks", TRUCK_FINISHES, trucks, setTrucks)}
           {swatches("wheels", "Wheels", WHEEL_COLORS, wheels, setWheels)}
-          {/* The face under the grip tape: seen taken apart, and through a mark in the grip. */}
+          {/* The face under the grip tape: seen taken apart, and through a cut in the grip. */}
           {swatches("top", "Top", DECK_TOPS, top, setTop)}
           <div className="deck-option" data-part="grip" role="radiogroup" aria-label="Grip mark">
             {GRIP_MARKS.map((m) => (
@@ -503,7 +503,7 @@ export function DeckPanel() {
 /* 44 px to the finger, less to the eye. */
 .deck-swatch{width:44px;height:44px;border-radius:22px;border:7px solid transparent;background-clip:padding-box;outline:2px solid transparent;outline-offset:-5px;box-shadow:inset 0 0 0 1px rgba(247,247,243,.35);transition:outline-color 160ms ease}
 .deck-swatch[aria-checked="true"]{outline-color:${COBALT}}
-.deck-mark{height:40px;padding:0 18px;border-radius:20px;border:1px solid rgba(247,247,243,.4);font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;
+.deck-mark{height:40px;padding:0 13px;line-height:1.2;border-radius:20px;border:1px solid rgba(247,247,243,.4);font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;
   letter-spacing:.08em;text-transform:uppercase;color:#f7f7f3}
 .deck-mark:hover{background:rgba(247,247,243,.14)}
 .deck-mark[aria-checked="true"]{background:#f7f7f3;color:#101113;border-color:#f7f7f3}
