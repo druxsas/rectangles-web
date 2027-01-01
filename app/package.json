@@ -46,7 +46,7 @@
     "sharp": "^0.35.6",
     "style-dictionary": "^5.8.1",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^6"
   },
   "packageManager": "pnpm@10.33.0"
 }
